@@ -36,7 +36,7 @@ test("yesterday shows win/loss, rooms sold, and leaves maintenance off the daily
   assert.match(html, /EXAMPLE/);
   assert.match(html, /Loss 4\.5h/);
   assert.match(html, />82</);
-  assert.match(html, /532/);
+  assert.match(html, />152</);
   assert.match(html, /Front Desk/);
   assert.match(html, /Housekeeping/);
   assert.match(html, /Alex Example/);
@@ -76,6 +76,26 @@ test("Spanish copy and the home card count open and overdue items", () => {
   assert.equal(dl.homeCard(bundle, desk, "en", "2026-11-30"), "");
 });
 
+
+test("labor weeks run Saturday through Friday in America/Chicago", () => {
+  assert.equal(dl.laborWeekStart("2026-11-28"), "2026-11-28");
+  assert.equal(dl.laborWeekStart("2026-11-29"), "2026-11-28");
+  assert.equal(dl.laborWeekStart("2026-11-30"), "2026-11-28");
+  assert.equal(dl.laborWeekStart("2026-12-04"), "2026-11-28");
+  assert.equal(dl.laborWeekStart("2026-12-05"), "2026-12-05");
+  assert.equal(dl.mondayOf("2026-12-04"), "2026-11-28");
+  assert.equal(dl.chicagoDate("2026-11-30T18:00:00.000Z"), "2026-11-30");
+  const bundle = dl.buildExample(NOW);
+  const sun = dl.wtd(bundle, "MSPWE", "2026-11-29");
+  assert.equal(sun.rooms, 152);
+  assert.equal(sun.actual, 130.5);
+  assert.equal(sun.plan, 128);
+  const sat = dl.wtd(bundle, "MSPWE", "2026-11-28");
+  assert.equal(sat.rooms, 70);
+  const html = dl.pageHtml(bundle, gm, view());
+  assert.match(html, /Rooms sold WTD/);
+  assert.match(html, />152</);
+});
 test("corporate rollup keeps SpringHill and Hampton ready but not added", () => {
   const bundle = dl.buildExample(NOW);
   const html = dl.pageHtml(bundle, corp, view({ hotel: "" }));
