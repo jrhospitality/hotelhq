@@ -148,9 +148,15 @@
     var stored = (opts.tasks || []).filter(function (t) {
       return t && t.programId === opts.program.id && t.week === monday;
     });
-    var carried = (opts.tasks || []).filter(function (t) {
-      return t && t.programId === opts.program.id && !t.done && t.week !== monday;
-    }).length;
+    var carriedTasks = (opts.tasks || []).filter(function (t) {
+      return t && t.programId === opts.program.id && !t.done && t.week && t.week !== monday;
+    }).map(function (t) {
+      var copy = {};
+      Object.keys(t).forEach(function (k) { copy[k] = t[k]; });
+      copy.carried = true;
+      return copy;
+    });
+    var carried = carriedTasks.length;
     var done = rooms.filter(function (r) { return doneSet[r]; }).length;
     var leftRooms = rooms.filter(function (r) { return !doneSet[r]; });
     var due = addDays(monday, 6);
@@ -190,7 +196,7 @@
       pace: paceOf(done, rooms.length, leftRooms.length, weeks, quarterWeeks),
       monday: monday,
       due: due,
-      tasks: stored.length ? stored : created,
+      tasks: carriedTasks.concat(stored.length ? stored : created),
       created: !stored.length,
       doneRooms: rooms.filter(function (r) { return doneSet[r]; })
     };
@@ -243,7 +249,57 @@
     var count = universe.length ? universe.filter(function (r) { return done[r]; }).length : Object.keys(done).length;
     return { total: total, done: count, left: Math.max(0, total - count) };
   }
+  function weekTasksFromRows(rows, program, monday) {
+    var pid = String(program.sb_id || program.id || "");
+    var list = (rows || []).filter(function (row) {
+      if (!row) return false;
+      if (String(row.schedule_id || "") !== pid && String(row.pace_schedule_id || "") !== pid) return false;
+      if (!/^[0-9]+$/.test(String(row.asset || row.room || ""))) return false;
+      var week = String(row.pace_week || row.week || "").slice(0, 10);
+      if (week === monday) return true;
+      if (!row.done && week && week < monday) return true;
+      return false;
+    }).map(function (row) {
+      var week = String(row.pace_week || row.week || "").slice(0, 10);
+      return {
+        id: String(row.id),
+        sb_id: row.sb_id || row.id,
+        programId: pid,
+        title_en: program.title_en || "Guestrooms",
+        title_es: program.title_es || program.title_en || "Habitaciones",
+        room: String(row.asset || row.room || ""),
+        assigneeId: row.assigned_to || row.assigneeId || "",
+        assigneeName: row.assigneeName || "",
+        week: week,
+        due: row.due_date ? String(row.due_date).slice(0, 10) : (row.due || ""),
+        done: !!row.done,
+        carried: !row.done && !!week && week < monday
+      };
+    });
+    list.sort(function (a, b) {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      if (!!a.carried !== !!b.carried) return a.carried ? -1 : 1;
+      return num(a.room) - num(b.room) || (a.room < b.room ? -1 : a.room > b.room ? 1 : 0);
+    });
+    return list;
+  }
+  function roomPaceNote(schedule, rows, rooms, asOf) {
+    var sid = schedule && (schedule.sb_id || schedule.id);
+    if (sid == null || sid === "") return null;
+    var numeric = (rows || []).some(function (row) {
+      if (!row) return false;
+      if (String(row.schedule_id || "") !== String(sid) && String(row.pace_schedule_id || "") !== String(sid)) return false;
+      return /^[0-9]+$/.test(String(row.asset || row.room || ""));
+    });
+    if (!numeric) return null;
+    var q = quarterBounds(asOf);
+    var monday = mondayOf(asOf);
+    var prog = progressFromTasks(rows, rooms, q.start, q.end, sid);
+    var open = weekTasksFromRows(rows, schedule, monday).filter(function (t) { return !t.done; });
+    return { done: prog.done, total: prog.total, left: prog.left, weekCount: open.length, monday: monday };
+  }
   function suggest(opts) {
+
     var rooms = sortRooms(opts.rooms);
     var done = {};
     sortRooms(opts.doneRooms).forEach(function (r) { done[r] = 1; });
@@ -346,6 +402,10 @@
     var pill = occ === "occupied" ? '<span class="pill VD">' + esc(L("Occupied", "Ocupada", lang)) + "</span>"
       : occ === "ooo" ? '<span class="pill OD">' + esc(L("Out of order", "Fuera de servicio", lang)) + "</span>"
       : occ === "vacant" ? '<span class="pill VC">' + esc(L("Vacant", "Vacante", lang)) + "</span>" : "";
+    var monday = extras.monday || view.monday || "";
+    if (!t.done && (t.carried || (t.week && monday && t.week < monday))) {
+      pill += ' <span class="pill OD">' + esc(L("Carried over", "Pendiente de la semana pasada", lang)) + "</span>";
+    }
     var who = t.assigneeName || L("Unassigned", "Sin asignar", lang);
     var title = lang === "es" ? (t.title_es || t.title_en) : t.title_en;
     var swap = t.done ? "" : '<button type="button" class="btn2" onclick="HHQRoomPm.openSwap(\'' + esc(t.id) + '\')">' + esc(L("Swap room", "Cambiar habitación", lang)) + "</button>";
@@ -389,6 +449,8 @@
     planProgram: planProgram,
     planHotel: planHotel,
     progressFromTasks: progressFromTasks,
+    weekTasksFromRows: weekTasksFromRows,
+    roomPaceNote: roomPaceNote,
     suggest: suggest,
     applySwap: applySwap,
     assignmentNotices: assignmentNotices,
@@ -443,9 +505,8 @@
       ensureHotelkey();
       var slot = feedByHotel[S && S.hotel] || { rows: [] };
       var F = root.FeedFreshness;
-      var hotelkey = slot.rows || [];
-      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", S && S.hotel)) hotelkey = [];
-      return statusMap({ rooms: d.rooms || [], hotelkey: hotelkey, hotel: S && S.hotel });
+      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", S && S.hotel)) return {};
+      return statusMap({ rooms: d.rooms || [], hotelkey: slot.rows || [], hotel: S && S.hotel });
     }
     var out = statusMap({ rooms: d.rooms || [] });
     if (S && S.hotel === "MSPWE") {
@@ -475,20 +536,9 @@
       });
       if (!rows.some(function (row) { return /^[0-9]+$/.test(String(row.asset || "")); })) return;
       var prog = progressFromTasks(rows, rooms.length ? rooms : rows.map(function (row) { return row.asset; }), q.start, q.end, s.sb_id || s.id);
-      var weekTasks = rows.filter(function (row) { return String(row.pace_week || "") === monday; }).map(function (row) {
-        return {
-          id: String(row.id),
-          sb_id: row.id,
-          programId: String(s.sb_id || s.id),
-          title_en: s.title_en || "Guestrooms",
-          title_es: s.title_es || s.title_en || "Habitaciones",
-          room: String(row.asset || ""),
-          assigneeId: row.assigned_to || "",
-          assigneeName: nameOf(row.assigned_to),
-          week: monday,
-          due: row.due_date || "",
-          done: !!row.done
-        };
+      var weekTasks = weekTasksFromRows(rows, s, monday).map(function (t) {
+        t.assigneeName = t.assigneeName || nameOf(t.assigneeId);
+        return t;
       });
       weekTasks.forEach(function (t) { tasks.push(t); });
       programs.push({
@@ -500,7 +550,8 @@
         left: prog.left,
         weeks: weeksLeft(asOf),
         pace: paceOf(prog.done, prog.total, prog.left, weeksLeft(asOf), weeksInQuarter(asOf)),
-        tasks: weekTasks.filter(function (t) { return !t.done; }).concat(weekTasks.filter(function (t) { return t.done; })),
+        monday: monday,
+        tasks: weekTasks,
         doneRooms: []
       });
     });
@@ -514,7 +565,7 @@
     d.roomPm = d.roomPm || { week: "", tasks: [], log: [], extraDone: [], noticed: "" };
     if (d.roomPm.week !== monday) {
       d.roomPm.week = monday;
-      d.roomPm.tasks = [];
+      d.roomPm.tasks = (d.roomPm.tasks || []).filter(function (t) { return t && !t.done; });
       d.roomPm.noticed = "";
     }
     var programs = S.hotel === "MSPWE" ? DEMO_PROGRAMS : [{ id: "guestrooms", title_en: "Guestrooms", title_es: "Habitaciones", done: 0 }];
@@ -560,12 +611,18 @@
   api.section = function () {
     var bag = ensureBag();
     var lang = LANG === "es" ? "es" : "en";
-    var note = remote()
+    var F = root.FeedFreshness;
+    var staleNote = remote() && F && F.noteFor ? (F.noteFor("hotelkey_live", S && S.hotel, lang) || "") : "";
+    var note = staleNote ? "" : (remote()
       ? L("HotelKey marks occupied and out-of-order rooms. Swap offers vacant rooms first.", "HotelKey marca ocupadas y fuera de servicio. El cambio ofrece primero las vacías.", lang)
-      : L("Example room codes. Swap offers vacant rooms first.", "Códigos de ejemplo. El cambio ofrece primero las vacías.", lang);
-    return '<p id="room-pm-status"><small>' + esc(note) + "</small></p>" + bag.programs.map(function (view) {
+      : L("Example room codes. Swap offers vacant rooms first.", "Códigos de ejemplo. El cambio ofrece primero las vacías.", lang));
+    var lead = staleNote
+      ? '<div id="room-pm-status">' + staleNote + "</div>"
+      : '<p id="room-pm-status"><small>' + esc(note) + "</small></p>";
+    return lead + bag.programs.map(function (view) {
       return cardHtml(view, lang, {
         statuses: currentStatus(),
+        monday: view.monday || mondayOf(todayIso()),
         swapId: S && S.roomPmSwap,
         suggestions: S && S.roomPmSwap ? suggestionsFor((bag.tasks || []).find(function (t) { return t.id === S.roomPmSwap; }) || { room: "", programId: view.id }, bag) : [],
         logs: bag.log
