@@ -18,15 +18,19 @@
 
   function todayModel(role, snap) {
     snap = snap || {};
-    function row(n, en, es) { return { n: String(n), en: en, es: es }; }
+    function row(n, en, es, go) {
+      var item = { n: String(n), en: en, es: es };
+      if (go) item.go = go;
+      return item;
+    }
     var items;
     if (role === "Shuttle Driver" && snap.shuttle === false) {
       return { noteEn: "No shuttle at this property.", noteEs: "No hay shuttle en esta propiedad.", items: [] };
     }
-    if (role === "Front Desk") items = [row(snap.arr == null ? "—" : snap.arr, "Arrivals", "Llegadas"), row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.openWo), "Open WOs", "Órdenes")];
+    if (role === "Front Desk") items = [row(snap.arr == null ? "—" : snap.arr, "Arrivals", "Llegadas"), row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.openWo), "Open WOs", "Órdenes", "wo")];
     else if (role === "Housekeeping") items = [row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.rfi), "To inspect", "Por inspeccionar"), row(num(snap.esc), "Escalations", "Escalaciones")];
     else if (role === "Housekeeper") items = [row(snap.done == null ? "0/0" : snap.done, "Done", "Listos"), row(num(snap.progress), "In progress", "En proceso"), row(num(snap.dnd), "DND / refused", "No molestar")];
-    else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados"), row(num(snap.check) + "%", "Checklist", "Lista")];
+    else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes", "wo"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "House Person" || role === "Laundry Attendant" || role === "Breakfast Attendant") items = [row(num(snap.openReq), "Open requests", "Solicitudes"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else {
@@ -36,7 +40,7 @@
       } else {
         occText = snap.occText || L("No live feed", "Sin datos en vivo");
       }
-      items = [row(occText, "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos")];
+      items = [row(occText, "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos", "wo")];
     }
     return { noteEn: "", noteEs: "", items: items.slice(0, 4), note: snap.occNote || "" };
   }
@@ -118,6 +122,7 @@
     add("revpar", input.revpar, "RevPAR", "RevPAR", input.revparHint);
     add("labor", input.laborVar, "Labor vs plan", "Labor contra el plan", input.laborHint);
     add("wo", input.openWo, "Open work orders", "Órdenes abiertas", input.woHint);
+    if (cards.length && cards[cards.length - 1].id === "wo") cards[cards.length - 1].go = "wo";
     add("score", input.score, "Guest score", "Calificación", input.scoreHint);
     add("leads", input.leads, "Sales leads", "Prospectos", input.leadsHint);
     add("response", input.avgHours, "Avg response hrs", "Horas de respuesta", input.responseHint);
@@ -201,6 +206,131 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
 
+
+  var ISSUE_TABS = { wo: 1, gi: 1 };
+  var ISSUE_DEPTS = { all: 1, mine: 1, Housekeeping: 1, Maintenance: 1, Breakfast: 1, "Front Desk": 1, GM: 1 };
+
+  function canOpenTab(tab, access) {
+    tab = String(tab || "");
+    access = access || {};
+    if (!tab) return false;
+    var nav = access.nav || [];
+    var tiles = access.tiles || [];
+    if (nav.indexOf(tab) >= 0 || tiles.indexOf(tab) >= 0) return true;
+    if (access.reports && (tab === "health" || tab === "score")) return true;
+    return false;
+  }
+  function accessNow() {
+    var role = "";
+    try { role = (typeof S !== "undefined" && S.role) || ""; } catch (e) {}
+    var nav = [], tiles = [], reports = false, signed = true;
+    try { signed = typeof meUser !== "function" || !!meUser(); } catch (e2) { signed = false; }
+    try { if (typeof navFor === "function") nav = navFor(role) || []; } catch (e3) {}
+    try { if (typeof tilesFor === "function") tiles = tilesFor(role) || []; } catch (e4) {}
+    try { reports = typeof canSeeReports === "function" && canSeeReports(); } catch (e5) {}
+    return { role: role, nav: nav, tiles: tiles, reports: reports, signed: signed };
+  }
+  function liveCanOpenTab(tab, access) {
+    access = access || accessNow();
+    if (access.signed === false) return false;
+    return canOpenTab(tab, access);
+  }
+  function canUseHotel(code, access) {
+    if (!code || !/^[A-Z0-9]+$/.test(String(code))) return false;
+    try { if (typeof HOTELS !== "undefined" && !HOTELS[code]) return false; } catch (e) {}
+    access = access || accessNow();
+    try {
+      if (root.HHQ && HHQ.seesHotel) {
+        var own = "";
+        try { var u = meUser(); own = (u && u.hotel) || ""; } catch (e2) {}
+        return HHQ.seesHotel(access.role || roleNow(), own, code);
+      }
+    } catch (e3) {}
+    try {
+      if (typeof can === "function" && can("see.allHotels")) return true;
+    } catch (e4) {}
+    try { return typeof S !== "undefined" && S.hotel === code; } catch (e5) {}
+    return false;
+  }
+  function issuesOnclick(opts) {
+    opts = opts || {};
+    var tab = ISSUE_TABS[opts.tab] ? opts.tab : "wo";
+    var parts = ["tab:'" + tab + "'"];
+    if (opts.hotel && /^[A-Z0-9]+$/.test(String(opts.hotel))) parts.push("hotel:'" + opts.hotel + "'");
+    if (opts.dept && ISSUE_DEPTS[opts.dept]) parts.push("dept:'" + opts.dept + "'");
+    return "hhqOpenIssues({" + parts.join(",") + "})";
+  }
+  function openIssues(opts, env) {
+    opts = opts || {};
+    env = env || {};
+    var tab = ISSUE_TABS[opts.tab] ? opts.tab : "wo";
+    var access = env.access || accessNow();
+    if (access.signed === false || !canOpenTab(tab, access)) return { ok: false, tab: tab };
+    var state = env.state || (typeof S !== "undefined" ? S : {});
+    if (tab === "wo") state.wof = "open";
+    if (tab === "gi" && opts.dept && ISSUE_DEPTS[opts.dept]) state.giv = opts.dept;
+    var hotel = opts.hotel;
+    var allowedHotel = hotel && (env.canHotel ? env.canHotel(hotel) : canUseHotel(hotel, access));
+    if (allowedHotel) {
+      state.hotel = hotel;
+      state.hhqDrill = 1;
+      if (env.setSite) env.setSite(hotel);
+      else {
+        try { if (typeof sset === "function" && typeof LAST_SITE !== "undefined") sset(LAST_SITE, hotel); } catch (e) {}
+      }
+    }
+    if (env.go) env.go(tab);
+    else if (typeof go === "function") go(tab);
+    return { ok: true, tab: tab, hotel: state.hotel, wof: state.wof, giv: state.giv };
+  }
+  function kpiHtml(model, canOpen) {
+    model = model || { items: [] };
+    if (model.noteEn) return "<p class=\"hhq-note\">" + esc(L(model.noteEn, model.noteEs)) + "</p>";
+    if (!model.items || !model.items.length) return "";
+    var allow = canOpen || liveCanOpenTab;
+    return "<div class=\"hhq-kpis hhq-slim\">" + model.items.map(function (item) {
+      var label = L(item.en, item.es);
+      var clickable = item.go && allow(item.go);
+      if (clickable) {
+        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + issuesOnclick({ tab: item.go }) + "\" aria-label=\"" + esc(label) + "\"><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></button>";
+      }
+      return "<div><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></div>";
+    }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
+  }
+  function statCardHtml(card, canOpen) {
+    card = card || {};
+    var allow = canOpen || liveCanOpenTab;
+    var inner = "<b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "");
+    if (card.go && allow(card.go)) {
+      return "<button type=\"button\" class=\"hhq-kpi-go\" data-kpi=\"" + esc(card.id) + "\" onclick=\"" + issuesOnclick({ tab: card.go }) + "\" aria-label=\"" + esc(L(card.en, card.es)) + "\">" + inner + "</button>";
+    }
+    return "<div data-kpi=\"" + esc(card.id) + "\"><b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "") + "</div>";
+  }
+  function compareCellHtml(row, col, canOpen) {
+    var val = row[col.id];
+    var text = val == null || val === "" ? "—" : val;
+    var allow = canOpen || liveCanOpenTab;
+    if (col.id === "wo" && allow("wo") && row.code) {
+      return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + issuesOnclick({ tab: "wo", hotel: row.code }) + "\" aria-label=\"" + esc(L("Open work orders", "Órdenes abiertas")) + "\">" + esc(text) + "</button></td>";
+    }
+    return "<td>" + esc(text) + "</td>";
+  }
+  function hotelRowHtml(row, opts) {
+    opts = opts || {};
+    var allow = opts.canOpen || liveCanOpenTab;
+    var code = row.hotel || row.code || "";
+    var issues = "<span><b>" + esc(row.issues) + "</b><small>" + esc(L("Open issues", "Asuntos")) + "</small></span>";
+    if (allow("wo") && code) {
+      issues = "<button type=\"button\" class=\"hhq-hotel-issues\" onclick=\"" + issuesOnclick({ tab: "wo", hotel: code }) + "\" aria-label=\"" + esc(L("Open issues", "Asuntos")) + "\"><b>" + esc(row.issues) + "</b><small>" + esc(L("Open issues", "Asuntos")) + "</small></button>";
+    }
+    return "<div class=\"hhq-hotel\">" +
+      "<button type=\"button\" class=\"hhq-hotel-main\" onclick=\"hhqOpenHotel('" + esc(code) + "')\">" +
+      "<span><b>" + esc(row.brand || row.hotel || code) + "</b><small>" + esc(row.name) + "</small></span>" +
+      "<span><b>" + esc(row.metric) + "</b><small>" + esc(L(row.metricEn, row.metricEs)) + "</small></span>" +
+      "</button>" + issues +
+      "<span class=\"hhq-go\" aria-hidden=\"true\">›</span></div>";
+  }
+
   var api = {
     todayModel: todayModel,
     kpiHtml: kpiHtml,
@@ -219,9 +349,18 @@
     isShuttleStatus: isShuttleStatus,
     isPtsSurface: isPtsSurface,
     fdTipsHtml: fdTipsHtml,
-    fdNewRequestHtml: fdNewRequestHtml
+    fdNewRequestHtml: fdNewRequestHtml,
+    canOpenTab: canOpenTab,
+    liveCanOpenTab: liveCanOpenTab,
+    openIssues: openIssues,
+    issuesOnclick: issuesOnclick,
+    kpiHtml: kpiHtml,
+    statCardHtml: statCardHtml,
+    compareCellHtml: compareCellHtml,
+    hotelRowHtml: hotelRowHtml
   };
   root.HHQHome = api;
+  root.hhqOpenIssues = function (opts, env) { return openIssues(opts, env); };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined" || typeof V === "undefined") return;
 
@@ -474,19 +613,9 @@
       var full = (typeof HOTELS !== "undefined" && HOTELS[code]) || code;
       var parts = String(full).split(" · ");
       var row = portfolioRow(code, parts[1] || "", snapOf(code));
-      return "<button type=\"button\" class=\"hhq-hotel\" onclick=\"hhqOpenHotel('" + esc(code) + "')\">" +
-        "<span><b>" + esc(parts[0] || code) + "</b><small>" + esc(row.name) + "</small></span>" +
-        "<span><b>" + esc(row.metric) + "</b><small>" + esc(L(row.metricEn, row.metricEs)) + "</small></span>" +
-        "<span><b>" + esc(row.issues) + "</b><small>" + esc(L("Open issues", "Asuntos")) + "</small></span>" +
-        "<span class=\"hhq-go\" aria-hidden=\"true\">›</span></button>";
+      row.brand = parts[0] || code;
+      return hotelRowHtml(row);
     }).join("");
-  }
-  function kpiHtml(model) {
-    if (model.noteEn) return "<p class=\"hhq-note\">" + esc(L(model.noteEn, model.noteEs)) + "</p>";
-    if (!model.items.length) return "";
-    return "<div class=\"hhq-kpis hhq-slim\">" + model.items.map(function (item) {
-      return "<div><b>" + esc(item.n) + "</b><span>" + esc(L(item.en, item.es)) + "</span></div>";
-    }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
   }
   function finite(v) {
     if (v == null || v === "") return null;
@@ -666,7 +795,7 @@
     });
     var cols = compareColumns(display);
     var kpi = cards.length ? "<div class=\"hhq-kpis hhq-stat\" id=\"hhqStat\">" + cards.map(function (card) {
-      return "<div data-kpi=\"" + esc(card.id) + "\"><b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "") + "</div>";
+      return statCardHtml(card);
     }).join("") + "</div>" : "";
     var sparks = display.filter(function (row) { return sparkPath(row.series); });
     var spark = sparks.length ? "<div class=\"hhq-sparks\" id=\"hhqSparks\">" + sparks.map(function (row) {
@@ -677,8 +806,7 @@
       return "<th>" + esc(L(col.en, col.es)) + "</th>";
     }).join("") + "</tr></thead><tbody>" + display.map(function (row) {
       return "<tr><td><button type=\"button\" class=\"hhq-hotel-link\" onclick=\"hhqOpenHotel('" + esc(row.code) + "')\"><b>" + esc(row.code) + "</b><small>" + esc(row.name) + "</small></button></td>" + cols.map(function (col) {
-        var val = row[col.id];
-        return "<td>" + esc(val == null || val === "" ? "—" : val) + "</td>";
+        return compareCellHtml(row, col);
       }).join("") + "</tr>";
     }).join("") + "</tbody></table></div>" : "";
     if (!kpi && !spark && !table) return "";
@@ -1020,12 +1148,18 @@
     ".hhq-day{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#55606f}",
     ".hhq-note{margin:0;font-weight:700}",
     ".hhq-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
-    ".hhq-kpis div{background:#eef3fa;border-radius:10px;text-align:center;padding:8px 4px;min-width:0}",
+    ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{background:#eef3fa;border-radius:10px;text-align:center;padding:8px 4px;min-width:0}",
     ".hhq-kpis b{display:block;font-size:22px;line-height:1.15}",
-    ".hhq-kpis div{overflow:visible}",
+    ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{overflow:visible}",
     ".hhq-kpis span{display:block;font-size:12px;color:#55606f;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}",
+    ".hhq-kpis button.hhq-kpi-go,.hhq-cmp-go,.hhq-hotel-issues,.hhq-hotel-main{border:0;font:inherit;color:inherit;cursor:pointer;background:transparent}",
+    ".hhq-kpis button.hhq-kpi-go{width:100%}",
+    ".hhq-kpis button.hhq-kpi-go:focus-visible,.hhq-cmp-go:focus-visible,.hhq-hotel-issues:focus-visible,.hhq-hotel-main:focus-visible{outline:2px solid #14365d;outline-offset:2px}",
+    ".hhq-cmp-go{min-height:44px;padding:0 4px;font-weight:700;text-decoration:underline}",
     ".hhq-hotels{display:flex;flex-direction:column}",
-    ".hhq-hotel{display:grid;grid-template-columns:minmax(0,1.5fr) .7fr .9fr auto;gap:6px;align-items:center;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #e6ebf2;min-height:64px;padding:8px 2px;border-radius:0}",
+    ".hhq-hotel{display:grid;grid-template-columns:minmax(0,2.2fr) .9fr auto;gap:6px;align-items:center;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #e6ebf2;min-height:64px;padding:8px 2px;border-radius:0}",
+    ".hhq-hotel-main{display:grid;grid-template-columns:minmax(0,1.5fr) .7fr;gap:6px;align-items:center;min-height:44px;padding:0;text-align:left}",
+    ".hhq-hotel-issues{min-height:44px;padding:0;text-align:left}",
     ".hhq-hotel b{display:block;font-size:16px}",
     ".hhq-hotel small{display:block;color:#55606f;font-weight:650;font-size:12px;line-height:1.2}",
     ".hhq-go{font-size:22px;color:#14365d}",
