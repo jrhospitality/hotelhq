@@ -209,3 +209,98 @@ test("the migration is additive and does not touch HotelKey or room status", () 
   assert.equal(/eyJ[A-Za-z0-9_-]{20,}/.test(push), false);
   assert.equal(/Efrain|Dominguez/.test(sql + js + html.slice(html.indexOf("function pmSchedBody"))), false);
 });
+
+test("this week's live list keeps unfinished rooms from last week", () => {
+  const rows = [
+    { id: 996, pace_schedule_id: 44, asset: "223", pace_week: "2026-11-23", due_date: "2026-11-29", done: false, assigned_to: "mt-1" },
+    { id: 997, pace_schedule_id: 44, asset: "225", pace_week: "2026-11-23", due_date: "2026-11-29", done: false, assigned_to: "mt-1" },
+    { id: 998, pace_schedule_id: 44, asset: "226", pace_week: "2026-11-23", due_date: "2026-11-29", done: false, assigned_to: "mt-1" },
+    { id: 999, pace_schedule_id: 44, asset: "227", pace_week: "2026-11-23", due_date: "2026-11-29", done: false, assigned_to: "mt-1" },
+    { id: 1000, pace_schedule_id: 44, asset: "231", pace_week: "2026-11-23", due_date: "2026-11-29", done: false, assigned_to: "mt-1" },
+    { id: 1036, pace_schedule_id: 44, asset: "232", pace_week: "2026-11-30", due_date: "2026-12-06", done: false, assigned_to: "mt-1" },
+    { id: 900, pace_schedule_id: 44, asset: "221", pace_week: "2026-11-23", due_date: "2026-11-29", done: true, completed_at: "2026-11-23T16:00:00Z" },
+    { id: 13, schedule_id: 13, asset: "201", pace_week: "2026-11-23", done: false }
+  ];
+  const program = { id: 44, sb_id: 44, title_en: "Guestrooms", title_es: "Habitaciones" };
+  const tasks = rpm.weekTasksFromRows(rows, program, "2026-11-30");
+  assert.equal(tasks.length, 6);
+  assert.deepEqual(tasks.map(function (t) { return t.room; }), ["223", "225", "226", "227", "231", "232"]);
+  assert.equal(tasks.filter(function (t) { return t.carried; }).length, 5);
+  assert.equal(tasks[5].carried, false);
+  assert.equal(tasks[5].week, "2026-11-30");
+  const note = rpm.roomPaceNote(program, rows.concat(
+    rooms.slice(0, 91).map(function (room, i) {
+      return { id: 100 + i, schedule_id: 44, asset: room, done: true, completed_at: "2026-11-02T18:00:00Z" };
+    })
+  ), rooms, "2026-11-30");
+  assert.equal(note.total, 117);
+  assert.equal(note.done, 91);
+  assert.equal(note.left, 26);
+  assert.equal(note.weekCount, 6);
+  const html = rpm.cardHtml({
+    id: "44",
+    title_en: "Guestrooms",
+    title_es: "Habitaciones",
+    done: 91,
+    total: 117,
+    left: 26,
+    weeks: 5,
+    pace: "on_pace",
+    monday: "2026-11-30",
+    tasks: tasks
+  }, "en", { monday: "2026-11-30", statuses: { "223": "OC", "232": "VC" } });
+  assert.match(html, /6/);
+  assert.match(html, /rooms this week/);
+  assert.match(html, /Carried over/);
+  assert.match(html, /Occupied/);
+  assert.match(html, /Vacant/);
+  assert.equal(html.includes("Room 221"), false);
+});
+
+test("a new Monday keeps leftover demo rooms and only adds the remaining pace", () => {
+  const first = rpm.planHotel({
+    asOf: "2026-11-23",
+    rooms: rooms,
+    programs: rpm.DEMO_PROGRAMS,
+    staff: staff,
+    tasks: []
+  });
+  const guest = first.programs.find(function (p) { return p.id === "guestrooms"; });
+  assert.equal(guest.tasks.length, 5);
+  const leftover = guest.tasks.map(function (t) {
+    return Object.assign({}, t, { done: false });
+  });
+  const next = rpm.planProgram({
+    asOf: "2026-11-30",
+    rooms: rooms,
+    program: { id: "guestrooms", title_en: "Guestrooms", title_es: "Habitaciones" },
+    staff: staff,
+    tasks: leftover,
+    doneRooms: rooms.slice(0, 91)
+  });
+  assert.equal(next.weeks, 5);
+  assert.equal(rpm.batchSize(26, 5), 6);
+  assert.equal(next.tasks.length, 6);
+  assert.equal(next.tasks.filter(function (t) { return t.carried; }).length, 5);
+  assert.equal(next.created, true);
+  assert.equal(next.tasks.filter(function (t) { return !t.carried; }).length, 1);
+});
+
+test("the live PMs page uses schedule due dates and keeps last week's leftover rooms", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const js = fs.readFileSync(path.join(__dirname, "../room-pm.js"), "utf8");
+  assert.match(js, /weekTasksFromRows/);
+  assert.match(js, /carried/);
+  assert.match(js, /Carried over/);
+  assert.match(js, /F\.noteFor\("hotelkey_live"/);
+  assert.match(js, /isStaleFor\("hotelkey_live", S && S\.hotel\)\) return \{\}/);
+  assert.match(html, /eqListFromSchedules/);
+  assert.match(html, /pmIsRoomPace/);
+  assert.match(html, /last done/);
+  assert.match(html, /legacy\.length&&!\(d\.pmSched&&d\.pmSched\.length\)/);
+  assert.match(html, /QUORE\.eq\[S\.hotel\]&&!dd\.qeq&&!\(typeof useRemote==="function"&&useRemote\(\)\)/);
+  assert.match(html, /kind==="pm"&&!id&&typeof useRemote/);
+  assert.match(html, /HHQRoomPm\.roomPaceNote/);
+  assert.match(html, /on this week's list/);
+  assert.doesNotMatch(html, /if\(QUORE\.eq\[S\.hotel\]&&!dd\.qeq\)\{dd\.pm=/);
+});
