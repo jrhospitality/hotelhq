@@ -7,13 +7,17 @@
    Golden Valley sums PARKING + PARKING - MANUAL.
    SpringHill uses Daily Parking (PK) net.
    The per-car rate is $15 at Hampton and SpringHill and $10 at Golden Valley,
-   and corporate can change it. Golden Valley's parking tile stays hidden while
-   hotel_features.parking is off. The rate stays stored.
+   and corporate can change it. Capture is shown even when the parking-lot
+   module (hotel_features.parking) is off.
    Market per occupied room = (front desk + kiosk) / rooms sold.
    The $2 goal is the retail playbook line in retail-market.js.
    Golden Valley's kiosk started 2026-11-02. A missing kiosk from that date on
    flags the combined figure and holds the goal comparison.
-   Demo numbers are labeled examples. Live mode reads revenue_daily_facts. */
+   Demo numbers are labeled examples. Live mode reads revenue_daily_facts and
+   fills parking and rooms sold from hotelkey_audit_lines when present.
+   The home tile shows yesterday and month to date. A hotel with no source
+   shows No data. Out-of-date source data shows a not-current note, not old
+   numbers presented as current. */
 (function (root) {
   "use strict";
 
@@ -25,10 +29,27 @@
   var KIOSK_START = "2026-11-02";
   var TZ = "America/Chicago";
   var PERIODS = [
+    { id: "yesterday", en: "Yesterday", es: "Ayer" },
     { id: "today", en: "Today", es: "Hoy" },
     { id: "mtd", en: "Month to date", es: "Mes a la fecha" },
     { id: "month", en: "Monthly", es: "Mensual" }
   ];
+  var AUDIT_LINE_NAMES = [
+    "Room Sold Without Comp House Use Rooms",
+    "PARKING",
+    "PARKING - MANUAL",
+    "ADD-ON SELF-PARKING",
+    "PARKING-THIRD PARTY OPERATED",
+    "Daily Parking (PK)"
+  ];
+  var AUDIT_LINE_MAP = {
+    "ROOM SOLD WITHOUT COMP HOUSE USE ROOMS": "rooms_sold",
+    "PARKING": "parking_parking",
+    "PARKING - MANUAL": "parking_manual",
+    "ADD-ON SELF-PARKING": "parking_addon_self",
+    "PARKING-THIRD PARTY OPERATED": "parking_third_party",
+    "DAILY PARKING (PK)": "parking_daily_pk"
+  };
 
   function norm(role) {
     if (root.HHQ && root.HHQ.norm) return root.HHQ.norm(role);
@@ -178,7 +199,7 @@
   }
   function parkingOnOf(view, hotel) {
     if (view && typeof view.parkingOn === "function") return view.parkingOn(hotel) !== false;
-    return hotel !== "MSPWE";
+    return true;
   }
   function summarize(rows, hotel, rate, parkingOn) {
     var rooms = 0;
@@ -228,7 +249,94 @@
   }
   function boundsFor(period, today) {
     if (period === "mtd") return { start: monthStart(today), end: today };
+    if (period === "yesterday") {
+      var yday = addDays(today, -1);
+      return { start: yday, end: yday };
+    }
     return { start: today, end: today };
+  }
+  function lastDateFor(model, hotel) {
+    var last = "";
+    (model && model.rows || []).forEach(function (row) {
+      if (hotel && row.hotel !== hotel) return;
+      if (row.business_date && row.business_date > last) last = row.business_date;
+    });
+    return last || "";
+  }
+  function isFresh(model, hotel, today) {
+    var last = lastDateFor(model, hotel);
+    if (!last || !today) return false;
+    return last >= addDays(today, -1);
+  }
+  function staleNoteText(lastDate, lang) {
+    if (!lastDate) return tx(lang, "Not current.", "No está actualizado.");
+    try {
+      if (root.FeedFreshness && FeedFreshness.staleNote) {
+        return FeedFreshness.staleNote(lastDate + "T12:00:00-06:00", lang).text;
+      }
+    } catch (e) {}
+    return tx(lang, "Not current, last updated ", "No está actualizado, última actualización ") + lastDate;
+  }
+  function factsFromAuditLines(lines) {
+    var bag = {};
+    (lines || []).forEach(function (line) {
+      var hotel = line && line.hotel;
+      var date = asDateSafe(line && (line.audit_date || line.business_date));
+      if (!hotel || !date) return;
+      var field = AUDIT_LINE_MAP[String(line.line_name || "").trim().toUpperCase()];
+      if (!field) return;
+      var key = hotel + "|" + date;
+      var row = bag[key];
+      if (!row) {
+        row = {
+          hotel: hotel,
+          business_date: date,
+          rooms_sold: 0,
+          parking_parking: null,
+          parking_addon_self: null,
+          parking_third_party: null,
+          parking_manual: null,
+          parking_daily_pk: null,
+          market_front_desk: null,
+          market_kiosk: null,
+          source: "hotelkey_audit_lines",
+          line_items: []
+        };
+        bag[key] = row;
+      }
+      var value = field === "rooms_sold" ? num(line.actual_today) : (num(line.net_today) != null ? num(line.net_today) : num(line.actual_today));
+      if (value == null) return;
+      if (field === "rooms_sold") row.rooms_sold = Math.round(value);
+      else row[field] = value;
+    });
+    return Object.keys(bag).sort().map(function (key) { return bag[key]; });
+  }
+  function mergeFactRows(facts, auditRows) {
+    var bag = {};
+    function keyOf(row) { return row.hotel + "|" + row.business_date; }
+    (facts || []).forEach(function (row) {
+      if (!row || !row.hotel || !row.business_date) return;
+      bag[keyOf(row)] = row;
+    });
+    (auditRows || []).forEach(function (row) {
+      if (!row || !row.hotel || !row.business_date) return;
+      var key = keyOf(row);
+      var cur = bag[key];
+      if (!cur) {
+        bag[key] = row;
+        return;
+      }
+      if (row.rooms_sold) cur.rooms_sold = row.rooms_sold;
+      ["parking_parking", "parking_addon_self", "parking_third_party", "parking_manual", "parking_daily_pk"].forEach(function (col) {
+        if (row[col] != null) cur[col] = row[col];
+      });
+      if (cur.source !== "example") cur.source = cur.source || row.source;
+    });
+    return Object.keys(bag).sort().map(function (key) { return bag[key]; });
+  }
+  function asDateSafe(value) {
+    var text = String(value || "");
+    return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
   }
   function rowsBetween(rows, hotel, start, end) {
     return (rows || []).filter(function (row) {
@@ -291,7 +399,7 @@
   }
   function demoDates(today) {
     var start = monthStart(today);
-    var list = [addDays(start, -15), start, addDays(start, 4), today];
+    var list = [addDays(start, -15), start, addDays(start, 4), addDays(today, -1), today];
     var out = [];
     list.forEach(function (date) {
       if (date && date <= today && out.indexOf(date) < 0) out.push(date);
@@ -444,7 +552,7 @@
     if (!hotels.length) return "";
     model = model || { rows: [], rates: {}, origin: "live", today: view.today || "" };
     var today = model.today || view.today || "";
-    var period = view.period === "mtd" || view.period === "month" ? view.period : "today";
+    var period = view.period === "mtd" || view.period === "month" || view.period === "yesterday" ? view.period : "today";
     var parkingOn = function (hotel) { return parkingOnOf(view, hotel); };
     var example = model.origin === "example";
     var banner = example
@@ -468,37 +576,59 @@
     return "<section class=\"cap\" id=\"capRoot\" data-capture=\"1\" data-period=\"" + period + "\"" + (example ? " data-example=\"1\"" : "") + "><h2>" +
       esc(tx(lang, "Parking and market", "Estacionamiento y tienda")) + "</h2>" + banner + chips + note + body + rateBlock(model, actor, hotels, view) + "</section>";
   }
+  function homePeriodTile(summary, labelEn, labelEs, lang) {
+    var label = tx(lang, labelEn, labelEs);
+    if (!summary.days || summary.capture == null) {
+      return "<div class=\"cap-tile\" data-metric=\"parking\" data-period=\"" + esc(summary.period || "") + "\" data-hotel=\"" + esc(summary.hotel) + "\"><span class=\"cap-k\">" +
+        esc(label) + "</span><b>—</b><small>" + esc(tx(lang, "No row for this period.", "No hay fila en este periodo.")) + "</small></div>";
+    }
+    return "<div class=\"cap-tile\" data-metric=\"parking\" data-period=\"" + esc(summary.period || "") + "\" data-hotel=\"" + esc(summary.hotel) + "\"><span class=\"cap-k\">" +
+      esc(label) + "</span><b>" + esc(fmtPct(summary.capture)) + "</b><small>" + esc(parkingDetail(summary, lang)) + "</small></div>";
+  }
+  function homeHotelBlock(model, hotel, lang, parkingOn) {
+    var today = model && model.today || "";
+    var has = (model && model.rows || []).some(function (row) { return row.hotel === hotel; });
+    var title = "<h4><b>" + esc(hotel) + "</b> " + esc(NAMES[hotel] || "") + "</h4>";
+    if (!has) {
+      return "<article class=\"cap-home-hotel\" data-hotel=\"" + esc(hotel) + "\" data-empty=\"nodata\">" + title +
+        "<p class=\"cap-note\" data-nodata=\"1\">" + esc(tx(lang, "No data", "Sin datos")) + "</p></article>";
+    }
+    if (!isFresh(model, hotel, today)) {
+      return "<article class=\"cap-home-hotel\" data-hotel=\"" + esc(hotel) + "\" data-stale=\"1\">" + title +
+        "<p class=\"hhq-stale-note\">" + esc(staleNoteText(lastDateFor(model, hotel), lang)) + "</p></article>";
+    }
+    var yday = periodSummary(model, hotel, "yesterday", today, parkingOn);
+    var mtd = periodSummary(model, hotel, "mtd", today, parkingOn);
+    yday.period = "yesterday";
+    mtd.period = "mtd";
+    return "<article class=\"cap-home-hotel\" data-hotel=\"" + esc(hotel) + "\">" + title +
+      "<div class=\"cap-home-tiles\">" + homePeriodTile(yday, "Yesterday", "Ayer", lang) +
+      homePeriodTile(mtd, "Month to date", "Mes a la fecha", lang) + "</div></article>";
+  }
   function homeCard(model, actor, lang, view) {
     var hotels = hotelsFor(actor && actor.role, actor && actor.hotel);
     if (!hotels.length) return "";
     view = view || {};
     lang = lang === "es" ? "es" : "en";
-    var today = model && model.today || "";
     var parkingOn = function (hotel) { return parkingOnOf(view, hotel); };
     var example = model && model.origin === "example";
     var banner = example ? "<p class=\"cap-note\"><span class=\"ex\">EXAMPLE</span> " + esc(tx(lang, "Sample figures for this demo. Not a live night audit.", "Cifras de ejemplo para esta demostración. No es una auditoría en vivo.")) + "</p>" : "";
-    var lines = "";
-    if (!hasRows(model, hotels)) {
-      lines = "<p class=\"cap-note\" data-empty=\"1\">" + esc(tx(lang, "No daily rows yet.", "Aún no hay filas diarias.")) + "</p>";
-    } else {
-      lines = "<ul class=\"cap-home-list\">" + hotels.map(function (hotel) {
-        var summary = periodSummary(model, hotel, "today", today, parkingOn(hotel));
-        var park = summary.parkingHidden ? "" : " · " + esc(tx(lang, "Parking", "Estacionamiento")) + " " + esc(summary.days ? fmtPct(summary.capture) : "—");
-        var market = esc(tx(lang, "Market", "Tienda")) + " " + esc(summary.days && summary.perRoom != null ? fmtMoney(summary.perRoom) : "—");
-        var flag = summary.incomplete ? " · " + esc(tx(lang, "Incomplete", "Incompleto")) : "";
-        return "<li data-hotel=\"" + esc(hotel) + "\"><b>" + esc(hotel) + "</b> " + market + park + flag + "</li>";
-      }).join("") + "</ul>";
-    }
-    return "<section class=\"cap-home\" id=\"capHome\"><h3>" + esc(tx(lang, "Parking and market", "Estacionamiento y tienda")) + "</h3>" + banner + lines +
+    var body = "<div class=\"cap-home-hotels\">" + hotels.map(function (hotel) {
+      return homeHotelBlock(model, hotel, lang, parkingOn(hotel));
+    }).join("") + "</div>";
+    return "<section class=\"cap-home\" id=\"capHome\"><h3>" + esc(tx(lang, "Parking capture", "Captura de estacionamiento")) + "</h3>" + banner + body +
       "<button type=\"button\" class=\"btn cap-wide\" onclick=\"capOpen()\">" + esc(tx(lang, "Open parking and market", "Abrir estacionamiento y tienda")) + "</button></section>";
   }
 
   var api = {
     HOTELS: HOTELS, NAMES: NAMES, DEFAULT_RATES: DEFAULT_RATES, MARKET_GOAL: MARKET_GOAL,
     KIOSK_HOTEL: KIOSK_HOTEL, KIOSK_START: KIOSK_START, PERIODS: PERIODS,
+    AUDIT_LINE_NAMES: AUDIT_LINE_NAMES,
     norm: norm, canSee: canSee, canEdit: canEdit, hotelsFor: hotelsFor, demoUi: demoUi, todayOf: todayOf,
     parkingRevenue: parkingRevenue, impliedCars: impliedCars, captureRate: captureRate, perRoom: perRoom,
     marketParts: marketParts, summarize: summarize, periodSummary: periodSummary, monthlyRows: monthlyRows,
+    factsFromAuditLines: factsFromAuditLines, mergeFactRows: mergeFactRows,
+    lastDateFor: lastDateFor, isFresh: isFresh, staleNoteText: staleNoteText,
     parseRate: parseRate, setRate: setRate, buildDemo: buildDemo, lineItems: lineItems,
     fmtMoney: fmtMoney, fmtPct: fmtPct, fmtCars: fmtCars, goalText: goalText,
     pageHtml: pageHtml, homeCard: homeCard
@@ -519,14 +649,13 @@
     } catch (e) { return { role: "", hotel: "", name: "" }; }
   }
   function parkingOn(hotel) {
-    try { if (root.HotelFeatures && root.HotelFeatures.on) return root.HotelFeatures.on(hotel, "parking") !== false; } catch (e) {}
-    return hotel !== "MSPWE";
+    return true;
   }
   function pageState() {
-    var period = "today";
+    var period = "yesterday";
     var error = "";
     try {
-      if (S.capView === "mtd" || S.capView === "month") period = S.capView;
+      if (S.capView === "today" || S.capView === "mtd" || S.capView === "month" || S.capView === "yesterday") period = S.capView;
       error = S.capErr || "";
     } catch (e) {}
     return { period: period, lang: langNow(), parkingOn: parkingOn, error: error, today: todayOf(new Date().toISOString()) };
@@ -579,20 +708,27 @@
     var from = addDays(monthStart(today), -400);
     var facts = sb.from("revenue_daily_facts").select("hotel,business_date,rooms_sold,parking_parking,parking_addon_self,parking_third_party,parking_manual,parking_daily_pk,market_front_desk,market_kiosk,source").gte("business_date", from).lte("business_date", today).order("business_date", { ascending: true }).limit(1500);
     var rates = sb.from("parking_car_rates").select("hotel,per_car_rate");
+    var audit = sb.from("hotelkey_audit_lines").select("hotel,audit_date,section,line_name,line_code,actual_today,net_today").gte("audit_date", from).lte("audit_date", today).in("line_name", AUDIT_LINE_NAMES).limit(5000);
     if (hotels.length === 1) {
       facts = facts.eq("hotel", hotels[0]);
       rates = rates.eq("hotel", hotels[0]);
+      audit = audit.eq("hotel", hotels[0]);
     }
-    Promise.all([facts, rates]).then(function (parts) {
+    Promise.all([facts, rates, audit]).then(function (parts) {
       var factRes = parts[0] || {};
       var rateRes = parts[1] || {};
-      if (factRes.error && rateRes.error) {
+      var auditRes = parts[2] || {};
+      if (factRes.error && rateRes.error && auditRes.error) {
         liveState = "error";
         liveModel = emptyLive(today);
       } else {
         var rows = factRes.error ? [] : (factRes.data || []).map(mapFact).filter(function (row) {
           return hotels.indexOf(row.hotel) >= 0 && row.business_date;
         });
+        var auditRows = auditRes.error ? [] : factsFromAuditLines(auditRes.data || []).filter(function (row) {
+          return hotels.indexOf(row.hotel) >= 0 && row.business_date;
+        });
+        rows = mergeFactRows(rows, auditRows);
         var bag = {};
         if (!rateRes.error) (rateRes.data || []).forEach(function (row) {
           if (hotels.indexOf(row.hotel) >= 0) bag[row.hotel] = num(row.per_car_rate);
@@ -745,6 +881,10 @@
     ".cap-rate input{height:40px;width:110px;font:inherit;border:1px solid #c9d2e0;border-radius:8px;padding:0 8px}",
     ".cap-err{color:#9a3412}",
     ".cap-home-list{margin:0;padding-left:18px}",
+    ".cap-home{margin:10px 0 0}",
+    ".cap-home-hotels{display:flex;flex-direction:column;gap:8px}",
+    ".cap-home-hotel h4{margin:0 0 4px;font-size:14px;font-weight:800}",
+    ".cap-home-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}",
     ".cap-wide{align-self:flex-start}",
     ".cap-month-block{display:flex;flex-direction:column;gap:6px}",
     "@media(min-width:768px){.cap-tiles{grid-template-columns:repeat(3,1fr)}.cap-hotel .cap-tile b{font-size:32px}}"

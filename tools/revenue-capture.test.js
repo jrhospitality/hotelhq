@@ -12,7 +12,7 @@ const gm = { role: "GM", hotel: "MSPAM", name: "Riley Brooks" };
 const agm = { role: "AGM", hotel: "MSPWE", name: "Blake Morgan" };
 const desk = { role: "Front Desk", hotel: "MSPWE", name: "Jordan Lee" };
 const on = function () { return true; };
-const parkingDefault = function (hotel) { return hotel !== "MSPWE"; };
+const parkingDefault = function () { return true; };
 
 function view(extra) {
   return Object.assign({ lang: "en", period: "today", parkingOn: parkingDefault, today: "2026-11-12" }, extra || {});
@@ -44,12 +44,19 @@ test("the owner formula check is not stored as demo or loader data", () => {
     hotel: "MSPWE", business_date: "2026-11-11", rooms_sold: 58,
     parking_parking: 30, parking_manual: 12, parking_addon_self: 999,
     market_front_desk: 4, market_kiosk: null
-  }], "MSPWE", 10, false);
+  }], "MSPWE", 10, true);
   assert.equal(cap.parkingRevenue("MSPWE", valley && { parking_parking: 30, parking_manual: 12, parking_addon_self: 999 }), 42);
   assert.equal(cap.fmtMoney(valley.perRoom), "$0.07");
   assert.equal(valley.kioskMissing, true);
   assert.equal(valley.incomplete, true);
-  assert.equal(valley.parkingHidden, true);
+  assert.equal(valley.parkingHidden, false);
+  assert.equal(cap.fmtPct(valley.capture), "7.2%");
+  const hidden = cap.summarize([{
+    hotel: "MSPWE", business_date: "2026-11-11", rooms_sold: 58,
+    parking_parking: 30, parking_manual: 12
+  }], "MSPWE", 10, false);
+  assert.equal(hidden.parkingHidden, true);
+  assert.equal(hidden.capture, null);
 
   const early = cap.marketParts("MSPWE", { business_date: "2026-11-01", market_front_desk: 20, market_kiosk: null });
   assert.equal(early.incomplete, false);
@@ -110,7 +117,7 @@ test("leaders see their hotels and other roles see none", () => {
   assert.equal(menus.menuAllows("capture", "Maintenance", "MSPMS"), false);
 });
 
-test("demo pages label example numbers and hide Golden Valley parking", () => {
+test("demo pages label example numbers and show parking for every hotel", () => {
   const model = cap.buildDemo(NOW);
   assert.equal(model.origin, "example");
   assert.equal(model.today, "2026-11-12");
@@ -134,14 +141,13 @@ test("demo pages label example numbers and hide Golden Valley parking", () => {
   assert.match(corpHtml, /MSPWE/);
   assert.match(corpHtml, /MSPAM/);
   assert.match(corpHtml, /MSPMS/);
-  assert.match(corpHtml, /data-hotel="MSPWE" data-hidden="1"/);
+  assert.doesNotMatch(corpHtml, /data-hotel="MSPWE" data-hidden="1"/);
   assert.match(corpHtml, /data-incomplete="1"/);
   assert.match(corpHtml, /data-rate-hotel="MSPWE"/);
-  assert.match(corpHtml, /The rate stays saved/);
+  assert.match(corpHtml, /data-metric="parking" data-hotel="MSPWE"/);
   assert.match(corpHtml, /value="10.00"/);
   assert.match(corpHtml, /value="15.00"/);
   assert.doesNotMatch(corpHtml, /51\.0%/);
-  assert.equal(corpHtml.includes("MSPWE") && corpHtml.includes("data-metric=\"parking\" data-hotel=\"MSPWE\" data-hidden=\"1\""), true);
 
   const gmHtml = cap.pageHtml(model, gm, view({ period: "today" }));
   assert.match(gmHtml, /data-hotel="MSPAM"/);
@@ -156,12 +162,15 @@ test("demo pages label example numbers and hide Golden Valley parking", () => {
   assert.match(agmHtml, /data-period="mtd"/);
   assert.match(agmHtml, /data-hotel="MSPWE"/);
   assert.match(agmHtml, /Incomplete/);
-  assert.equal(agmHtml.includes("data-metric=\"parking\""), false);
+  assert.match(agmHtml, /data-metric="parking"/);
   assert.equal(agmHtml.includes("MSPAM"), false);
   assert.equal(cap.pageHtml(model, desk, view()), "");
   assert.equal(cap.homeCard(model, desk, "en", view()), "");
   assert.match(cap.homeCard(model, gm, "en", view()), /EXAMPLE/);
-  assert.match(cap.homeCard(model, corp, "es", view()), /EJEMPLO|ejemplo|Incompleto|Tienda/);
+  assert.match(cap.homeCard(model, gm, "en", view()), /Parking capture/);
+  assert.match(cap.homeCard(model, gm, "en", view()), /Yesterday/);
+  assert.match(cap.homeCard(model, gm, "en", view()), /Month to date/);
+  assert.match(cap.homeCard(model, corp, "es", view()), /EJEMPLO|ejemplo|Captura|Ayer/);
 
   const empty = { today: "2026-11-12", rates: model.rates, rows: [], origin: "live" };
   const emptyHtml = cap.pageHtml(empty, corp, view());
@@ -183,6 +192,104 @@ test("only corporate can change a per-car rate", () => {
   assert.equal(cap.setRate(model, "MSPWE", "0", corp).error, "rate");
   assert.equal(cap.setRate(model, "MSPWE", "15.555", corp).error, "rate");
   assert.equal(cap.setRate(model, "NOPE", "10", corp).error, "hotel");
+});
+
+
+test("HotelKey audit lines build Golden Valley capture for yesterday and MTD", () => {
+  const ydayLines = [
+    { hotel: "MSPWE", audit_date: "2026-11-29", section: "charge_type", line_name: "PARKING", actual_today: 390, net_today: 195 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", section: "charge_type", line_name: "PARKING - MANUAL", actual_today: 20, net_today: 20 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", section: "occupancy", line_name: "Room Sold Without Comp House Use Rooms", actual_today: 50, net_today: null }
+  ];
+  const earlier = [
+    { hotel: "MSPWE", audit_date: "2026-11-01", section: "charge_type", line_name: "PARKING", net_today: 395, actual_today: 475 },
+    { hotel: "MSPWE", audit_date: "2026-11-01", section: "charge_type", line_name: "PARKING - MANUAL", net_today: 0, actual_today: 0 },
+    { hotel: "MSPWE", audit_date: "2026-11-01", section: "occupancy", line_name: "Room Sold Without Comp House Use Rooms", actual_today: 51 }
+  ];
+  const rows = cap.factsFromAuditLines(ydayLines.concat(earlier));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].hotel, "MSPWE");
+  assert.equal(rows[1].business_date, "2026-11-29");
+  assert.equal(rows[1].parking_parking, 195);
+  assert.equal(rows[1].parking_manual, 20);
+  assert.equal(rows[1].rooms_sold, 50);
+  assert.equal(rows[1].source, "hotelkey_audit_lines");
+  const yday = cap.summarize(rows.filter(function (row) { return row.business_date === "2026-11-29"; }), "MSPWE", 10, true);
+  assert.equal(yday.parking, 215);
+  assert.equal(cap.fmtCars(yday.cars), "21.5");
+  assert.equal(yday.rooms, 50);
+  assert.equal(cap.fmtPct(yday.capture), "43.0%");
+  const mtdRows = cap.factsFromAuditLines([
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "PARKING", net_today: 12855 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "PARKING - MANUAL", net_today: 180.87 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "Room Sold Without Comp House Use Rooms", actual_today: 1979 }
+  ]);
+  // The helper is per-day; MTD is the sum of daily rows. Check the Nov totals directly.
+  const mtd = cap.summarize([{
+    hotel: "MSPWE", business_date: "2026-11-29", rooms_sold: 1979,
+    parking_parking: 12855, parking_manual: 180.87
+  }], "MSPWE", 10, true);
+  assert.equal(mtd.parking, 13035.87);
+  assert.equal(mtd.rooms, 1979);
+  assert.equal(cap.fmtCars(mtd.cars), "1303.6");
+  assert.equal(cap.fmtPct(mtd.capture), "65.9%");
+});
+
+test("the home tile shows yesterday and MTD, No data, and a stale note", () => {
+  const model = {
+    today: "2026-11-30",
+    origin: "live",
+    rates: { MSPWE: 10, MSPAM: 15, MSPMS: 15 },
+    rows: [{
+      hotel: "MSPWE", business_date: "2026-11-29", rooms_sold: 50,
+      parking_parking: 195, parking_manual: 20, source: "hotelkey_audit_lines"
+    }, {
+      hotel: "MSPWE", business_date: "2026-11-01", rooms_sold: 51,
+      parking_parking: 395, parking_manual: 0, source: "hotelkey_audit_lines"
+    }]
+  };
+  const corpHtml = cap.homeCard(model, corp, "en", view());
+  assert.match(corpHtml, /Parking capture/);
+  assert.match(corpHtml, /data-period="yesterday"/);
+  assert.match(corpHtml, /data-period="mtd"/);
+  assert.match(corpHtml, /43\.0%/);
+  assert.match(corpHtml, /data-hotel="MSPAM" data-empty="nodata"/);
+  assert.match(corpHtml, /data-hotel="MSPMS" data-empty="nodata"/);
+  assert.match(corpHtml, /No data/);
+  assert.doesNotMatch(corpHtml, /EXAMPLE/);
+  assert.equal(cap.isFresh(model, "MSPWE", "2026-11-30"), true);
+  assert.equal(cap.isFresh(model, "MSPAM", "2026-11-30"), false);
+
+  const stale = Object.assign({}, model, { today: "2026-12-01" });
+  const staleHtml = cap.homeCard(stale, corp, "en", view());
+  assert.match(staleHtml, /data-stale="1"/);
+  assert.match(staleHtml, /Not current, last updated/);
+  assert.doesNotMatch(staleHtml, /43\.0%/);
+  assert.match(staleHtml, /No data/);
+
+  const empty = { today: "2026-11-30", rates: model.rates, rows: [], origin: "live" };
+  const emptyHome = cap.homeCard(empty, corp, "en", view());
+  assert.match(emptyHome, /No data/);
+  assert.doesNotMatch(emptyHome, /EXAMPLE/);
+  assert.equal(cap.homeCard(empty, desk, "en", view()), "");
+});
+
+test("audit lines fill missing fact rows and do not invent other hotels", () => {
+  const facts = [{
+    hotel: "MSPWE", business_date: "2026-11-29", rooms_sold: 0,
+    parking_parking: null, parking_manual: null, market_front_desk: 50
+  }];
+  const audit = cap.factsFromAuditLines([
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "PARKING", net_today: 195 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "PARKING - MANUAL", net_today: 20 },
+    { hotel: "MSPWE", audit_date: "2026-11-29", line_name: "Room Sold Without Comp House Use Rooms", actual_today: 50 }
+  ]);
+  const merged = cap.mergeFactRows(facts, audit);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].rooms_sold, 50);
+  assert.equal(merged[0].parking_parking, 195);
+  assert.equal(merged[0].market_front_desk, 50);
+  assert.equal(cap.factsFromAuditLines([{ hotel: "MSPAM", audit_date: "2026-11-29", line_name: "Something else", net_today: 10 }]).length, 0);
 });
 
 test("the migration is insert-only and does not rewrite the feature check", () => {
@@ -224,8 +331,13 @@ test("the migration is insert-only and does not rewrite the feature check", () =
   assert.match(sw, /\.\/revenue-capture\.js/);
   assert.match(sw, /hotelhq-static-v1/);
   assert.match(home, /RevenueCapture\.homeHtml/);
+  assert.match(home, /function placeCapture/);
+  assert.match(home, /#hhqToday/);
   assert.match(src, /revenue_daily_facts/);
+  assert.match(src, /hotelkey_audit_lines/);
   assert.match(src, /parking_car_rates/);
+  assert.doesNotMatch(src, /window\.sb/);
+  assert.match(src, /typeof sb === "undefined"/);
   assert.doesNotMatch(src, /if \(typeof document === "undefined" \|\| !demoUi\(\)\) return/);
   assert.equal(cap.demoUi({ mode: "live" }), false);
   assert.equal(cap.demoUi({ mode: "demo" }), true);

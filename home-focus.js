@@ -1096,6 +1096,19 @@
       return blocks[key] ? blocks[key]() : "";
     }).join("") + "</div>";
   }
+  function placeCapture(top) {
+    if (!(root.RevenueCapture && RevenueCapture.homeHtml)) return;
+    var html = RevenueCapture.homeHtml();
+    if (!html) return;
+    var todayBox = top && top.querySelector ? top.querySelector("#hhqToday") : null;
+    if (!todayBox) {
+      if (top && top.insertAdjacentHTML) top.insertAdjacentHTML("beforeend", html);
+      return;
+    }
+    var anchor = todayBox.querySelector(".hhq-kpis") || todayBox.querySelector("#hhqStat") || todayBox.querySelector("#hhqCompare") || todayBox.querySelector("#hhqSparks");
+    if (anchor) anchor.insertAdjacentHTML("afterend", html);
+    else todayBox.insertAdjacentHTML("beforeend", html);
+  }
   function placeGmBrief(top) {
     if (!(window.HHQBrief && HHQBrief.inlineHtml)) return;
     var role = "";
@@ -1232,7 +1245,7 @@
       if (window.AccountsReceivable && AccountsReceivable.homeHtml) top.insertAdjacentHTML("beforeend", AccountsReceivable.homeHtml());
       if (window.Chargebacks && Chargebacks.homeHtml) top.insertAdjacentHTML("beforeend", Chargebacks.homeHtml());
       if (window.NightAudit && NightAudit.homeHtml) top.insertAdjacentHTML("beforeend", NightAudit.homeHtml());
-      if (window.RevenueCapture && RevenueCapture.homeHtml) top.insertAdjacentHTML("beforeend", RevenueCapture.homeHtml());
+      placeCapture(top);
       if (window.DailyLabor && DailyLabor.homeHtml) top.insertAdjacentHTML("beforeend", DailyLabor.homeHtml());
       if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
       placeGmBrief(top);
