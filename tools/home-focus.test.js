@@ -5,24 +5,40 @@ const path = require("node:path");
 const home = require("../home-focus.js");
 const hhq = require("../permissions.js");
 
-test("each role's today summary stays within four counts", () => {
-  const snap = { arr: 42, dirty: 9, openWo: 4, rfi: 2, esc: 1, occ: 88, issues: 5, ready: 12, overduePm: 1, check: 40, runs: 3, openReq: 2, done: "3/8", progress: 1, dnd: 0 };
+test("each role's today summary stays compact", () => {
+  const snap = { arr: 42, dirty: 9, openWo: 4, rfi: 2, esc: 1, occ: 88, issues: 5, ready: 12, overduePm: 1, check: 40, runs: 3, openReq: 2, done: "3/8", progress: 1, dnd: 0, adr: 93.97, dep: 33 };
   ["Front Desk", "Housekeeping", "Housekeeper", "Maintenance", "Shuttle Driver", "House Person", "Laundry Attendant", "Breakfast Attendant", "GM", "AGM"].forEach((role) => {
     const model = home.todayModel(role, snap);
-    assert.ok(model.items.length >= 1 && model.items.length <= 4, role);
+    assert.ok(model.items.length >= 1 && model.items.length <= 8, role);
   });
-  assert.deepEqual(home.todayModel("Front Desk", snap).items.map((item) => item.en), ["Arrivals", "Dirty", "Open WOs"]);
+  assert.deepEqual(home.todayModel("Front Desk", snap).items.map((item) => item.en), ["Arrivals", "Departures", "Dirty", "Out of order", "Open WOs"]);
   assert.equal(home.todayModel("GM", snap).items[0].n, "88%");
+  assert.deepEqual(home.todayModel("GM", snap).items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty", "Out of order", "Open issues"]);
+  assert.deepEqual(home.todayModel("AGM", snap).items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty", "Out of order", "Open issues"]);
+  assert.deepEqual(home.todayModel("JR Corporate", snap).items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty", "Out of order", "Open issues"]);
+  assert.equal(home.todayModel("Front Desk", snap).items.some((item) => item.en === "ADR"), false);
+  assert.deepEqual(home.todayModel("Housekeeping", snap).items.map((item) => item.en), ["Dirty", "Out of order", "To inspect", "Escalations"]);
+  assert.deepEqual(home.todayModel("Housekeeper", snap).items.map((item) => item.en), ["Done", "In progress", "DND / refused"]);
   assert.equal(home.todayModel("GM", { dirty: 42, issues: 3, noLiveFeed: true }).items[0].n, "No live feed");
-  const staleSnap = { occ: 50.4, dirty: 42, issues: 3, occNote: "Not current, last updated Nov 30, 2026, 3:45 PM CT" };
+  const noFeed = home.todayModel("GM", { dirty: 42, issues: 3, noLiveFeed: true });
+  assert.equal(noFeed.items.find((item) => item.en === "ADR").n, "No live feed");
+  assert.equal(noFeed.items.find((item) => item.en === "Arrivals").n, "No live feed");
+  assert.equal(noFeed.items.find((item) => item.en === "Departures").n, "No live feed");
+  const staleSnap = { occ: 50.4, adr: 93.97, arr: 29, arrRemaining: null, dep: 33, depRemaining: 0, dirty: 42, issues: 3, occNote: "Not current, last updated Nov 30, 2026, 3:45 PM CT" };
   const staleModel = home.todayModel("GM", staleSnap);
   assert.equal(staleModel.items[0].n, "50.4%");
+  assert.equal(staleModel.items.find((item) => item.en === "ADR").n, "$93.97");
+  assert.equal(staleModel.items.find((item) => item.en === "Arrivals").n, "29");
+  assert.equal(staleModel.items.find((item) => item.en === "Departures").n, "0 of 33");
   assert.match(staleModel.note, /Not current, last updated/);
   const html = home.kpiHtml(staleModel);
   assert.match(html, /50\.4%/);
+  assert.match(html, /\$93\.97/);
+  assert.match(html, /0 of 33/);
   assert.match(html, /hhq-stale-note/);
   assert.match(html, /Not current, last updated/);
   assert.doesNotMatch(html, />—</);
+  assert.match(home.kpiHtml(staleModel), /grid|hhq-kpis/);
   assert.equal(home.todayModel("Shuttle Driver", { shuttle: false }).items.length, 0);
   assert.match(home.todayModel("Shuttle Driver", { shuttle: false }).noteEs, /shuttle/i);
 });
@@ -217,4 +233,94 @@ test("portfolio open-issues counts are a separate control from the hotel name", 
   const locked = home.hotelRowHtml(row, { canOpen: () => false });
   assert.equal(locked.includes("hhqOpenIssues"), false);
   assert.match(locked, /<span><b>4<\/b><small>Open issues<\/small><\/span>/);
+});
+
+
+test("today and dashboard show out-of-order counts and open the room board filtered to OOO", () => {
+  assert.deepEqual(home.countOutOfOrder([
+    { n: 101, s: "VD" },
+    { n: 102, s: "OOO" },
+    { n: 103, flow: "ooo" },
+    { n: 104, oos: true, s: "OOS" }
+  ]), { ooo: 2, oos: 1 });
+  assert.equal(home.outOfOrderText(2, 0), "2");
+  assert.equal(home.outOfOrderText(2, 1), "2 OOO · 1 OOS");
+  const snap = { occ: 50.4, dirty: 34, issues: 3, ooo: 2, oos: 1, occNote: "Not current, last updated Nov 30, 2026, 3:45 PM CT" };
+  const model = home.todayModel("GM", snap);
+  const ooo = model.items.find((item) => item.en === "Out of order");
+  assert.equal(ooo.n, "2 OOO · 1 OOS");
+  assert.equal(ooo.es, "Fuera de servicio");
+  assert.equal(ooo.go, "rooms");
+  assert.equal(ooo.filter, "ooo");
+  assert.match(model.note, /Not current, last updated/);
+  const html = home.kpiHtml(model, (tab) => tab === "rooms" || tab === "wo");
+  assert.match(html, /hhqOpenRooms\(\{tab:'rooms',filter:'ooo'\}\)/);
+  assert.match(html, /aria-label="Out of order"/);
+  assert.match(html, /hhq-stale-note/);
+  assert.doesNotMatch(html, />—</);
+  const blocked = home.kpiHtml(model, () => false);
+  assert.equal(blocked.includes("hhqOpenRooms"), false);
+  const card = home.dataCards({ ooo: "2" }).find((row) => row.id === "ooo");
+  assert.equal(card.en, "Out of order");
+  assert.equal(card.es, "Fuera de servicio");
+  assert.equal(card.go, "rooms");
+  const cols = home.compareColumns([{ ooo: "2" }]);
+  assert.equal(cols.some((col) => col.id === "ooo"), true);
+  const cell = home.compareCellHtml({ code: "MSPWE", ooo: "2" }, { id: "ooo" }, (tab) => tab === "rooms");
+  assert.match(cell, /hhqOpenRooms\(\{tab:'rooms',filter:'ooo',hotel:'MSPWE'\}\)/);
+  const calls = [];
+  const state = { hotel: "MSPWE", tab: "home" };
+  const ok = home.openRooms({ tab: "rooms", filter: "ooo" }, {
+    access: { nav: [], tiles: ["rooms"], signed: true },
+    state,
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.board, "ooo");
+  assert.deepEqual(calls, ["rooms"]);
+  const denied = home.openRooms({ filter: "ooo" }, {
+    access: { tiles: ["wo"], signed: true },
+    state: {},
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(denied.ok, false);
+  assert.deepEqual(calls, ["rooms"]);
+});
+
+test("the GM daily briefing is placed above the Today row and stays visible in the glance layout", () => {
+  const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  const glance = fs.readFileSync(path.join(__dirname, "../glance-home.js"), "utf8");
+  const brief = fs.readFileSync(path.join(__dirname, "../daily-briefing.js"), "utf8");
+  assert.match(focus, /function placeGmBrief/);
+  assert.match(focus, /day\.insertAdjacentHTML\("beforebegin", html\)/);
+  assert.match(focus, /placeGmBrief\(top\)/);
+  assert.match(focus, /role !== "GM" && role !== "AGM"/);
+  assert.doesNotMatch(focus, /HHQBrief\.inlineHtml\) top\.insertAdjacentHTML\("beforeend"/);
+  assert.doesNotMatch(glance, /#uxHero\.glance-on \.hhq-brief\{display:none/);
+  assert.match(brief, /#uxHero\.hhq-home \.hhq-brief,#uxHero\.glance-on \.hhq-brief\{display:block!important\}/);
+  assert.doesNotMatch(brief, /#uxHero\.glance-on \.hhq-brief:has\(#dbMissed\) \.hhq-brief-grid/);
+});
+
+
+test("today shows live ADR to leaders only, and arrivals or departures with remaining vs total", () => {
+  assert.equal(home.formatAdr(93.97), "$93.97");
+  assert.equal(home.formatAdr(93), "$93.00");
+  assert.equal(home.moveText(29, null), "29");
+  assert.equal(home.moveText(33, 0), "0 of 33");
+  assert.equal(home.seesRevenue("GM"), true);
+  assert.equal(home.seesRevenue("AGM"), true);
+  assert.equal(home.seesRevenue("JR Corporate"), true);
+  assert.equal(home.seesRevenue("Front Desk"), false);
+  assert.equal(home.seesRevenue("Housekeeping"), false);
+  const snap = { occ: 51.28, adr: 93, arr: 30, dep: 33, depRemaining: 0, dirty: 34, issues: 5, ooo: 0 };
+  const gm = home.todayModel("GM", snap);
+  assert.deepEqual(gm.items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty", "Out of order", "Open issues"]);
+  assert.equal(gm.items.find((item) => item.en === "ADR").n, "$93.00");
+  assert.equal(gm.items.find((item) => item.en === "Arrivals").n, "30");
+  assert.equal(gm.items.find((item) => item.en === "Departures").n, "0 of 33");
+  assert.equal(home.todayModel("Front Desk", snap).items.some((item) => item.en === "ADR"), false);
+  const src = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  assert.match(src, /minmax\(0,1fr\)/);
+  assert.match(src, /@media\(min-width:640px\)\{\.hhq-kpis\.hhq-slim\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}\}/);
+  assert.match(src, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

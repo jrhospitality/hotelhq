@@ -108,3 +108,35 @@ test("the work-order briefing tile is a keyboard-accessible jump to open work or
   assert.match(src, /aria-label/);
   assert.match(src, /liveCanOpenTab\("wo"\)/);
 });
+
+
+test("the briefing includes out-of-order rooms and keeps OOS labeled separately", () => {
+  const rows = brief.sections({ occ: 50, ooo: 2, oos: 1, openWo: 3 });
+  assert.deepEqual(rows.map((row) => row.id), ["occ", "ooo", "wo"]);
+  assert.equal(rows.find((row) => row.id === "ooo").en, "Out of order");
+  assert.equal(rows.find((row) => row.id === "ooo").es, "Fuera de servicio");
+  assert.equal(rows.find((row) => row.id === "ooo").value, "2 OOO · 1 OOS");
+  const onlyOoo = brief.sections({ ooo: 0 });
+  assert.equal(onlyOoo.find((row) => row.id === "ooo").value, "0");
+});
+
+test("live missed-checklist loading uses the app supabase client, not only window.sb", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../daily-briefing.js"), "utf8");
+  assert.match(src, /function sbClient/);
+  assert.match(src, /typeof sb !== "undefined" && sb && typeof sb\.rpc === "function"/);
+  assert.match(src, /root\.sb && typeof root\.sb\.rpc === "function"/);
+  assert.match(src, /var client = sbClient\(\)/);
+  assert.doesNotMatch(src, /root\.sb\.rpc\("list_mspwe_missed_checklists"\)/);
+  assert.doesNotMatch(src, /root\.sb\.rpc\("acknowledge_mspwe_missed_checklist"/);
+  assert.match(src, /client\.rpc\("list_mspwe_missed_checklists"\)/);
+  assert.match(src, /client\.rpc\("acknowledge_mspwe_missed_checklist"/);
+  assert.match(src, /hhqOpenRooms\(\{tab:'rooms',filter:'ooo'\}\)/);
+});
+
+
+test("briefing arrivals and departures show remaining vs total when the feed has both", () => {
+  const rows = brief.sections({ arrivals: 30, arrivalsRemaining: null, departures: 33, departuresRemaining: 0 });
+  const travel = rows.find((row) => row.id === "travel");
+  assert.equal(travel.rows.find((row) => row.en === "Arrivals").value, "30");
+  assert.equal(travel.rows.find((row) => row.en === "Departures").value, "0 of 33");
+});

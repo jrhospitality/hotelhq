@@ -317,8 +317,12 @@
       total: finiteNum(row.total_rooms != null ? row.total_rooms : row.total),
       vacant: finiteNum(row.vacant),
       ooo: finiteNum(row.ooo),
+      oos: finiteNum(row.oos),
+      adr: finiteNum(row.adr),
       arrivals: finiteNum(row.arrivals_expected != null ? row.arrivals_expected : row.arrivals),
+      arrivalsRemaining: finiteNum(row.arrivals_remaining != null ? row.arrivals_remaining : row.arrivalsRemaining),
       departures: finiteNum(row.departures_expected != null ? row.departures_expected : row.departures),
+      departuresRemaining: finiteNum(row.departures_remaining != null ? row.departures_remaining : row.departuresRemaining),
       inHouse: finiteNum(row.in_house != null ? row.in_house : row.inHouse),
       observedAt: row.observed_at || row.observedAt || null
     };
@@ -362,7 +366,10 @@
         occupied: finiteNum(live.occupied),
         total: finiteNum(live.total),
         arrivals: finiteNum(live.arrivals),
+        arrivalsRemaining: finiteNum(live.arrivalsRemaining),
         departures: finiteNum(live.departures),
+        departuresRemaining: finiteNum(live.departuresRemaining),
+        adr: finiteNum(live.adr),
         inHouse: finiteNum(live.inHouse),
         businessDate: live.businessDate || null,
         observedAt: live.observedAt || null,
@@ -541,7 +548,7 @@
     function settle(res) { return (res && !res.error && res.data) ? res.data : []; }
     liveState.loading = Promise.all([
       scoped(client.from("hotelkey_live_heartbeat").select("hotel_id,last_success_at,last_run_at,status"), "hotel_id").limit(20),
-      scoped(client.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,arrivals_expected,departures_expected,in_house,observed_at").order("business_date", { ascending: false }), "hotel_id").limit(60),
+      scoped(client.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,oos,adr,arrivals_expected,arrivals_remaining,departures_expected,departures_remaining,in_house,observed_at").order("business_date", { ascending: false }), "hotel_id").limit(60),
       scoped(client.from("night_audit_reports").select("hotel,audit_date,received_at").order("received_at", { ascending: false }), "hotel").limit(30),
       scoped(client.from("ar_ledger_totals").select("hotel,audit_date"), "hotel").limit(40),
       scoped(client.from("ar_closed_folios").select("hotel,audit_date"), "hotel").limit(40),
