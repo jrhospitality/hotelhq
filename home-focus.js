@@ -27,8 +27,12 @@
     if (role === "Shuttle Driver" && snap.shuttle === false) {
       return { noteEn: "No shuttle at this property.", noteEs: "No hay shuttle en esta propiedad.", items: [] };
     }
-    if (role === "Front Desk") items = [row(snap.arr == null ? "—" : snap.arr, "Arrivals", "Llegadas"), row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.openWo), "Open WOs", "Órdenes", "wo")];
-    else if (role === "Housekeeping") items = [row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.rfi), "To inspect", "Por inspeccionar"), row(num(snap.esc), "Escalations", "Escalaciones")];
+    if (role === "Front Desk") {
+      items = moveItems(snap).concat([
+        row(num(snap.dirty), "Dirty", "Sucios"),
+        row(num(snap.openWo), "Open WOs", "Órdenes", "wo")
+      ]);
+    } else if (role === "Housekeeping") items = [row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.rfi), "To inspect", "Por inspeccionar"), row(num(snap.esc), "Escalations", "Escalaciones")];
     else if (role === "Housekeeper") items = [row(snap.done == null ? "0/0" : snap.done, "Done", "Listos"), row(num(snap.progress), "In progress", "En proceso"), row(num(snap.dnd), "DND / refused", "No molestar")];
     else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes", "wo"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes"), row(num(snap.check) + "%", "Checklist", "Lista")];
@@ -40,11 +44,98 @@
       } else {
         occText = snap.occText || L("No live feed", "Sin datos en vivo");
       }
-      items = [row(occText, "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos", "wo")];
+      items = [row(occText, "Occupancy", "Ocupación")];
+      if (seesRevenue(role)) items.push(row(adrText(snap), "ADR", "ADR"));
+      items = items.concat(moveItems(snap));
+      items.push(row(num(snap.dirty), "Dirty", "Sucios"));
+      items.push(row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos", "wo"));
     }
-    return { noteEn: "", noteEs: "", items: items.slice(0, 4), note: snap.occNote || "" };
+    if (seesDirty(role, items)) items = insertAfterDirty(items, snap);
+    return { noteEn: "", noteEs: "", items: items.slice(0, 8), note: snap.occNote || "" };
   }
   function num(v) { return v == null || v === "" ? 0 : v; }
+  function seesRevenue(role) {
+    return role === "GM" || role === "AGM" || role === "Above Property" || role === "JR Corporate";
+  }
+  function formatAdr(n) {
+    if (n == null || n === "") return null;
+    var v = Number(n);
+    if (!isFinite(v)) return null;
+    return "$" + v.toFixed(2);
+  }
+  function moveText(expected, remaining) {
+    if (expected == null || expected === "") {
+      return remaining == null || remaining === "" ? null : String(remaining);
+    }
+    if (remaining == null || remaining === "") return String(expected);
+    return String(remaining) + L(" of ", " de ") + String(expected);
+  }
+  function noFeedText(snap) {
+    return (snap && snap.occText) || L("No live feed", "Sin datos en vivo");
+  }
+  function hasLiveCounts(snap) {
+    snap = snap || {};
+    if (snap.noLiveFeed) return false;
+    return snap.occ != null || snap.arr != null || snap.dep != null || snap.adr != null;
+  }
+  function feedCountText(expected, remaining, snap) {
+    var text = moveText(expected, remaining);
+    if (text != null) return text;
+    if (hasLiveCounts(snap)) return "0";
+    return noFeedText(snap);
+  }
+  function adrText(snap) {
+    snap = snap || {};
+    var text = formatAdr(snap.adr);
+    if (text) return text;
+    return noFeedText(snap);
+  }
+  function moveItems(snap) {
+    snap = snap || {};
+    return [
+      { n: feedCountText(snap.arr, snap.arrRemaining, snap), en: "Arrivals", es: "Llegadas" },
+      { n: feedCountText(snap.dep != null ? snap.dep : snap.departures, snap.depRemaining, snap), en: "Departures", es: "Salidas" }
+    ];
+  }
+  function countOutOfOrder(rooms) {
+    var ooo = 0;
+    var oos = 0;
+    (rooms || []).forEach(function (x) {
+      if (!x) return;
+      var s = String(x.s || x.fo_status || x.hk_status || "").toUpperCase();
+      var flow = String(x.flow || "").toLowerCase();
+      var status = String(x.status || "").toLowerCase();
+      var isOos = x.oos === true || s === "OOS" || flow === "oos";
+      var isOoo = x.ooo === true || s === "OOO" || flow === "ooo" || status === "ooo";
+      if (isOos) oos += 1;
+      if (isOoo && !isOos) ooo += 1;
+      if (isOoo && isOos && x.ooo === true) ooo += 1;
+    });
+    return { ooo: ooo, oos: oos };
+  }
+  function outOfOrderText(ooo, oos) {
+    var n = ooo == null || ooo === "" ? 0 : ooo;
+    var extra = oos == null || oos === "" ? 0 : oos;
+    if (Number(extra) > 0) return String(n) + " OOO · " + String(extra) + " OOS";
+    return String(n);
+  }
+  function oooItem(snap) {
+    var item = { n: outOfOrderText(snap && snap.ooo, snap && snap.oos), en: "Out of order", es: "Fuera de servicio", go: "rooms", filter: "ooo" };
+    return item;
+  }
+  function seesDirty(role, items) {
+    if (role === "Front Desk" || role === "Housekeeping" || role === "GM" || role === "AGM" || role === "Above Property" || role === "JR Corporate") return true;
+    return (items || []).some(function (item) { return item && item.en === "Dirty"; });
+  }
+  function insertAfterDirty(items, snap) {
+    items = (items || []).slice();
+    var item = oooItem(snap || {});
+    var idx = -1;
+    for (var i = 0; i < items.length; i++) if (items[i] && items[i].en === "Dirty") idx = i;
+    if (idx >= 0) items.splice(idx + 1, 0, item);
+    else items.push(item);
+    return items;
+  }
 
   function portfolioRow(code, name, snap) {
     if (!snap) return { hotel: code, name: name || code, metric: "—", metricEn: "Occ", metricEs: "Ocup.", issues: "—" };
@@ -123,6 +214,8 @@
     add("labor", input.laborVar, "Labor vs plan", "Labor contra el plan", input.laborHint);
     add("wo", input.openWo, "Open work orders", "Órdenes abiertas", input.woHint);
     if (cards.length && cards[cards.length - 1].id === "wo") cards[cards.length - 1].go = "wo";
+    add("ooo", input.ooo, "Out of order", "Fuera de servicio", input.oooHint);
+    if (cards.length && cards[cards.length - 1].id === "ooo") cards[cards.length - 1].go = "rooms";
     add("score", input.score, "Guest score", "Calificación", input.scoreHint);
     add("leads", input.leads, "Sales leads", "Prospectos", input.leadsHint);
     add("response", input.avgHours, "Avg response hrs", "Horas de respuesta", input.responseHint);
@@ -135,6 +228,7 @@
       { id: "revpar", en: "RevPAR", es: "RevPAR" },
       { id: "labor", en: "Labor vs plan", es: "Labor vs plan" },
       { id: "wo", en: "Open WOs", es: "Órdenes" },
+      { id: "ooo", en: "OOO", es: "Fuera" },
       { id: "score", en: "Guest score", es: "Calificación" },
       { id: "leads", en: "Leads", es: "Prospectos" },
       { id: "hours", en: "Avg response", es: "Respuesta" }
@@ -283,16 +377,51 @@
     else if (typeof go === "function") go(tab);
     return { ok: true, tab: tab, hotel: state.hotel, wof: state.wof, giv: state.giv };
   }
+  function roomsOnclick(opts) {
+    opts = opts || {};
+    var parts = ["tab:'rooms'", "filter:'ooo'"];
+    if (opts.hotel && /^[A-Z0-9]+$/.test(String(opts.hotel))) parts.push("hotel:'" + opts.hotel + "'");
+    return "hhqOpenRooms({" + parts.join(",") + "})";
+  }
+  function kpiClick(go, opts) {
+    if (go === "rooms") return roomsOnclick(opts || {});
+    return issuesOnclick({ tab: go, hotel: opts && opts.hotel });
+  }
+  function openRooms(opts, env) {
+    opts = opts || {};
+    env = env || {};
+    var tab = "rooms";
+    var access = env.access || accessNow();
+    if (access.signed === false || !canOpenTab(tab, access)) return { ok: false, tab: tab };
+    var state = env.state || (typeof S !== "undefined" ? S : {});
+    var filter = opts.filter === "all" ? "all" : "ooo";
+    state.board = filter;
+    var hotel = opts.hotel;
+    var allowedHotel = hotel && (env.canHotel ? env.canHotel(hotel) : canUseHotel(hotel, access));
+    if (allowedHotel) {
+      state.hotel = hotel;
+      state.hhqDrill = 1;
+      if (env.setSite) env.setSite(hotel);
+      else {
+        try { if (typeof sset === "function" && typeof LAST_SITE !== "undefined") sset(LAST_SITE, hotel); } catch (e) {}
+      }
+    }
+    try { if (!env.state && typeof save === "function") save(); } catch (e2) {}
+    if (env.go) env.go(tab);
+    else if (typeof go === "function") go(tab);
+    return { ok: true, tab: tab, hotel: state.hotel, board: state.board };
+  }
   function kpiHtml(model, canOpen) {
     model = model || { items: [] };
     if (model.noteEn) return "<p class=\"hhq-note\">" + esc(L(model.noteEn, model.noteEs)) + "</p>";
     if (!model.items || !model.items.length) return "";
     var allow = canOpen || liveCanOpenTab;
-    return "<div class=\"hhq-kpis hhq-slim\">" + model.items.map(function (item) {
+    var four = model.items.length >= 4 ? " hhq-kpis-4" : "";
+    return "<div class=\"hhq-kpis hhq-slim" + four + "\">" + model.items.map(function (item) {
       var label = L(item.en, item.es);
       var clickable = item.go && allow(item.go);
       if (clickable) {
-        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + issuesOnclick({ tab: item.go }) + "\" aria-label=\"" + esc(label) + "\"><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></button>";
+        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + kpiClick(item.go, { hotel: item.hotel, filter: item.filter }) + "\" aria-label=\"" + esc(label) + "\"><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></button>";
       }
       return "<div><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></div>";
     }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
@@ -302,7 +431,7 @@
     var allow = canOpen || liveCanOpenTab;
     var inner = "<b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "");
     if (card.go && allow(card.go)) {
-      return "<button type=\"button\" class=\"hhq-kpi-go\" data-kpi=\"" + esc(card.id) + "\" onclick=\"" + issuesOnclick({ tab: card.go }) + "\" aria-label=\"" + esc(L(card.en, card.es)) + "\">" + inner + "</button>";
+      return "<button type=\"button\" class=\"hhq-kpi-go\" data-kpi=\"" + esc(card.id) + "\" onclick=\"" + kpiClick(card.go) + "\" aria-label=\"" + esc(L(card.en, card.es)) + "\">" + inner + "</button>";
     }
     return "<div data-kpi=\"" + esc(card.id) + "\"><b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "") + "</div>";
   }
@@ -312,6 +441,9 @@
     var allow = canOpen || liveCanOpenTab;
     if (col.id === "wo" && allow("wo") && row.code) {
       return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + issuesOnclick({ tab: "wo", hotel: row.code }) + "\" aria-label=\"" + esc(L("Open work orders", "Órdenes abiertas")) + "\">" + esc(text) + "</button></td>";
+    }
+    if (col.id === "ooo" && allow("rooms") && row.code) {
+      return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + roomsOnclick({ hotel: row.code }) + "\" aria-label=\"" + esc(L("Out of order", "Fuera de servicio")) + "\">" + esc(text) + "</button></td>";
     }
     return "<td>" + esc(text) + "</td>";
   }
@@ -354,6 +486,13 @@
     liveCanOpenTab: liveCanOpenTab,
     openIssues: openIssues,
     issuesOnclick: issuesOnclick,
+    openRooms: openRooms,
+    roomsOnclick: roomsOnclick,
+    countOutOfOrder: countOutOfOrder,
+    outOfOrderText: outOfOrderText,
+    formatAdr: formatAdr,
+    moveText: moveText,
+    seesRevenue: seesRevenue,
     kpiHtml: kpiHtml,
     statCardHtml: statCardHtml,
     compareCellHtml: compareCellHtml,
@@ -361,6 +500,7 @@
   };
   root.HHQHome = api;
   root.hhqOpenIssues = function (opts, env) { return openIssues(opts, env); };
+  root.hhqOpenRooms = function (opts, env) { return openRooms(opts, env); };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined" || typeof V === "undefined") return;
 
@@ -409,6 +549,10 @@
       : (live && live.occ != null ? live : null);
     var occ = picked && picked.occ != null ? picked.occ : null;
     var arr = picked && picked.arrivals != null ? picked.arrivals : null;
+    var arrRemaining = picked && picked.arrivalsRemaining != null ? picked.arrivalsRemaining : (live && live.arrivalsRemaining != null ? live.arrivalsRemaining : null);
+    var dep = picked && picked.departures != null ? picked.departures : (live && live.departures != null ? live.departures : null);
+    var depRemaining = picked && picked.departuresRemaining != null ? picked.departuresRemaining : (live && live.departuresRemaining != null ? live.departuresRemaining : null);
+    var adr = picked && picked.adr != null ? picked.adr : (live && live.adr != null ? live.adr : null);
     if (occ != null && F && F.formatOccPct) occ = Number(picked.occ);
     var occNote = "";
     if (stale && F && F.staleNote) {
@@ -416,6 +560,11 @@
       occNote = F.staleNote(last, typeof LANG !== "undefined" ? LANG : "en").text;
     }
     var noLiveFeed = occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(hotel));
+    var out = countOutOfOrder(rooms);
+    var liveOoo = live && live.ooo != null ? live.ooo : null;
+    var liveOos = live && live.oos != null ? live.oos : null;
+    var ooo = rooms.length ? out.ooo : (liveOoo != null ? liveOoo : out.ooo);
+    var oos = rooms.length ? out.oos : (liveOos != null ? liveOos : out.oos);
     return {
       openWo: openWo,
       dirty: rooms.filter(function (x) { return /D$/.test(x.s || ""); }).length,
@@ -424,6 +573,12 @@
       esc: esc,
       occ: occ,
       arr: arr,
+      arrRemaining: arrRemaining,
+      dep: dep,
+      depRemaining: depRemaining,
+      adr: adr,
+      ooo: ooo,
+      oos: oos,
       issues: openWo + esc,
       occNote: occNote,
       noLiveFeed: noLiveFeed,
@@ -673,7 +828,8 @@
         })
       : (live && finite(live.occ) != null ? live : null);
     var occ = picked && finite(picked.occ) != null ? finite(picked.occ) : null;
-    var adr = first.adr != null && first.adr !== "" ? finite(first.adr) : (bag.adr != null ? finite(bag.adr) : null);
+    var liveAdr = live && finite(live.adr) != null ? finite(live.adr) : (picked && finite(picked.adr) != null ? finite(picked.adr) : null);
+    var adr = liveAdr != null ? liveAdr : (first.adr != null && first.adr !== "" ? finite(first.adr) : (bag.adr != null ? finite(bag.adr) : null));
     var revpar = first.revpar != null && first.revpar !== "" ? finite(first.revpar) : (bag.revpar != null ? finite(bag.revpar) : null);
     var series = (picked && picked.source === "demo")
       ? fc.map(function (row) { return row && row.occ != null ? finite(row.occ) : null; }).filter(function (n) { return n != null; })
@@ -720,6 +876,12 @@
       }
     }
     if (F && F.isStaleFor && F.isStaleFor("guest_survey", code)) score = null;
+    var rooms = bag.rooms || [];
+    var out = countOutOfOrder(rooms);
+    var liveOoo = live && live.ooo != null ? live.ooo : null;
+    var liveOos = live && live.oos != null ? live.oos : null;
+    var ooo = rooms.length ? out.ooo : (liveOoo != null ? liveOoo : out.ooo);
+    var oos = rooms.length ? out.oos : (liveOos != null ? liveOos : out.oos);
     return {
       code: code,
       occ: occ,
@@ -730,6 +892,9 @@
       series: series,
       labor: labor,
       openWo: openWo,
+      ooo: ooo,
+      oos: oos,
+      oooHint: occHint,
       score: score,
       goal: goal,
       leads: leads,
@@ -752,6 +917,18 @@
         var rows = facts.filter(function (f) { return f.openWo != null; });
         if (!rows.length) return null;
         return String(rows.reduce(function (s, f) { return s + f.openWo; }, 0));
+      })(),
+      ooo: (function () {
+        var rows = facts.filter(function (f) { return f.ooo != null || f.oos != null; });
+        if (!rows.length) return null;
+        return outOfOrderText(
+          rows.reduce(function (s, f) { return s + (f.ooo || 0); }, 0),
+          rows.reduce(function (s, f) { return s + (f.oos || 0); }, 0)
+        );
+      })(),
+      oooHint: (function () {
+        var notes = facts.map(function (f) { return f.oooHint; }).filter(Boolean);
+        return notes.length ? notes[0] : "";
       })(),
       score: (function () {
         var n = avgOf(facts.map(function (f) { return f.score; }));
@@ -788,6 +965,7 @@
         revpar: money(f.revpar),
         labor: fmtSignedHours(f.labor),
         wo: f.openWo == null ? null : String(f.openWo),
+        ooo: (f.ooo == null && f.oos == null) ? null : outOfOrderText(f.ooo, f.oos),
         score: scoreText,
         leads: f.leads == null ? null : String(f.leads),
         hours: f.hours == null ? null : (root.SalesLeads && SalesLeads.formatHours ? SalesLeads.formatHours(f.hours) : String(f.hours))
@@ -918,6 +1096,28 @@
       return blocks[key] ? blocks[key]() : "";
     }).join("") + "</div>";
   }
+  function placeGmBrief(top) {
+    if (!(window.HHQBrief && HHQBrief.inlineHtml)) return;
+    var role = "";
+    try { role = authRole() || ""; } catch (e) { role = ""; }
+    if (role !== "GM" && role !== "AGM") return;
+    if (corporatePortfolio()) return;
+    var html = HHQBrief.inlineHtml();
+    if (!html) return;
+    var todayBox = top && top.querySelector ? top.querySelector("#hhqToday") : null;
+    if (!todayBox) {
+      if (top && top.insertAdjacentHTML) top.insertAdjacentHTML("afterbegin", html);
+      return;
+    }
+    var day = todayBox.querySelector(".hhq-day");
+    if (day) {
+      day.insertAdjacentHTML("beforebegin", html);
+      return;
+    }
+    var kpis = todayBox.querySelector(".hhq-kpis");
+    if (kpis) kpis.insertAdjacentHTML("beforebegin", html);
+    else todayBox.insertAdjacentHTML("beforeend", html);
+  }
   function buildTop(hi, search) {
     var section = document.createElement("section");
     section.id = "uxHero";
@@ -1035,7 +1235,7 @@
       if (window.RevenueCapture && RevenueCapture.homeHtml) top.insertAdjacentHTML("beforeend", RevenueCapture.homeHtml());
       if (window.DailyLabor && DailyLabor.homeHtml) top.insertAdjacentHTML("beforeend", DailyLabor.homeHtml());
       if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
-      if (window.HHQBrief && HHQBrief.inlineHtml) top.insertAdjacentHTML("beforeend", HHQBrief.inlineHtml());
+      placeGmBrief(top);
       var pair = document.createElement("div");
       pair.className = "hhq-pair";
       pair.id = "hhqPair";
@@ -1147,7 +1347,8 @@
     ".hhq-today{background:#fff;border-radius:12px;padding:12px;margin:0 0 8px;box-shadow:0 1px 3px #0001}",
     ".hhq-day{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#55606f}",
     ".hhq-note{margin:0;font-weight:700}",
-    ".hhq-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+    ".hhq-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}",
+    "@media(min-width:640px){.hhq-kpis.hhq-slim{grid-template-columns:repeat(3,minmax(0,1fr))}}",
     ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{background:#eef3fa;border-radius:10px;text-align:center;padding:8px 4px;min-width:0}",
     ".hhq-kpis b{display:block;font-size:22px;line-height:1.15}",
     ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{overflow:visible}",
@@ -1186,7 +1387,7 @@
     "#uxHero.hhq-home>.hhq-today,#uxHero.hhq-home>.hhq-urgent,#uxHero.hhq-home>.hhq-brief,#uxHero.hhq-home>.hhq-fd-brief,#uxHero.hhq-home>.hhq-pair{margin:0}",
     ".hhq-urgent{padding:0 14px}",
     ".hhq-urgent button{min-height:34px!important;padding:5px 0}",
-    ".hhq-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}",
+    ".hhq-kpis,.hhq-kpis.hhq-slim,.hhq-kpis.hhq-kpis-4{grid-template-columns:repeat(3,minmax(0,1fr))}",
     ".hhq-kpis span{white-space:normal;overflow:visible}",
     ".hhq-pair{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(0,1.2fr);gap:16px;align-items:start}",
     ".hhq-pair:not(:has(.hhq-notes)){grid-template-columns:1fr}",
