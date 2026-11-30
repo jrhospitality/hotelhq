@@ -5,6 +5,14 @@
 (function (root) {
   "use strict";
 
+  function ackFold() {
+    var lib = root.HHQAckFold;
+    if (!lib && typeof require === "function") {
+      try { lib = require("./ack-fold.js"); } catch (e) { lib = null; }
+    }
+    return lib;
+  }
+
   var HOTELS = ["MSPWE", "MSPAM", "MSPMS"];
   var TZ = "America/Chicago";
   var KINDS = ["preference", "remarks", "stay_remarks", "billing_remarks", "housekeeping_remarks", "booking_remarks"];
@@ -448,20 +456,48 @@
     var body = "<p class=\"greq-label\">" + esc(labelOf(line, lang)) + "</p><p class=\"greq-kind\">" + esc(kindOf(line, lang)) + "</p>";
     var foot = "";
     if (ack) {
-      foot = "<p class=\"greq-done\">" + esc(tx(lang, "Acknowledged", "Confirmado")) + " · " + esc(ack.acknowledgedName || tx(lang, "Staff", "Personal")) + " · " + esc(fmtWhen(ack.acknowledgedAt, lang)) + "</p>";
+      var byline = (ackFold() && ackFold().byline)
+        ? ackFold().byline({ by: ack.acknowledgedName, at: ack.acknowledgedAt }, lang)
+        : (tx(lang, "Acknowledged", "Confirmado") + " · " + (ack.acknowledgedName || tx(lang, "Staff", "Personal")) + " · " + fmtWhen(ack.acknowledgedAt, lang));
+      foot = "<p class=\"greq-done\">" + esc(byline) + "</p>";
       if (ack.note) foot += "<p class=\"greq-acknote\">" + esc(ack.note) + "</p>";
     } else if (opts.actor && canAckLine(opts.actor, line) && id) {
       foot = "<label class=\"greq-note-lab\">" + esc(tx(lang, "Note (optional)", "Nota (opcional)")) +
         "<input id=\"grNote-" + id + "\" maxlength=\"500\" autocomplete=\"off\"></label>" +
         "<button type=\"button\" class=\"btn greq-ack\" onclick=\"grAck('" + id + "')\">" + esc(tx(lang, "Acknowledge", "Confirmar")) + "</button>";
     }
-    return "<article class=\"greq-row" + (ack ? " greq-is-done" : "") + "\" data-gr=\"" + esc(id) + "\">" + meta + body + foot + "</article>";
+    var inner = meta + body + foot;
+    if (ack && ackFold() && ackFold().compactRow) {
+      return ackFold().compactRow({
+        id: id,
+        icon: "✓",
+        title: (tx(lang, "Rm", "Hab.") + " " + (line.room || "—") + " · " + (labelOf(line, lang) || "")),
+        ack: { by: ack.acknowledgedName, at: ack.acknowledgedAt },
+        fullHtml: inner,
+        lang: lang
+      });
+    }
+    return "<article class=\"greq-row" + (ack ? " greq-is-done" : "") + "\" data-gr=\"" + esc(id) + "\">" + inner + "</article>";
   }
   function sectionHtml(title, rows, model, opts, lang) {
-    var body = rows.length
-      ? rows.map(function (line) { return rowHtml(line, model, opts); }).join("")
-      : "<p class=\"greq-empty\">" + esc(tx(lang, "None right now.", "Ninguna ahora.")) + "</p>";
-    return "<h4>" + esc(title) + "</h4>" + body;
+    lang = lang === "es" ? "es" : "en";
+    var open = [];
+    var done = [];
+    (rows || []).forEach(function (line) {
+      if (isAcknowledged(line, model.acks)) done.push(line);
+      else open.push(line);
+    });
+    if (!open.length && !done.length) {
+      return "<h4>" + esc(title) + "</h4><p class=\"greq-empty\">" + esc(tx(lang, "None right now.", "Ninguna ahora.")) + "</p>";
+    }
+    var openHtml = open.map(function (line) { return rowHtml(line, model, opts); }).join("");
+    var doneHtml = "";
+    if (done.length && ackFold() && ackFold().group) {
+      doneHtml = ackFold().group(done.map(function (line) { return rowHtml(line, model, opts); }).join(""), done.length, lang);
+    } else {
+      doneHtml = done.map(function (line) { return rowHtml(line, model, opts); }).join("");
+    }
+    return "<h4>" + esc(title) + "</h4>" + openHtml + doneHtml;
   }
   function cardHtml(model, opts) {
     opts = opts || {};

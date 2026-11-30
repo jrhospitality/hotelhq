@@ -145,7 +145,8 @@ test("the home card is bilingual, labeled EXAMPLE, and offers one-tap acknowledg
   assert.match(en, /No real guests/);
   assert.match(en, /Late checkout/);
   assert.match(en, /Acknowledge/);
-  assert.match(en, /Acknowledged · Jordan Lee/);
+  assert.match(en, /Acknowledged by Jordan Lee/);
+  assert.match(en, /Acknowledged \(/);
   assert.match(en, /Rm 118/);
   assert.match(en, /EX-MSPWE-01/);
   assert.doesNotMatch(en, /Quiet room/);
@@ -155,7 +156,7 @@ test("the home card is bilingual, labeled EXAMPLE, and offers one-tap acknowledg
   assert.match(es, /En casa/);
   assert.match(es, /EJEMPLO/);
   assert.match(es, /Confirmar/);
-  assert.match(es, /Confirmado · Jordan Lee/);
+  assert.match(es, /Enterado por Jordan Lee/);
   assert.match(es, /No hay huéspedes reales/);
   const hidden = gr.cardHtml(model, { example: true, lang: "en", actor: hk });
   assert.equal(gr.canSeeHome(hk.role), false);

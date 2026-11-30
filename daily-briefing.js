@@ -3,6 +3,12 @@
 (function (root) {
   "use strict";
 
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
   function sections(input) {
     input = input || {};
     var out = [];
@@ -38,6 +44,13 @@
     return out;
   }
 
+  function fold() {
+    var lib = root.HHQAckFold;
+    if (!lib && typeof require === "function") {
+      try { lib = require("./ack-fold.js"); } catch (e) { lib = null; }
+    }
+    return lib;
+  }
   function demoMissed() {
     return [{
       assignmentId: "demo",
@@ -47,39 +60,80 @@
       dueLabel: "11:00 PM"
     }];
   }
-  function withoutAcknowledged(rows, acked) {
-    var done = acked || {};
-    return (rows || []).filter(function (row) { return row && !done[String(row.assignmentId)]; });
+  function demoAckedSample() {
+    var at = "2026-11-30T15:15:00Z";
+    try {
+      var lib = fold();
+      if (lib && lib.chicagoYmd) {
+        at = lib.chicagoYmd(new Date()) + "T09:15:00";
+        var start = lib.chicagoDayStartIso(new Date());
+        var mid = new Date(new Date(start).getTime() + (9 * 60 + 15) * 60 * 1000);
+        if (!isNaN(mid.getTime())) at = mid.toISOString();
+      }
+    } catch (e) {}
+    return {
+      assignmentId: "demo-acked",
+      person: "Sam Reyes (EX)",
+      checklistEn: "Front Desk Shift Success List - AM",
+      checklistEs: "Lista de éxito del turno de recepción - AM",
+      dueLabel: "3:00 PM",
+      ack: { by: "Avery Cole (EX)", at: at }
+    };
   }
-  function missedHtml(rows, lang) {
+  function withoutAcknowledged(rows, acked) {
+    var lib = fold();
+    if (lib && lib.split) return lib.split(rows, acked).open;
+    var done = acked || {};
+    return (rows || []).filter(function (row) {
+      if (!row) return false;
+      if (row.ack || row.acknowledgedAt || row.acknowledged_at) return false;
+      return !done[String(row.assignmentId)];
+    });
+  }
+  function missedLine(row, lang, withButton) {
+    var es = lang === "es";
+    var title = es ? (row.checklistEs || row.checklistEn) : row.checklistEn;
+    var html = '<span><b>' + esc(row.person) + "</b> · " + esc(title) +
+      "<small>" + esc((es ? "Vence " : "Due ") + (row.dueLabel || "")) + "</small></span>";
+    if (withButton) {
+      html += '<button type="button" class="btn2" data-id="' + esc(row.assignmentId) + '" onclick="HHQBrief.ackMiss(this.getAttribute(\'data-id\'))">' +
+        esc(es ? "Enterado" : "Acknowledge") + "</button>";
+    }
+    return html;
+  }
+  function missedHtml(rows, lang, acked) {
     if (!rows || !rows.length) return "";
     var es = lang === "es";
-    function esc(s) {
-      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
-      });
-    }
-    var lines = rows.map(function (row) {
-      var title = es ? (row.checklistEs || row.checklistEn) : row.checklistEn;
-      return '<li class="db-miss"><span><b>' + esc(row.person) + "</b> · " + esc(title) +
-        "<small>" + esc((es ? "Vence " : "Due ") + (row.dueLabel || "")) + "</small></span>" +
-        '<button type="button" class="btn2" data-id="' + esc(row.assignmentId) + '" onclick="HHQBrief.ackMiss(this.getAttribute(\'data-id\'))">' +
-        esc(es ? "Enterado" : "Acknowledge") + "</button></li>";
+    var lib = fold();
+    var split = lib && lib.split ? lib.split(rows, acked) : { open: withoutAcknowledged(rows, acked), done: [] };
+    if (!split.done.length && !split.open.length) return "";
+    var openLines = split.open.map(function (row) {
+      return '<li class="db-miss">' + missedLine(row, lang, true) + "</li>";
     }).join("");
-    return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3><ul>" + lines + "</ul></section>";
+    var doneHtml = "";
+    if (split.done.length && lib && lib.compactRow) {
+      doneHtml = lib.group(split.done.map(function (row) {
+        var title = row.person || (es ? (row.checklistEs || row.checklistEn) : row.checklistEn) || "";
+        return lib.compactRow({
+          id: row.assignmentId,
+          icon: "✓",
+          title: title,
+          ack: lib.ackOf(row, acked),
+          fullHtml: missedLine(row, lang, false),
+          lang: lang
+        });
+      }).join(""), split.done.length, lang);
+    }
+    var list = openLines ? "<ul>" + openLines + "</ul>" : "";
+    return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3>" + list + doneHtml + "</section>";
   }
 
-  var api = { sections: sections, demoMissed: demoMissed, withoutAcknowledged: withoutAcknowledged, missedHtml: missedHtml };
+  var api = { sections: sections, demoMissed: demoMissed, demoAckedSample: demoAckedSample, withoutAcknowledged: withoutAcknowledged, missedHtml: missedHtml };
   root.HHQBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
   function L(en, es) { return (typeof LANG !== "undefined" && LANG === "es") ? es : en; }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
-    });
-  }
   function num(v) {
     var n = Number(v);
     return isFinite(n) ? n : null;
@@ -272,13 +326,17 @@
       if (liveMiss.hotel !== hotel) return;
       liveMiss.loading = false;
       liveMiss.rows = (!res || res.error ? [] : (res.data || [])).map(function (row) {
-        return {
+        var mapped = {
           assignmentId: row.assignment_id,
           person: row.person_name || "",
           checklistEn: row.checklist_en || "Checklist",
           checklistEs: row.checklist_es || row.checklist_en || "Lista",
           dueLabel: dueLabel(row.due_at)
         };
+        if (row.acknowledged_at) {
+          mapped.ack = { by: row.acknowledged_name || "", at: row.acknowledged_at };
+        }
+        return mapped;
       });
       if (typeof render === "function") render();
     }, function () {
@@ -291,12 +349,15 @@
     if (hotel !== "MSPWE") return [];
     var remote = false;
     try { remote = typeof useRemote === "function" && useRemote(); } catch (e) { remote = false; }
-    if (!remote) return withoutAcknowledged(demoMissed(), demoAck);
+    if (!remote) return demoMissed().concat([demoAckedSample()]).map(function (row) {
+      var extra = demoAck[String(row.assignmentId)];
+      return extra ? Object.assign({}, row, { ack: extra }) : row;
+    });
     ensureMissed(hotel);
     return liveMiss.rows || [];
   }
   function missedBlock(hotel) {
-    return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en");
+    return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en", demoAck);
   }
   root.HHQBrief.ackMiss = function (id) {
     var key = String(id || "");
@@ -337,6 +398,6 @@
   root.HHQBrief.inlineHtml = inlineHtml;
 
   var css = document.createElement("style");
-  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed{grid-column:1/-1}}";
+  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed{grid-column:1/-1}}#uxHero.glance-on .hhq-brief:has(#dbMissed){display:block!important}#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-grid,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-hd,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-bar{display:none}";
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);

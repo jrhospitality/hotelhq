@@ -52,3 +52,37 @@ test("live and demo share the missing-feed wording", () => {
   assert.match(logic, /return "no_report"/);
   assert.equal(/authMode|HOTELHQ_CONFIG/.test(logic), false);
 });
+
+test("acknowledged missed checklists shrink into a collapsed group", () => {
+  const brief = require("../daily-briefing.js");
+  const open = brief.demoMissed();
+  const done = brief.demoAckedSample();
+  const en = brief.missedHtml(open.concat([done]), "en");
+  const es = brief.missedHtml(open.concat([done]), "es");
+  assert.match(en, /Missed checklists/);
+  assert.match(en, /Jordan Lee \(EX\)/);
+  assert.match(en, /Acknowledge/);
+  assert.match(en, /hhq-ack-group/);
+  assert.match(en, /Acknowledged \(1\)/);
+  assert.match(en, /Acknowledged by Avery Cole \(EX\) at/);
+  assert.match(en, /Sam Reyes \(EX\)/);
+  assert.ok(en.indexOf("Acknowledge") < en.indexOf("Acknowledged (1)"));
+  assert.match(es, /Listas no terminadas/);
+  assert.match(es, /Enterado/);
+  assert.match(es, /Enterados \(1\)/);
+  assert.match(es, /Enterado por Avery Cole \(EX\) a las/);
+  assert.equal(brief.withoutAcknowledged(open.concat([done])).length, 1);
+  assert.equal(brief.withoutAcknowledged(open, { demo: { by: "Avery Cole (EX)", at: "2026-11-27T23:05:00Z" } }).length, 0);
+});
+
+test("list function migration adds today's acknowledged rows without deleting notices", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const sql = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261130_list_mspwe_missed_including_acks.sql"), "utf8");
+  assert.match(sql, /drop function if exists public\.list_mspwe_missed_checklists\(\)/);
+  assert.match(sql, /acknowledged_name text/);
+  assert.match(sql, /America\/Chicago/);
+  assert.match(sql, /n\.acknowledged_at is null or n\.acknowledged_at >= v_day_start/);
+  assert.doesNotMatch(sql, /delete from/i);
+  assert.doesNotMatch(sql, /drop table/i);
+});

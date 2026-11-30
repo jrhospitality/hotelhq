@@ -1503,9 +1503,13 @@ function alertHtml(s){
 function ensureDemoAlerts(){
   if(typeof useRemote==="function"&&useRemote()) return;
   if(Array.isArray(S.alerts)) return;
+  const ackAt=(typeof HHQAckFold!=="undefined"&&HHQAckFold.chicagoDayStartIso)
+    ? new Date(new Date(HHQAckFold.chicagoDayStartIso()).getTime()+(8*60+40)*60*1000).toISOString()
+    : "2026-11-30T14:40:00Z";
   S.alerts=[
     {id:101,title:"Room 214 do not disturb",body:"Maria reported do not disturb."},
-    {id:102,title:"PTAC not cooling in 212",body:"Front desk opened a work order."}
+    {id:102,title:"PTAC not cooling in 212",body:"Front desk opened a work order."},
+    {id:103,title:"Missed AM lobby walk",body:"The morning lobby walk was not marked done.",acknowledged_at:ackAt,acknowledged_by_name:"Avery Cole (EX)"}
   ];
 }
 function alertRoles(a){
@@ -1521,17 +1525,41 @@ function alertForMe(a){
   if(a.uid&&a.uid!==S.uid) return false;
   return true;
 }
+function alertAckedForMe(a){
+  if(!a||!a.acknowledged_at) return false;
+  if(typeof HHQAckFold!=="undefined"&&HHQAckFold.isChicagoToday&&!HHQAckFold.isChicagoToday(a.acknowledged_at)) return false;
+  if(a.hotel&&a.hotel!==S.hotel&&authRole()!=="Above Property") return false;
+  const roles=alertRoles(a);
+  if(roles.length&&!roles.includes(authRole())&&!leader()) return false;
+  if(a.uid&&a.uid!==S.uid) return false;
+  return true;
+}
+function alertBodyHtml(a,withButton){
+  const id=String(a.id);
+  const focus=String(ackParam());
+  const on=focus&&id===focus?' alert-on':'';
+  const btn=withButton?`<button type="button" class="btn" onclick='ackAlert(${JSON.stringify(id)})'>${t("Acknowledge")}</button>`:"";
+  return `<div class="li${on}" id="alert-${escH(id)}"><span style="flex:1"><b>${alertHtml(a.title||a.kind||t("Alert"))}</b><br><small>${alertHtml(a.body||a.message||"")}</small></span>${btn}</div>`;
+}
 function alertsCard(){
   ensureDemoAlerts();
   const rows=(S.alerts||[]).filter(alertForMe);
-  const focus=String(ackParam());
-  const list=rows.length?rows.map(a=>{
-    const id=String(a.id);
-    const on=focus&&id===focus?' alert-on':'';
-    return `<div class="li${on}" id="alert-${escH(id)}"><span style="flex:1"><b>${alertHtml(a.title||a.kind||t("Alert"))}</b><br><small>${alertHtml(a.body||a.message||"")}</small></span><button type="button" class="btn" onclick='ackAlert(${JSON.stringify(id)})'>${t("Acknowledge")}</button></div>`;
-  }).join(""):`<p>${t("No alerts.")}</p>`;
+  const acked=(S.alerts||[]).filter(alertAckedForMe);
+  const list=rows.length?rows.map(a=>alertBodyHtml(a,true)).join(""):(acked.length?"":`<p>${t("No alerts.")}</p>`);
+  let done="";
+  if(acked.length&&typeof HHQAckFold!=="undefined"&&HHQAckFold.compactRow){
+    const lang=(typeof LANG!=="undefined"&&LANG==="es")?"es":"en";
+    done=HHQAckFold.group(acked.map(a=>HHQAckFold.compactRow({
+      id:a.id,
+      icon:"✓",
+      title:a.title||a.kind||t("Alert"),
+      ack:{by:a.acknowledged_by_name||a.acknowledged_name||a.ackBy,at:a.acknowledged_at},
+      fullHtml:alertBodyHtml(a,false),
+      lang
+    })).join(""),acked.length,lang);
+  }
   const n=rows.length;
-  return `<div class="card" id="alerts"><h3>Open alerts <span class="badge${n?"":" zero"}" id="alertBadge">${n}</span></h3>${list}</div>`;
+  return `<div class="card" id="alerts"><h3>Open alerts <span class="badge${n?"":" zero"}" id="alertBadge">${n}</span></h3>${list}${done}</div>`;
 }
 function notifyCard(){
   const ios=isIos()&&!isStandalone();
@@ -1542,7 +1570,9 @@ function notifyCard(){
 }
 function ackEsc(i){
   const x=(D().esc||[])[i]; if(!x) return;
-  x.st="Acknowledged"; x.ackAt=now(); save(); render();
+  let who="";
+  try{who=(typeof meUser==="function"&&meUser()&&meUser().name)||""}catch(e){who=""}
+  x.st="Acknowledged"; x.ackAt=now(); x.ackAtIso=new Date().toISOString(); x.ackBy=who; save(); render();
 }
 async function acknowledgeAlert(id,opts){
   opts=opts||{};
@@ -1556,7 +1586,9 @@ async function acknowledgeAlert(id,opts){
     }catch(e){error=e||true}
     if(opts.fromUrl) stripAckParam();
     if(error||(data!==true&&data!==false)){render();showToast(t("You can't confirm this alert."));return}
-    S.alerts=(S.alerts||[]).filter(a=>String(a.id)!==key);
+    let who="";
+    try{who=(typeof meUser==="function"&&meUser()&&meUser().name)||""}catch(e){who=""}
+    S.alerts=(S.alerts||[]).map(a=>String(a.id)===key?Object.assign({},a,{acknowledged_at:a.acknowledged_at||new Date().toISOString(),acknowledged_by_name:a.acknowledged_by_name||who}):a);
     render();
     showToast(t(data===false?"Already confirmed.":"Alert confirmed."));
     return;
@@ -1567,7 +1599,9 @@ async function acknowledgeAlert(id,opts){
     showToast(t("Sign in with Supabase to confirm this alert."));
     return;
   }
-  S.alerts=(S.alerts||[]).map(a=>String(a.id)===key?Object.assign({},a,{acknowledged_at:new Date().toISOString()}):a);
+  let who="";
+  try{who=(typeof meUser==="function"&&meUser()&&meUser().name)||""}catch(e){who=""}
+  S.alerts=(S.alerts||[]).map(a=>String(a.id)===key?Object.assign({},a,{acknowledged_at:new Date().toISOString(),acknowledged_by_name:who}):a);
   save();
   render();
   showToast(t("Alert confirmed."));
@@ -1582,7 +1616,11 @@ async function consumeAckParam(){
 async function loadAlerts(){
   if(typeof useRemote!=="function"||!useRemote()) return;
   try{
-    const res=await sb.from("notifications").select("*").is("acknowledged_at",null).limit(50);
+    const start=(typeof HHQAckFold!=="undefined"&&HHQAckFold.chicagoDayStartIso)
+      ? HHQAckFold.chicagoDayStartIso()
+      : new Date(Date.now()-36*3600*1000).toISOString();
+    let res=await sb.from("notifications").select("*").or("acknowledged_at.is.null,acknowledged_at.gte."+start).limit(80);
+    if(res.error) res=await sb.from("notifications").select("*").is("acknowledged_at",null).limit(50);
     if(res.error) return;
     S.alerts=res.data||[];
   }catch(e){}
@@ -1664,7 +1702,32 @@ ${X.runs.map((r,i)=>`<div class="card"><div class="row"><b style="flex:2">${r.t}
 ${hotels.map(h=>{const P=r.pax.map((p,j)=>({p,j})).filter(o=>o.p.h==h&&vis(o.p));return P.length?`<div style="margin-top:6px"><b>Pickup: ${hn(h)}</b>${P.map(o=>`<label class="li"><input type="checkbox" ${o.p.b?'checked':''} onchange="SH().runs[${i}].pax[${o.j}].b=this.checked;save();render()"><span style="flex:1;min-width:0">${o.p.g} · Rm ${o.p.r} · ${o.p.n} pax ${o.p.b?'<small class=good>boarded</small>':''}${noteHtml("pax"+i+"_"+o.j,o.p,"")}</span></label>`).join("")}</div>`:""}).join("")}
 ${drv?(r.st=="Pending"?`<button class="btn" style="width:100%" onclick="runSt(${i})">Start trip</button>`:r.st=="En route"?`<button class="btn" style="width:100%" onclick="runSt(${i})">Complete trip</button>`:''):''}</div>`).join("")}`},
 myrooms(){return myRoomsPage()},lf(){const d=D();d.lf=d.lf||[{it:"Black iPhone charger",room:"214",by:"Maria (EX)",at:"10/25",st:"Holding"},{it:"Child's jacket (blue)",room:"305",by:"Rosa (EX)",at:"10/24",st:"Holding"}];return `<h2>Lost & Found</h2><div class="card"><input id="lfi" style="width:100%" placeholder="Item description"><div class="row"><input id="lfr" placeholder="Room/area"><input id="lfb" placeholder="Found by"></div><button class="btn" style="width:100%" onclick="D().lf.unshift({it:$('lfi').value||'-',room:$('lfr').value||'-',by:$('lfb').value||cw(),at:new Date().toLocaleDateString(localeTag()),st:'Holding'});save();render()">Log item</button></div><div class="card">${d.lf.map((x,i)=>`<div class="li"><span style="flex:1"><b>${x.it}</b><br><small>Rm ${x.room} · ${x.by} · ${x.at}</small></span><select style="max-width:120px" onchange="D().lf[${i}].st=this.value;save()">${["Holding","Claimed","Shipped","Disposed"].map(o=>`<option ${o==x.st?'selected':''}>${o}</option>`).join("")}</select></div>`).join("")}</div>`},
-esc(){const d=D(),E2=d.esc||[];return `<h2>Escalations</h2>${alertsCard()}<small>DND / Refused rooms and housekeeper issues land here.</small>${E2.map((x,i)=>`<div class="card"><div class="row"><b style="flex:2">${t("Rm")} ${x.room} · ${t(x.ty)}</b><span class="pill ${x.st=='Resolved'||x.st=='Acknowledged'?'VC':'VD'}">${x.st}</span></div><small>${escH(x.by)} · ${escH(x.at)}${x.note?" · <span class=raw>"+escH(x.note)+"</span>":""}</small>${x.st!="Resolved"&&x.st!="Acknowledged"?`<div class="row"><button type="button" class="btn" onclick="ackEsc(${i})">Acknowledge</button><button class="btn2" onclick="D().esc[${i}].st='Called guest/FD';save();render()">Called guest / FD</button><button class="btn2" onclick="D().esc[${i}].st='Resolved';save();render()">Resolve</button></div>`:""}</div>`).join("")||'<div class="card">No escalations.</div>'}`},
+esc(){const d=D(),E2=d.esc||[],lang=(typeof LANG!=="undefined"&&LANG==="es")?"es":"en";
+  function escCard(x,i,withBtns){
+    const open=x.st!="Resolved"&&x.st!="Acknowledged";
+    const btns=(withBtns&&open)?`<div class="row"><button type="button" class="btn" onclick="ackEsc(${i})">${t("Acknowledge")}</button><button class="btn2" onclick="D().esc[${i}].st='Called guest/FD';save();render()">Called guest / FD</button><button class="btn2" onclick="D().esc[${i}].st='Resolved';save();render()">Resolve</button></div>`:"";
+    return `<div class="card"><div class="row"><b style="flex:2">${t("Rm")} ${x.room} · ${t(x.ty)}</b><span class="pill ${x.st=='Resolved'||x.st=='Acknowledged'?'VC':'VD'}">${x.st}</span></div><small>${escH(x.by)} · ${escH(x.at)}${x.note?" · <span class=raw>"+escH(x.note)+"</span>":""}</small>${btns}</div>`;
+  }
+  const open=E2.map((x,i)=>({x,i})).filter(r=>r.x.st!="Acknowledged"&&r.x.st!="Resolved");
+  const acked=E2.map((x,i)=>({x,i})).filter(r=>r.x.st==="Acknowledged");
+  const resolved=E2.map((x,i)=>({x,i})).filter(r=>r.x.st==="Resolved");
+  const openHtml=open.map(r=>escCard(r.x,r.i,true)).join("");
+  let ackHtml="";
+  if(acked.length&&typeof HHQAckFold!=="undefined"&&HHQAckFold.compactRow){
+    ackHtml=HHQAckFold.group(acked.map(r=>HHQAckFold.compactRow({
+      id:"esc-"+r.i,
+      icon:"✓",
+      title:t("Rm")+" "+r.x.room+" · "+t(r.x.ty),
+      ack:{by:r.x.ackBy,at:r.x.ackAtIso||r.x.ackAt},
+      fullHtml:escCard(r.x,r.i,false),
+      lang
+    })).join(""),acked.length,lang);
+  }else{
+    ackHtml=acked.map(r=>escCard(r.x,r.i,false)).join("");
+  }
+  const resolvedHtml=resolved.map(r=>escCard(r.x,r.i,false)).join("");
+  const body=openHtml||ackHtml||resolvedHtml?openHtml+ackHtml+resolvedHtml:'<div class="card">No escalations.</div>';
+  return `<h2>Escalations</h2>${alertsCard()}<small>DND / Refused rooms and housekeeper issues land here.</small>${body}`},
 fc(){const d=D();return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>Day</th><th>Occ</th><th></th><th>Arr</th><th>HK hrs</th><th>FD</th></tr>${d.fc.map(f=>{const occR=Math.round(f.occ*.9);return `<tr><td>${dowShort(f.d)}</td><td>${f.occ}%</td><td style="width:30%"><div class="bar" style="width:${f.occ}%"></div></td><td>${f.arr}</td><td>${(occR*30/60).toFixed(0)}</td><td>${f.arr>60?3:2}</td></tr>`}).join("")}</table><small>Staffing assumes ~90 rooms, 30 MPR; FD agents = 3 when arrivals &gt; 60. EXAMPLE logic.</small></div>`}
 };
 const TPL={Guestroom:["Bed made/linens","Bathroom","Dusting","Amenities","Floor/vacuum","HVAC/TV work"],"Common Areas":["Lobby clean","Breakfast area","Elevators","Restrooms","Pool/fitness"],"Property Walk":["Exterior/parking","Signage/lights","Landscaping","Back of house"],Security:["Door locks/keys","Cameras","Fire exits clear","Extinguishers","Stairwell doors"]};
@@ -5788,6 +5851,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="icons.js"></script>
 <script src="more-menu.js"></script>
 <script src="quick-tiles.js"></script>
+<script src="ack-fold.js"></script>
 <script src="daily-briefing.js"></script>
 <script src="shift-home.js"></script>
 <script src="labor-standards.js"></script>
