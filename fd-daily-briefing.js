@@ -279,7 +279,11 @@
   function cardHtml(secs, lang, opts) {
     opts = opts || {};
     lang = lang === "es" ? "es" : "en";
-    if (!secs || !secs.length) return "";
+    if (!secs || !secs.length) {
+      if (!opts.note) return "";
+      return '<section class="hhq-fd-brief" id="hhqFdBrief"><div class="fdb-hd"><h3>' +
+        esc(tx(lang, "title")) + "</h3></div>" + opts.note + "</section>";
+    }
     var n = openCount(secs);
     var actions = "";
     if ((secs || []).some(function (s) { return s.id === "notes" && s.count; }) && !opts.hideNoteActions) {
@@ -296,7 +300,7 @@
     return '<section class="hhq-fd-brief" id="hhqFdBrief"><div class="fdb-hd"><h3>' +
       esc(tx(lang, "title")) + "</h3>" +
       (n ? '<span class="qt-badge" id="fdbCount">' + n + "</span>" : "") +
-      "</div>" + secs.map(function (sec) { return sectionHtml(sec, lang); }).join("") + bar + "</section>";
+      "</div>" + (opts.note || "") + secs.map(function (sec) { return sectionHtml(sec, lang); }).join("") + bar + "</section>";
   }
 
   var api = {
@@ -456,6 +460,8 @@
     } catch (e) { return []; }
   }
   function collectOoo(hotel) {
+    var F = root.FeedFreshness;
+    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel) && !demoUi()) return [];
     var rooms = [];
     if (liveOoo && liveOoo.length) {
       return liveOoo.map(function (n) { return item("ooo-" + n, L("Rm", "Hab.") + " " + n, { room: String(n) }); });
@@ -511,8 +517,16 @@
   }
   function homeHtml() {
     if (!isDesk()) return "";
+    var lang = langNow();
     var secs = sections(gather(), ackMap());
-    return cardHtml(secs, langNow());
+    var F = root.FeedFreshness;
+    var hotel = hotelNow();
+    var note = "";
+    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel) && !demoUi()) {
+      note = F.noteFor ? F.noteFor("hotelkey_live", hotel, lang) : "";
+    }
+    if (!secs.length && !note) return "";
+    return cardHtml(secs, lang, { note: note });
   }
   function paint() {
     var el = document.getElementById("hhqFdBrief");

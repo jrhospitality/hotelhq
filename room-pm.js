@@ -442,7 +442,10 @@
     if (remote()) {
       ensureHotelkey();
       var slot = feedByHotel[S && S.hotel] || { rows: [] };
-      return statusMap({ rooms: d.rooms || [], hotelkey: slot.rows || [] });
+      var F = root.FeedFreshness;
+      var hotelkey = slot.rows || [];
+      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", S && S.hotel)) hotelkey = [];
+      return statusMap({ rooms: d.rooms || [], hotelkey: hotelkey, hotel: S && S.hotel });
     }
     var out = statusMap({ rooms: d.rooms || [] });
     if (S && S.hotel === "MSPWE") {

@@ -446,6 +446,13 @@
       ? "<button type=\"button\" class=\"btn2\" onclick=\"dlHotel('')\">" + esc(tx(lang, "All hotels", "Todos los hoteles")) + "</button>"
       : "";
     var body = !hotel ? rollupHtml(bundle, lang, today, date) : dayHtml(bundle, hotel, date, lang, today);
+    var F = root.FeedFreshness;
+    if (bundle.origin !== "example" && F && F.isStaleFor) {
+      var check = hotel || (hotels[0] || "");
+      if (F.isStaleFor("labor_he", check)) {
+        body = F.noteFor ? F.noteFor("labor_he", check, lang) : "";
+      }
+    }
     return "<section class=\"dl\" id=\"dlRoot\"" + example + " data-date=\"" + esc(date) + "\"><h2>" +
       esc(tx(lang, "Daily labor", "Labor del día")) + "</h2>" + picker + back + body + "</section>";
   }
@@ -686,6 +693,12 @@
     var lang = langNow();
     if (!demoUi()) {
       ensureLive();
+      var F = root.FeedFreshness;
+      var hotel = actor.hotel || "";
+      if (F && F.isStaleFor && F.isStaleFor("labor_he", hotel)) {
+        return "<section class=\"dl-home\" id=\"dlHome\"><h3>" + esc(tx(lang, "Daily labor", "Labor del día")) +
+          "</h3>" + (F.noteFor ? F.noteFor("labor_he", hotel, lang) : "") + "</section>";
+      }
       if (liveState === "loading" || liveState === "") {
         return "<section class=\"dl-home\" id=\"dlHome\"><h3>" + esc(tx(lang, "Daily labor", "Labor del día")) +
           "</h3><p class=\"dl-note\">" + esc(tx(lang, "Loading the morning labor file.", "Cargando el archivo de labor de la mañana.")) + "</p></section>";

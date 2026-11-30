@@ -250,14 +250,22 @@
     var rooms = bag.rooms || [];
     var openWo = (bag.wo || []).filter(function (w) { return w.s !== "Done"; }).length;
     var esc = (bag.esc || []).filter(function (x) { return x.st !== "Resolved" && x.st !== "Acknowledged"; }).length;
+    var F = root.FeedFreshness;
+    var live = F && F.occupancyOf ? F.occupancyOf(hotel) : null;
+    var occ = live && live.occ != null ? live.occ : (bag.fc && bag.fc[0] ? bag.fc[0].occ : null);
+    var arr = live && live.arrivals != null ? live.arrivals : (bag.fc && bag.fc[0] ? bag.fc[0].arr : null);
+    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel)) {
+      occ = null;
+      arr = null;
+    }
     return {
       openWo: openWo,
       dirty: rooms.filter(function (x) { return /D$/.test(x.s || ""); }).length,
       ready: rooms.filter(function (x) { return x.s === "VC" || x.s === "OC"; }).length,
       rfi: rooms.filter(function (x) { return x.s === "RFI"; }).length,
       esc: esc,
-      occ: bag.fc && bag.fc[0] ? bag.fc[0].occ : null,
-      arr: bag.fc && bag.fc[0] ? bag.fc[0].arr : null,
+      occ: occ,
+      arr: arr,
       issues: openWo + esc
     };
   }
@@ -505,16 +513,23 @@
     var bag = (typeof S !== "undefined" && S.h) ? (S.h[code] || {}) : {};
     var fc = bag.fc || [];
     var first = fc[0] || {};
-    var occ = first.occ != null && first.occ !== "" ? finite(first.occ) : null;
+    var F = root.FeedFreshness;
+    var live = F && F.occupancyOf ? F.occupancyOf(code) : null;
+    var occ = live && live.occ != null ? finite(live.occ) : (first.occ != null && first.occ !== "" ? finite(first.occ) : null);
     var adr = first.adr != null && first.adr !== "" ? finite(first.adr) : (bag.adr != null ? finite(bag.adr) : null);
     var revpar = first.revpar != null && first.revpar !== "" ? finite(first.revpar) : (bag.revpar != null ? finite(bag.revpar) : null);
     var series = fc.map(function (row) { return row && row.occ != null ? finite(row.occ) : null; }).filter(function (n) { return n != null; });
+    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code)) {
+      occ = null;
+      series = [];
+    }
     var labor = null;
     if (bag.labor && bag.labor.length) {
       labor = bag.labor.reduce(function (sum, row) {
         return sum + (finite(row.a) || 0) - (finite(row.p) || 0);
       }, 0);
     }
+    if (F && F.isStaleFor && F.isStaleFor("labor_he", code)) labor = null;
     var openWo = bag.wo ? bag.wo.filter(function (w) { return w && w.s !== "Done"; }).length : null;
     var score = null;
     var goal = null;
@@ -545,6 +560,7 @@
         }
       }
     }
+    if (F && F.isStaleFor && F.isStaleFor("guest_survey", code)) score = null;
     return {
       code: code,
       occ: occ,

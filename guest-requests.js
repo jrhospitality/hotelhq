@@ -733,8 +733,16 @@
     if (demoUi()) return cardHtml(demoModel(hotel, todayIso()), { example: true, lang: lang, actor: actor });
     return liveHomeHtml(actor, hotel, lang);
   }
+  function staleRequestCard(hotel, lang) {
+    var F = root.FeedFreshness;
+    if (!F || !F.isStaleFor || !F.isStaleFor("hotelkey_live", hotel)) return "";
+    return "<section class=\"greq-card\" id=\"greqHome\"><h3>" + esc(tx(lang, "Guest requests", "Solicitudes del huésped")) + "</h3>" +
+      (F.noteFor ? F.noteFor("hotelkey_live", hotel, lang) : "") + "</section>";
+  }
   function liveHomeHtml(actor, hotel, lang) {
     if (typeof document === "undefined") return "";
+    var stale = staleRequestCard(hotel, lang);
+    if (stale) return stale;
     ensureLive(hotel);
     if (liveState === "loading" || liveState === "") {
       return "<section class=\"greq-card\" id=\"greqHome\"><h3>" + esc(tx(lang, "Guest requests", "Solicitudes del huésped")) + "</h3><p class=\"greq-empty\">" +
@@ -896,6 +904,10 @@
     demoModel: demoModel,
     currentModel: function (hotel) {
       if (demoUi()) return demoModel(hotel, todayIso());
+      var F = root.FeedFreshness;
+      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel)) {
+        return { hotel: hotel, today: todayIso(), lines: [], acks: [], stale: true };
+      }
       return { hotel: hotel, today: todayIso(), lines: liveLines, acks: liveAcks };
     },
     rowsFromLive: rowsFromLive,

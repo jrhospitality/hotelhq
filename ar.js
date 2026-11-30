@@ -1132,13 +1132,27 @@
     if (!demoUi() && liveState !== "ready") {
       return "<div class=\"ar\" id=\"arInvoice\"><h2>" + esc(tx(langNow(), "Accounts receivable", "Cuentas por cobrar")) + "</h2><p class=\"na-note\">" + esc(tx(langNow(), "Loading the AR feed.", "Cargando la fuente de CxC.")) + "</p></div>";
     }
+    var F = root.FeedFreshness;
+    var hotel = (actor && actor.hotel) || "";
+    var lang = langNow();
+    if (F && F.isStaleFor && F.isStaleFor("closed_folio", hotel)) {
+      return "<div class=\"ar\" id=\"arInvoice\"><h2>" + esc(tx(lang, "Accounts receivable", "Cuentas por cobrar")) + "</h2>" +
+        (F.noteFor ? F.noteFor("closed_folio", hotel, lang) : "") + "</div>";
+    }
     return pageFor(model, actor, pageView());
   }
   function homeHtml() {
     var actor = currentActor();
     if (!isGm(actor.role) && !isCorporate(actor.role) && !isDesk(actor.role)) return "";
     if (!demoUi() && liveState !== "ready") return "";
-    return homeCard(currentModel(), actor, langNow());
+    var F = root.FeedFreshness;
+    var hotel = actor.hotel || "";
+    var lang = langNow();
+    if (F && F.isStaleFor && F.isStaleFor("closed_folio", hotel)) {
+      return "<section class=\"ar-home\" id=\"arHome\"><h3>" + esc(tx(lang, "Accounts receivable", "Cuentas por cobrar")) + "</h3>" +
+        (F.noteFor ? F.noteFor("closed_folio", hotel, lang) : "") + "</section>";
+    }
+    return homeCard(currentModel(), actor, lang);
   }
   api.homeHtml = homeHtml;
 

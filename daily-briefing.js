@@ -227,13 +227,16 @@
         if (lateRush > 0) alerts.push(lateRush + " " + L("overdue rush rooms", "cuartos urgentes atrasados"));
       }
     } catch (e5) {}
+    var F = root.FeedFreshness;
+    var liveStale = F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel);
+    var laborStale = F && F.isStaleFor && F.isStaleFor("labor_he", hotel);
     return {
       hotel: hotel,
       occ: occ,
-      arrivals: arrivals,
-      departures: departures,
-      laborActual: hours(data.labor, "a"),
-      laborPlan: hours(data.labor, "p"),
+      arrivals: liveStale ? null : arrivals,
+      departures: liveStale ? null : departures,
+      laborActual: laborStale ? null : hours(data.labor, "a"),
+      laborPlan: laborStale ? null : hours(data.labor, "p"),
       openWo: openWo,
       overdueWo: overdueWo,
       meetings: meetings,
@@ -263,7 +266,14 @@
     var missed = hotel === "MSPWE" ? missedBlock(hotel) : "";
     if (!body && !missed) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
     var name = (typeof HOTELS !== "undefined" && HOTELS[hotel]) || hotel;
-    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + body + missed + "</div>";
+    var F = root.FeedFreshness;
+    var notes = "";
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    if (F && F.noteFor) {
+      notes += F.noteFor("hotelkey_live", hotel, lang) || "";
+      notes += F.noteFor("labor_he", hotel, lang) || "";
+    }
+    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + body + missed + "</div>";
   }
 
   if (typeof M !== "undefined") M.dbrief = ["📰", "Daily Briefing"];
