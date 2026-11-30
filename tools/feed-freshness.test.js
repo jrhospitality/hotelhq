@@ -168,5 +168,46 @@ test("occupancy percent format and live vs demo display picker", () => {
   assert.equal(freshness.pickDisplayOccupancy({ occ: null }, demo, { demo: false }), null);
   assert.equal(freshness.pickDisplayOccupancy(null, demo, { demo: true }).occ, 68);
   assert.equal(freshness.pickDisplayOccupancy(null, demo, { demo: true }).source, "demo");
-  assert.equal(freshness.pickDisplayOccupancy(live, demo, { stale: true }), null);
+  const stale = freshness.pickDisplayOccupancy(live, demo, { stale: true });
+  assert.equal(stale.source, "live");
+  assert.equal(stale.occ, 47.86);
+  assert.equal(stale.stale, true);
+  assert.equal(freshness.noLiveFeedText("en"), "No live feed");
+  assert.equal(freshness.noLiveFeedText("es"), "Sin datos en vivo");
+});
+
+test("loadLive uses the app's lexical supabase client, not window.sb", () => {
+  const js = fs.readFileSync(path.join(root, "feed-freshness.js"), "utf8");
+  assert.match(js, /typeof sb !== "undefined" && sb && typeof sb\.from === "function"/);
+  assert.match(js, /var client = sbClient\(\)/);
+  assert.doesNotMatch(js, /if \(!root\.sb \|\| typeof root\.sb\.from !== "function"\)/);
+});
+
+test("occupancy caption keeps the last live percent when stale and never uses a bare dash", () => {
+  freshness.resetLive();
+  freshness._setDemoNow(false);
+  freshness.setStamp("MSPWE", "hotelkey_live", STALE_LIVE);
+  freshness.applyOccupancyRows([
+    { hotel_id: "MSPWE", business_date: "2026-11-30", occ_pct: "50.43", occupied: 59, total_rooms: 117, observed_at: STALE_LIVE.toISOString() }
+  ]);
+  assert.equal(freshness.hasLiveFeed("MSPWE"), true);
+  assert.equal(freshness.hasLiveFeed("MSPAM"), false);
+  try {
+    assert.equal(freshness.occupancyOf("MSPWE").occ, 50.43);
+    assert.equal(freshness.isStaleFor("hotelkey_live", "MSPWE"), true);
+    const cap = freshness.occupancyCaption("MSPWE", "en");
+    assert.equal(cap.value, "50.4%");
+    assert.equal(cap.stale, true);
+    assert.match(cap.note, /Not current, last updated/);
+    assert.match(cap.note, /CT/);
+    assert.equal(freshness.occTodayText("MSPWE"), "50.4%");
+    freshness.resetLive();
+    freshness._setDemoNow(false);
+    const missing = freshness.occupancyCaption("MSPAM", "en");
+    assert.equal(missing.value, "No live feed");
+    assert.equal(freshness.occTodayText("MSPAM"), "No live feed");
+    assert.doesNotMatch(freshness.occTodayText("MSPAM"), /^—$/);
+  } finally {
+    freshness.resetLive();
+  }
 });

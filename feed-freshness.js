@@ -234,7 +234,9 @@
   function canSeeIssues(role) { return !!MANAGE_ROLES[role]; }
 
   var liveState = { stamps: {}, occupancy: {}, loaded: false, loading: false };
+  var demoOverride = null;
   function demoNow() {
+    if (typeof demoOverride === "boolean") return demoOverride;
     try {
       if (typeof useRemote === "function" && useRemote()) return false;
     } catch (e) {}
@@ -353,7 +355,6 @@
   }
   function pickDisplayOccupancy(live, fallback, opts) {
     opts = opts || {};
-    if (opts.stale) return null;
     if (live && finiteNum(live.occ) != null) {
       return {
         source: "live",
@@ -364,7 +365,8 @@
         departures: finiteNum(live.departures),
         inHouse: finiteNum(live.inHouse),
         businessDate: live.businessDate || null,
-        observedAt: live.observedAt || null
+        observedAt: live.observedAt || null,
+        stale: !!opts.stale
       };
     }
     if (opts.demo && fallback && finiteNum(fallback.occ) != null) {
@@ -377,9 +379,25 @@
     }
     return null;
   }
+  function sbClient() {
+    try {
+      if (typeof sb !== "undefined" && sb && typeof sb.from === "function") return sb;
+    } catch (e) {}
+    try {
+      if (root.sb && typeof root.sb.from === "function") return root.sb;
+    } catch (e2) {}
+    return null;
+  }
+  function hasLiveFeed(hotel) {
+    if (!hotel) return false;
+    if (liveState.occupancy[hotel]) return true;
+    return !!stampBag(hotel, "hotelkey_live");
+  }
+  function noLiveFeedText(lang) {
+    return lang === "es" ? "Sin datos en vivo" : "No live feed";
+  }
   function occupancyOf(hotel) {
     if (demoNow()) return null;
-    if (isStaleFor("hotelkey_live", hotel)) return null;
     return liveState.occupancy[hotel] || null;
   }
   function occupancyCaption(hotel, lang) {
@@ -389,27 +407,46 @@
       var bag = store && store.h && store.h[hotel];
       fallback = bag && bag.fc && bag.fc[0] ? bag.fc[0] : null;
     } catch (e) { fallback = null; }
+    var stale = isStaleFor("hotelkey_live", hotel);
+    var last = lastUpdatedFor("hotelkey_live", hotel);
     var picked = pickDisplayOccupancy(occupancyOf(hotel), fallback, {
-      stale: isStaleFor("hotelkey_live", hotel),
+      stale: stale,
       demo: demoNow()
     });
-    if (!picked) return null;
-    var value = formatOccPct(picked.occ);
-    var counts = (picked.source === "live" && picked.occupied != null && picked.total != null)
-      ? value + " (" + picked.occupied + " of " + picked.total + ")"
-      : value;
+    if (picked && finiteNum(picked.occ) != null) {
+      var value = formatOccPct(picked.occ);
+      var counts = (picked.source === "live" && picked.occupied != null && picked.total != null)
+        ? value + " (" + picked.occupied + " of " + picked.total + ")"
+        : value;
+      var note = (picked.source === "live" && stale)
+        ? staleNote(last || picked.observedAt, lang).text
+        : "";
+      return {
+        value: value,
+        counts: counts,
+        source: picked.source,
+        stale: !!(picked.source === "live" && stale),
+        note: note,
+        labelEn: picked.source === "live" ? "Occupancy" : "Example occupancy",
+        labelEs: picked.source === "live" ? "Ocupación" : "Ocupación de ejemplo",
+        live: picked
+      };
+    }
+    if (demoNow()) return null;
     return {
-      value: value,
-      counts: counts,
-      source: picked.source,
-      labelEn: picked.source === "live" ? "Occupancy" : "Example occupancy",
-      labelEs: picked.source === "live" ? "Ocupación" : "Ocupación de ejemplo",
-      live: picked
+      value: noLiveFeedText(lang),
+      counts: noLiveFeedText(lang),
+      source: "none",
+      stale: false,
+      note: "",
+      labelEn: "Occupancy",
+      labelEs: "Ocupación",
+      live: null
     };
   }
   function occTodayText(hotel) {
     var cap = occupancyCaption(hotel);
-    return cap ? cap.value : "—";
+    return cap ? cap.value : noLiveFeedText();
   }
   function setStamp(hotel, feedId, value) {
     if (!hotel || !feedId) return;
@@ -489,7 +526,8 @@
       liveState.loaded = true;
       return Promise.resolve(liveState);
     }
-    if (!root.sb || typeof root.sb.from !== "function") {
+    var client = sbClient();
+    if (!client || typeof client.from !== "function") {
       liveState.loaded = true;
       return Promise.resolve(liveState);
     }
@@ -502,15 +540,15 @@
     }
     function settle(res) { return (res && !res.error && res.data) ? res.data : []; }
     liveState.loading = Promise.all([
-      scoped(root.sb.from("hotelkey_live_heartbeat").select("hotel_id,last_success_at,last_run_at,status"), "hotel_id").limit(20),
-      scoped(root.sb.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,arrivals_expected,departures_expected,in_house,observed_at").order("business_date", { ascending: false }), "hotel_id").limit(60),
-      scoped(root.sb.from("night_audit_reports").select("hotel,audit_date,received_at").order("received_at", { ascending: false }), "hotel").limit(30),
-      scoped(root.sb.from("ar_ledger_totals").select("hotel,audit_date"), "hotel").limit(40),
-      scoped(root.sb.from("ar_closed_folios").select("hotel,audit_date"), "hotel").limit(40),
-      scoped(root.sb.from("labor_daily_days").select("hotel_id,work_date,loaded_at").order("loaded_at", { ascending: false }), "hotel_id").limit(40),
-      root.sb.from("guest_score_snapshots").select("hotel,as_of,created_at").order("created_at", { ascending: false }).limit(80),
-      root.sb.from("guest_score_period_facts").select("hotel,as_of").order("as_of", { ascending: false }).limit(80),
-      root.sb.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40)
+      scoped(client.from("hotelkey_live_heartbeat").select("hotel_id,last_success_at,last_run_at,status"), "hotel_id").limit(20),
+      scoped(client.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,arrivals_expected,departures_expected,in_house,observed_at").order("business_date", { ascending: false }), "hotel_id").limit(60),
+      scoped(client.from("night_audit_reports").select("hotel,audit_date,received_at").order("received_at", { ascending: false }), "hotel").limit(30),
+      scoped(client.from("ar_ledger_totals").select("hotel,audit_date"), "hotel").limit(40),
+      scoped(client.from("ar_closed_folios").select("hotel,audit_date"), "hotel").limit(40),
+      scoped(client.from("labor_daily_days").select("hotel_id,work_date,loaded_at").order("loaded_at", { ascending: false }), "hotel_id").limit(40),
+      client.from("guest_score_snapshots").select("hotel,as_of,created_at").order("created_at", { ascending: false }).limit(80),
+      client.from("guest_score_period_facts").select("hotel,as_of").order("as_of", { ascending: false }).limit(80),
+      client.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40)
     ]).then(function (parts) {
       var beats = settle(parts[0]);
       beats.forEach(function (row) {
@@ -549,8 +587,8 @@
     var out = String(html || "");
     if (isStaleFor("hotelkey_live", hotel)) {
       var note = esc(staleNote(lastUpdatedFor("hotelkey_live", hotel), lang).text);
-      out = out.replace(/<b>([^<]*)<\/b>Occ today/g, "<b class=\"hhq-stale-note\">" + note + "</b>");
-      out = out.replace(/<b>([^<]*)<\/b>Arrivals/g, "<b class=\"hhq-stale-note\">" + note + "</b>");
+      out = out.replace(/<b>([^<]*)<\/b>Occ today/g, "<b>$1</b><small class=\"hhq-stale-note\">" + note + "</small>Occ today");
+      out = out.replace(/<b>([^<]*)<\/b>Arrivals/g, "<b>$1</b><small class=\"hhq-stale-note\">" + note + "</small>Arrivals");
     }
     if (isStaleFor("labor_he", hotel)) {
       var laborNote = esc(staleNote(lastUpdatedFor("labor_he", hotel), lang).text);
@@ -649,6 +687,9 @@
     noteFor: noteFor,
     issuesFor: issuesFor,
     issuesHtml: issuesHtml,
+    sbClient: sbClient,
+    hasLiveFeed: hasLiveFeed,
+    noLiveFeedText: noLiveFeedText,
     occupancyOf: occupancyOf,
     formatOccPct: formatOccPct,
     fromOccupancyRow: fromOccupancyRow,
@@ -662,6 +703,10 @@
     install: install,
     resetLive: function () {
       liveState = { stamps: {}, occupancy: {}, loaded: false, loading: false };
+      demoOverride = null;
+    },
+    _setDemoNow: function (value) {
+      demoOverride = (value == null) ? null : !!value;
     },
     _state: function () { return liveState; }
   };

@@ -13,6 +13,16 @@ test("each role's today summary stays within four counts", () => {
   });
   assert.deepEqual(home.todayModel("Front Desk", snap).items.map((item) => item.en), ["Arrivals", "Dirty", "Open WOs"]);
   assert.equal(home.todayModel("GM", snap).items[0].n, "88%");
+  assert.equal(home.todayModel("GM", { dirty: 42, issues: 3, noLiveFeed: true }).items[0].n, "No live feed");
+  const staleSnap = { occ: 50.4, dirty: 42, issues: 3, occNote: "Not current, last updated Nov 30, 2026, 3:45 PM CT" };
+  const staleModel = home.todayModel("GM", staleSnap);
+  assert.equal(staleModel.items[0].n, "50.4%");
+  assert.match(staleModel.note, /Not current, last updated/);
+  const html = home.kpiHtml(staleModel);
+  assert.match(html, /50\.4%/);
+  assert.match(html, /hhq-stale-note/);
+  assert.match(html, /Not current, last updated/);
+  assert.doesNotMatch(html, />—</);
   assert.equal(home.todayModel("Shuttle Driver", { shuttle: false }).items.length, 0);
   assert.match(home.todayModel("Shuttle Driver", { shuttle: false }).noteEs, /shuttle/i);
 });

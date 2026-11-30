@@ -30,10 +30,15 @@
     else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "House Person" || role === "Laundry Attendant" || role === "Breakfast Attendant") items = [row(num(snap.openReq), "Open requests", "Solicitudes"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else {
-      var occText = snap.occ == null ? "—" : (root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(snap.occ)) || (String(snap.occ) + "%");
+      var occText;
+      if (snap.occ != null && snap.occ !== "") {
+        occText = (root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(snap.occ)) || (String(snap.occ) + "%");
+      } else {
+        occText = snap.occText || L("No live feed", "Sin datos en vivo");
+      }
       items = [row(occText, "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos")];
     }
-    return { noteEn: "", noteEs: "", items: items.slice(0, 4) };
+    return { noteEn: "", noteEs: "", items: items.slice(0, 4), note: snap.occNote || "" };
   }
   function num(v) { return v == null || v === "" ? 0 : v; }
 
@@ -198,6 +203,7 @@
 
   var api = {
     todayModel: todayModel,
+    kpiHtml: kpiHtml,
     portfolioRow: portfolioRow,
     hotelsFor: hotelsFor,
     slotFor: slotFor,
@@ -254,16 +260,23 @@
     var openWo = (bag.wo || []).filter(function (w) { return w.s !== "Done"; }).length;
     var esc = (bag.esc || []).filter(function (x) { return x.st !== "Resolved" && x.st !== "Acknowledged"; }).length;
     var F = root.FeedFreshness;
+    var stale = !!(F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel));
     var live = F && F.occupancyOf ? F.occupancyOf(hotel) : null;
     var picked = F && F.pickDisplayOccupancy
       ? F.pickDisplayOccupancy(live, bag.fc && bag.fc[0], {
-          stale: F.isStaleFor && F.isStaleFor("hotelkey_live", hotel),
+          stale: stale,
           demo: F.demoNow && F.demoNow()
         })
       : (live && live.occ != null ? live : null);
     var occ = picked && picked.occ != null ? picked.occ : null;
     var arr = picked && picked.arrivals != null ? picked.arrivals : null;
     if (occ != null && F && F.formatOccPct) occ = Number(picked.occ);
+    var occNote = "";
+    if (stale && F && F.staleNote) {
+      var last = F.lastUpdatedFor ? F.lastUpdatedFor("hotelkey_live", hotel) : (picked && picked.observedAt);
+      occNote = F.staleNote(last, typeof LANG !== "undefined" ? LANG : "en").text;
+    }
+    var noLiveFeed = occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(hotel));
     return {
       openWo: openWo,
       dirty: rooms.filter(function (x) { return /D$/.test(x.s || ""); }).length,
@@ -272,7 +285,10 @@
       esc: esc,
       occ: occ,
       arr: arr,
-      issues: openWo + esc
+      issues: openWo + esc,
+      occNote: occNote,
+      noLiveFeed: noLiveFeed,
+      occText: occ == null ? (noLiveFeed ? L("No live feed", "Sin datos en vivo") : "") : ""
     };
   }
   function liveSnap() {
@@ -470,7 +486,7 @@
     if (!model.items.length) return "";
     return "<div class=\"hhq-kpis hhq-slim\">" + model.items.map(function (item) {
       return "<div><b>" + esc(item.n) + "</b><span>" + esc(L(item.en, item.es)) + "</span></div>";
-    }).join("") + "</div>";
+    }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
   }
   function finite(v) {
     if (v == null || v === "") return null;
@@ -533,9 +549,9 @@
     var series = (picked && picked.source === "demo")
       ? fc.map(function (row) { return row && row.occ != null ? finite(row.occ) : null; }).filter(function (n) { return n != null; })
       : (occ != null ? [occ] : []);
-    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code)) {
-      occ = null;
-      series = [];
+    var occHint = "";
+    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code) && F.staleNote) {
+      occHint = F.staleNote(F.lastUpdatedFor ? F.lastUpdatedFor("hotelkey_live", code) : (picked && picked.observedAt), typeof LANG !== "undefined" ? LANG : "en").text;
     }
     var labor = null;
     if (bag.labor && bag.labor.length) {
@@ -578,6 +594,8 @@
     return {
       code: code,
       occ: occ,
+      occHint: occHint,
+      noLiveFeed: occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(code)),
       adr: adr,
       revpar: revpar,
       series: series,
@@ -634,7 +652,9 @@
         code: f.code,
         name: parts[1] || "",
         series: f.series,
-        occ: f.occ == null ? null : f.occ + "%",
+        occ: f.occ == null
+          ? (f.noLiveFeed ? L("No live feed", "Sin datos en vivo") : null)
+          : ((root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(f.occ)) || (String(f.occ) + "%")),
         adr: money(f.adr),
         revpar: money(f.revpar),
         labor: fmtSignedHours(f.labor),
