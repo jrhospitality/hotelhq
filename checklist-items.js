@@ -1,8 +1,8 @@
 /* Interactive checklist items for HotelHQ.
    Every step has a checkbox. Count, amount, and note steps also take a
    typed entry. Cash drops over $0 also need a photo.
-   Demo keeps answers on this device, with who and when on each save.
-   Live keeps today's checkbox and drawer-count behavior until approved. */
+   Demo keeps answers on this device. Live writes checklist_runs.results
+   through the existing save/sync path. Each save stores who and when. */
 (function (root) {
   "use strict";
 
@@ -266,22 +266,35 @@
     var rows = (list.items || []).map(function (item, i) {
       return rowHtml(list, item, i, results[itemKey(item)] || results[item && item.en], { lang: lang });
     }).join("");
-    return '<div class="card" id="mspweFdList">' + head + rows + "</div>";
+    return '<div class="card" id="mspweFdList-' + esc(list && list.id != null ? list.id : "x") + '">' + head + rows + "</div>";
   }
 
+  function liveLists() {
+    try { return (typeof D === "function" && D().sbLists) || []; } catch (e) { return []; }
+  }
   function findList(listId) {
     var id = Number(listId);
+    if (!isDemo()) {
+      var live = liveLists().filter(function (row) { return row && Number(row.id) === id; })[0];
+      if (live) return live;
+    }
     var lists = [];
     try { lists = (root.MspweFdLists && root.MspweFdLists.lists && root.MspweFdLists.lists()) || root.MSPWE_FD_LISTS || []; } catch (e) { lists = root.MSPWE_FD_LISTS || []; }
     var hit = (lists || []).filter(function (row) { return row && Number(row.id) === id; })[0];
     if (hit) return hit;
-    try {
-      var live = (typeof D === "function" && D().sbLists) || [];
-      return live.filter(function (row) { return row && Number(row.id) === id; })[0] || null;
-    } catch (e2) { return null; }
+    return liveLists().filter(function (row) { return row && Number(row.id) === id; })[0] || null;
+  }
+  function currentResults(list) {
+    if (list && list.results && typeof list.results === "object") return list.results;
+    return loadResults(list);
+  }
+  function persist(list, results) {
+    if (list) list.results = results;
+    if (isDemo()) saveResults(list, results);
+    try { if (typeof save === "function") save(); } catch (e) {}
   }
   function bump(list, item, patch, results) {
-    results = results || loadResults(list);
+    results = results || currentResults(list);
     var key = itemKey(item);
     var cur = normalize(results[key] || results[item && item.en]);
     var viewer = viewerNow();
@@ -299,8 +312,7 @@
       next.photo = cur.photo;
     }
     results[key] = next;
-    saveResults(list, results);
-    if (list.results) list.results[key] = next;
+    persist(list, results);
     return next;
   }
   function redraw() {
@@ -325,7 +337,7 @@
     if (!list) return;
     var item = (list.items || [])[index];
     if (!item) return;
-    var results = loadResults(list);
+    var results = currentResults(list);
     var cur = resultOf(list, item, results);
     if (on && !hasEntry(item, cur)) {
       /* Checking an entry step without a figure leaves it incomplete. */
@@ -360,22 +372,63 @@
     bump(list, item, { done: text.trim().length > 0, text: text });
     redraw();
   }
+  function shrinkPhoto(file, done) {
+    if (!file || typeof FileReader === "undefined") { done(""); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var src = reader.result;
+      if (typeof Image === "undefined" || typeof document === "undefined") { done(src); return; }
+      var img = new Image();
+      img.onload = function () {
+        var max = 1280, w = img.width, h = img.height;
+        if (w > max || h > max) {
+          var scale = Math.min(max / w, max / h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        try {
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          done(canvas.toDataURL("image/jpeg", 0.7));
+        } catch (e) { done(src); }
+      };
+      img.onerror = function () { done(src); };
+      img.src = src;
+    };
+    reader.onerror = function () { done(""); };
+    reader.readAsDataURL(file);
+  }
   function setPhoto(listId, index, input) {
     var list = findList(listId);
     if (!list || !input || !input.files || !input.files[0]) return;
     var item = (list.items || [])[index];
     if (!item) return;
-    var file = input.files[0];
-    var reader = new FileReader();
-    reader.onload = function () {
-      var cur = resultOf(list, item, loadResults(list));
-      bump(list, item, { done: cur.done || needsPhoto(item, Object.assign({}, cur, { photo: reader.result, value: cur.value })), photo: reader.result });
+    shrinkPhoto(input.files[0], function (url) {
+      if (!url) return;
+      var cur = resultOf(list, item, currentResults(list));
+      bump(list, item, { done: cur.done || needsPhoto(item, Object.assign({}, cur, { photo: url, value: cur.value })), photo: url });
       redraw();
-    };
-    reader.readAsDataURL(file);
+    });
   }
   function canComplete(list, results) {
     return tally(list && list.items, results || (list && list.results) || {}).complete;
+  }
+  function usesStrictComplete(list) {
+    return ((list && list.items) || []).some(function (it) {
+      return it && (it.required === true || (it.type && it.type !== "checkbox") || it.photo);
+    });
+  }
+  function runComplete(list, results) {
+    results = results || (list && list.results) || {};
+    if (!usesStrictComplete(list)) {
+      return Object.keys(results).some(function (key) {
+        var raw = results[key];
+        return raw === true || (raw && raw.done);
+      });
+    }
+    return canComplete(list, results);
   }
 
   var api = {
@@ -403,7 +456,11 @@
     setValue: setValue,
     setText: setText,
     setPhoto: setPhoto,
-    canComplete: canComplete
+    canComplete: canComplete,
+    usesStrictComplete: usesStrictComplete,
+    runComplete: runComplete,
+    currentResults: currentResults,
+    persist: persist
   };
   root.ChecklistItems = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

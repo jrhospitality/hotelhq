@@ -773,8 +773,18 @@ async function syncLists(hotel,before,after){
     const was=prev.get(item.key);
     if(was&&was.sig===item.sig)continue;
     const live=(S.h[hotel].sbLists||[]).find(l=>String(l.id)===item.key);if(!live)continue;
-    const body={hotel_id:hotel,department:live.department||writeDept("management"),template_id:live.id,run_date:ld(),results:live.results||{},completed:Object.values(live.results||{}).some(Boolean)};
-    if(live.run_id){const res=await dbUpdate("checklist_runs",live.run_id,{results:body.results,completed:body.completed});if(res.source!=="supabase")failed=true}
+    const complete=(window.ChecklistItems&&ChecklistItems.runComplete)?ChecklistItems.runComplete(live,live.results||{}):Object.values(live.results||{}).some(Boolean);
+    const body={hotel_id:hotel,department:live.department||writeDept("management"),template_id:live.id,run_date:ld(),results:live.results||{},completed:complete};
+    if(complete&&!live.completed_at){
+      body.completed_at=new Date().toISOString();
+      const who=typeof meUser==="function"?meUser():null;
+      const uid=who&&(who.user_id||who.id);
+      if(uid&&typeof isUuid==="function"&&isUuid(uid))body.completed_by=uid;
+      live.completed_at=body.completed_at;
+      live.completed_by=body.completed_by||live.completed_by;
+    }
+    live.completed=complete;
+    if(live.run_id){const res=await dbUpdate("checklist_runs",live.run_id,{results:body.results,completed:body.completed,completed_at:body.completed_at||undefined,completed_by:body.completed_by||undefined});if(res.source!=="supabase")failed=true}
     else{const res=await dbInsert("checklist_runs",body);if(res.source==="supabase"&&res.data&&res.data.id)live.run_id=res.data.id;else failed=true}
   }
   return failed;
@@ -892,8 +902,8 @@ async function hydrate(){
     if(tpls.length){
       d.sbLists=tpls.filter(t=>t.active!==false).map(t=>{
         const run=runs.find(r=>r.template_id===t.id&&String(r.run_date).slice(0,10)===today);
-        const items=(Array.isArray(t.items)?t.items:[]).map(item=>{if(typeof item==="string") return {en:item,es:item};if(item&&typeof item==="object"){const en=item.en||item.label||item.name||"";const es=item.es||item.label_es||item.name_es||en;const row={en,es};if(item.type)row.type=item.type;if(item.expected!=null)row.expected=item.expected;if(item.count)row.count=item.count;if(item.n!=null)row.n=item.n;return row}return {en:String(item||""),es:String(item||"")}});
-        return {id:t.id,run_id:run?run.id:null,name:t.name,name_es:t.name_es||"",department:t.department,shift:t.shift||"",items,results:(run&&run.results)||{}};
+        const items=(Array.isArray(t.items)?t.items:[]).map(item=>{if(typeof item==="string") return {en:item,es:item};if(item&&typeof item==="object"){const en=item.en||item.label||item.name||"";const es=item.es||item.label_es||item.name_es||en;const row={en,es};["type","count","n","required","photo","unit","unit_en","unit_es","hint_en","hint_es"].forEach(k=>{if(item[k]!=null)row[k]=item[k]});if(item.expected!=null)row.expected=item.expected;return row}return {en:String(item||""),es:String(item||"")}});
+        return {id:t.id,run_id:run?run.id:null,name:t.name,name_es:t.name_es||"",department:t.department,shift:t.shift||"",items,results:(run&&run.results)||{},completed:!!(run&&run.completed),completed_at:run&&run.completed_at||"",completed_by:run&&run.completed_by||null};
       });
     }
     const walks=await dbSelect("property_walks",{eq:{hotel_id:h}});
@@ -973,7 +983,11 @@ function mergeSbSignups(k){
 }
 function sbCheckCard(){
   const lists=(D().sbLists)||[];if(!lists.length)return "";
+  const lang=(typeof LANG!=="undefined"&&LANG==="es")?"es":"en";
   return lists.map(l=>{
+    if(window.ChecklistItems&&ChecklistItems.listCardHtml){
+      return ChecklistItems.listCardHtml(l,lang,l.results||{});
+    }
     const title=(LANG==="es"&&l.name_es)?l.name_es:l.name;
     const rows=(l.items||[]).map((item,i)=>{if(item&&item.type==="amount"&&S.hotel==="MSPWE"&&window.DrawerCount&&DrawerCount.checklistRow)return DrawerCount.checklistRow(l,item,i);const key=enOf(item);const on=!!(l.results||{})[key];return `<label class="li"><input type="checkbox" ${on?"checked":""} onchange="sbToggle(${Number(l.id)},'${E(key)}',this.checked)">${escH(bi(item))}</label>`}).join("");
     return `<div class="card"><h3>${escH(title)} <span class="pill VC">Supabase</span></h3>${rows||("<small>"+t("No items on this template.")+"</small>")}</div>`;

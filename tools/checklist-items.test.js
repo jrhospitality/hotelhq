@@ -19,9 +19,9 @@ function memoryStorage() {
 
 test("every Golden Valley front desk step is a checkbox, with figures on count steps", () => {
   const expected = {
-    AM: { checkbox: 32, number: 9, text: 1, amount: 2, photo: 0, photoFlag: 0 },
-    PM: { checkbox: 18, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 1 },
-    "Night Audit": { checkbox: 25, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 1 }
+    AM: { checkbox: 32, number: 9, text: 1, amount: 2, photo: 0, photoFlag: 2 },
+    PM: { checkbox: 18, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 3 },
+    "Night Audit": { checkbox: 25, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 3 }
   };
   lists.lists().forEach((list) => {
     const kinds = items.countKinds(list.items);
@@ -32,6 +32,11 @@ test("every Golden Valley front desk step is a checkbox, with figures on count s
   assert.equal(drop.photo, "if_positive");
   assert.equal(items.needsPhoto(drop, { value: 0 }), false);
   assert.equal(items.needsPhoto(drop, { value: 40 }), true);
+  const start = lists.byShift("AM").items.find((item) => item.n === 2);
+  assert.equal(start.photo, "required");
+  assert.equal(items.needsPhoto(start, { value: 300 }), true);
+  const end = lists.byShift("AM").items.find((item) => item.n === 38);
+  assert.equal(end.photo, "required");
 });
 
 test("a list is not complete until required checks, figures, and drop photos are in", () => {
@@ -43,8 +48,9 @@ test("a list is not complete until required checks, figures, and drop photos are
   assert.equal(items.isComplete(uniform, { done: true }), true);
   assert.equal(items.isComplete(uniform, { done: false }), false);
   assert.equal(items.isComplete(start, { done: true }), false);
-  assert.equal(items.isComplete(start, { done: true, value: 300 }), true);
-  assert.equal(items.isComplete(start, { done: true, value: 0 }), true);
+  assert.equal(items.isComplete(start, { done: true, value: 300 }), false);
+  assert.equal(items.isComplete(start, { done: true, value: 300, photo: "data:image/jpeg;base64,xx" }), true);
+  assert.equal(items.isComplete(start, { done: true, value: 0, photo: "data:image/jpeg;base64,xx" }), true);
   assert.equal(items.isComplete(drop, { done: true, value: 0 }), true);
   assert.equal(items.isComplete(drop, { done: true, value: 25 }), false);
   assert.equal(items.isComplete(drop, { done: true, value: 25, photo: "data:image/png;base64,xx" }), true);
@@ -53,7 +59,10 @@ test("a list is not complete until required checks, figures, and drop photos are
   const results = {};
   list.items.forEach((item) => {
     const row = { done: true, value: 0, text: "None", photo: "" };
-    if (item.type === "amount") row.value = item.count === "drop" ? 0 : 300;
+    if (item.type === "amount") {
+      row.value = item.count === "drop" ? 0 : 300;
+      if (item.photo === "required" || (item.photo === "if_positive" && row.value > 0)) row.photo = "data:image/jpeg;base64,xx";
+    }
     results[items.itemKey(item)] = row;
   });
   assert.equal(items.canComplete(list, results), true);
@@ -72,7 +81,7 @@ test("demo results store who and when, and the card has checkboxes and entry fie
   assert.equal(items.normalize(loaded[key]).value, 3);
   assert.equal(items.normalize(loaded[key]).by, "Jordan Lee (EX)");
   const html = items.listCardHtml(list, "en", loaded);
-  assert.match(html, /id="mspweFdList"/);
+  assert.match(html, /id="mspweFdList-8"/);
   assert.match(html, /type="checkbox"/);
   assert.match(html, /inputmode="numeric"/);
   assert.match(html, /OOS\/OOO rooms/);
@@ -94,4 +103,13 @@ test("the public list file has no real staff names or credentials", () => {
   assert.equal(/password\s*:|\[REDACTED\]/i.test(src), false);
   assert.match(lists.cardHtml(lists.byShift("AM"), "en"), /type="checkbox"/);
   assert.match(lists.cardHtml(lists.byShift("AM"), "en"), /inputmode="decimal"/);
+});
+
+test("runComplete leaves untyped lists on the old any-checked rule", () => {
+  const loose = { items: [{ n: 1, en: "Stock ice", es: "Surta hielo" }, { n: 2, en: "Wipe the bar", es: "Limpie la barra" }] };
+  assert.equal(items.usesStrictComplete(loose), false);
+  assert.equal(items.runComplete(loose, { "Stock ice": true }), true);
+  assert.equal(items.runComplete(loose, {}), false);
+  assert.equal(items.usesStrictComplete(lists.byShift("AM")), true);
+  assert.equal(items.runComplete(lists.byShift("AM"), {}), false);
 });

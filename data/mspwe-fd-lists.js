@@ -23,6 +23,7 @@
         "type": "amount",
         "count": "start",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {
@@ -252,6 +253,7 @@
         "type": "amount",
         "count": "end",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {
@@ -309,6 +311,7 @@
         "type": "amount",
         "count": "start",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {
@@ -443,6 +446,7 @@
         "type": "amount",
         "count": "end",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {
@@ -524,6 +528,7 @@
         "type": "amount",
         "count": "start",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {
@@ -712,6 +717,7 @@
         "type": "amount",
         "count": "end",
         "expected": 300,
+        "photo": "required",
         "required": true
       },
       {

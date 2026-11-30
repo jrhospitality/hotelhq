@@ -147,5 +147,5 @@ test("the app wires the lists, the walk filter, and the cache", () => {
   assert.match(sw, /mspwe-checklists\.js/);
   assert.match(sw, /var CACHE_VERSION = "hotelhq-static-v1"/);
   const migrations = fs.readdirSync(path.join(root, "supabase/migrations"));
-  assert.equal(migrations.some((name) => /mspwe/i.test(name) && /check|pool|lost/i.test(name)), false);
+  assert.equal(migrations.some((name) => /mspwe/i.test(name) && /check|pool|lost/i.test(name) && !/mspwe_fd_checklist/.test(name)), false);
 });
