@@ -472,8 +472,46 @@ function markTpl(id){const s=lsTpl().find(x=>x.id===id);if(s)s._dirty=1}
   const fn=QP[name];
   QP[name]=function(){const out=fn.apply(this,arguments);markTpl(arguments[0]);qpFlush("tpl");return out};
 });
-if(typeof hydrate==="function"){const _hy=hydrate;hydrate=async function(){const out=await _hy.apply(this,arguments);try{await qpPull();render()}catch(e){console.warn(e)}return out}}
+let qpChannel=null,qpFocusBound=false;
+function qpStopLive(){
+  const client=qpSb();
+  if(qpChannel&&client&&typeof client.removeChannel==="function"){
+    try{client.removeChannel(qpChannel)}catch(e){}
+  }
+  qpChannel=null;
+}
+function qpListen(){
+  if(qpDemo())return null;
+  const client=qpSb();
+  if(!client||typeof client.channel!=="function"||!S||!S.hotel)return null;
+  const h=S.hotel;
+  if(qpChannel&&qpChannel._hhqHotel===h)return qpChannel;
+  qpStopLive();
+  const ch=client.channel("hhq-guest-requests-"+h);
+  ch.on("postgres_changes",{event:"*",schema:"public",table:"guest_requests",filter:"hotel_id=eq."+h},function(){
+    qpPull().then(function(){try{render()}catch(e){}});
+  });
+  ch.subscribe();
+  ch._hhqHotel=h;
+  qpChannel=ch;
+  qpBindFocus();
+  return ch;
+}
+function qpOnFocus(){
+  if(qpDemo())return;
+  if(typeof document!=="undefined"&&document.visibilityState==="hidden")return;
+  qpPull().then(function(){try{render()}catch(e){}});
+}
+function qpBindFocus(){
+  if(qpFocusBound||typeof document==="undefined")return;
+  qpFocusBound=true;
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")qpOnFocus()});
+  if(typeof window!=="undefined")window.addEventListener("focus",qpOnFocus);
+}
+if(typeof hydrate==="function"){const _hy=hydrate;hydrate=async function(){const out=await _hy.apply(this,arguments);try{await qpPull();qpListen();render()}catch(e){console.warn(e)}return out}}
 if(typeof go==="function"){const _go=go;go=function(t){const out=_go.apply(this,arguments);if(!qpDemo()&&(t==="greq"||t==="logs"||t==="notice"||t==="dc"))qpPull().then(()=>{try{render()}catch(e){}});return out}}
-window.QPX={audit,grList,lsRows,rnList,dcState,repHtml,csvParse,srcAll,qpDemo,qpPull,qpFlush};
+if(typeof signOut==="function"&&!signOut._hhqGrLive){const _out=signOut;signOut=async function(){qpStopLive();return _out.apply(this,arguments)};signOut._hhqGrLive=true}
+window.QPX={audit,grList,lsRows,rnList,dcState,repHtml,csvParse,srcAll,qpDemo,qpPull,qpFlush,qpListen,qpStopLive};
+if(!qpDemo()){try{qpListen()}catch(e){}}
 try{if(meUser())render()}catch(e){}
 })();

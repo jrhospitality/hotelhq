@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const brief = require("../fd-daily-briefing.js");
+const gr = require("../guest-requests.js");
 
 test("empty sections are omitted and counts use open items", () => {
   const secs = brief.sections({
@@ -121,4 +122,29 @@ test("migration is additive and the script loads before home-focus", () => {
   assert.ok(src > 0 && focus > src);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /fd-daily-briefing\.js/);
+});
+
+test("arrival requests sit under shift notes and use merged HotelKey cards", () => {
+  const model = gr.demoModel("MSPWE", "2026-11-25");
+  const rows = brief.fromGuestRequests(model);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((row) => row.room), ["118", "128", "204"]);
+  const room128 = rows.find((row) => row.room === "128");
+  assert.match(room128.line, /Rm 128/);
+  assert.match(room128.line, /complimentary parking for this stay/);
+  assert.doesNotMatch(room128.line, /Hotel Collect Booking/);
+  assert.equal(rows.some((row) => /Extra pillows|Quiet room|checked out/.test(row.line)), false);
+  const secs = brief.sections({
+    notes: [{ id: "n1", line: "Late arrivals noted", unread: true }],
+    requests: rows,
+    vips: [{ id: "v1", line: "Taylor Kim (EX) · Rm 305 · IHG Diamond Elite", eliteTier: "IHG Diamond Elite", room: "305" }]
+  });
+  assert.deepEqual(secs.map((s) => s.id), ["notes", "requests", "vips"]);
+  assert.equal(secs.find((s) => s.id === "requests").en, "Arrival requests");
+  assert.equal(secs.find((s) => s.id === "requests").es, "Solicitudes de llegada");
+  const html = brief.cardHtml(secs, "en");
+  assert.match(html, /Arrival requests/);
+  assert.ok(html.indexOf("Arrival requests") < html.indexOf("VIP arrivals"));
+  const htmlEs = brief.cardHtml(secs, "es");
+  assert.match(htmlEs, /Solicitudes de llegada/);
 });
