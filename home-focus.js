@@ -1,7 +1,9 @@
 /* Home shows at most four compact pieces: a Today summary, urgent alerts,
    the role's main actions, and a collapsed More section. Cards with nothing
-   to show are omitted. Sales Leads by Hotel (#slRollup) and the sales-lead
-   home card stay in More. Nothing is removed from its own screen. */
+   to show are omitted. On Front Desk (and Night Audit), Local Tips, Sales
+   Leads, Guest Requests, and New Request sit just after urgent alerts and
+   any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
+   other roles. Nothing is removed from its own screen. */
 (function (root) {
   "use strict";
 
@@ -153,6 +155,43 @@
     return out;
   }
 
+  function isFrontDeskRole(role) {
+    var key = role == null ? "" : String(role);
+    return key === "Front Desk" || key === "Night Audit" || key === "Night Auditor" || key === "night_audit";
+  }
+  function fdHomeOrder() {
+    return ["local_tips", "sales_leads", "guest_requests", "new_request"];
+  }
+  function isShuttleStatus(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var id = String(el.id || "");
+    var cls = String(el.className || "");
+    var blob = (id + " " + cls).toLowerCase();
+    if (/^(shutlive|shuttlestatus|tmshome|shutstatus|shuttle-status)$/i.test(id)) return true;
+    if (/(shuttle-status|shut-live|tms-home|shuttlelive|shutstatus)/i.test(blob)) return true;
+    try {
+      if (el.querySelector && el.querySelector("[data-shuttle-status], .tms-status, .shut-live, #shutLive")) return true;
+    } catch (e) {}
+    return false;
+  }
+  function isPtsSurface(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var id = String(el.id || "");
+    if (id === "hhqPts" || id === "ptsCard") return true;
+    var html = String(el.outerHTML || "");
+    var text = String(el.textContent || "").replace(/\s+/g, " ");
+    if (html.indexOf("go('pts')") >= 0 && /My Points|Mis Puntos|Points & Rewards|Puntos y premios|⭐/.test(text)) return true;
+    return false;
+  }
+  function fdTipsHtml() {
+    return '<section class="card hhq-fd-go" id="hhqFdTips"><button type="button" class="btn" style="width:100%" onclick="go(\'recs\')">' +
+      esc(L("Local Tips", "Tips locales")) + "</button></section>";
+  }
+  function fdNewRequestHtml() {
+    return '<section class="card hhq-fd-go" id="hhqFdNewReq"><button type="button" class="btn" style="width:100%" onclick="if(window.HQ&&HQ.open)HQ.open()">' +
+      esc(L("New request", "Nueva solicitud")) + "</button></section>";
+  }
+
   var api = {
     todayModel: todayModel,
     portfolioRow: portfolioRow,
@@ -164,7 +203,13 @@
     dataCards: dataCards,
     compareColumns: compareColumns,
     sparkPath: sparkPath,
-    opsSections: opsSections
+    opsSections: opsSections,
+    isFrontDeskRole: isFrontDeskRole,
+    fdHomeOrder: fdHomeOrder,
+    isShuttleStatus: isShuttleStatus,
+    isPtsSurface: isPtsSurface,
+    fdTipsHtml: fdTipsHtml,
+    fdNewRequestHtml: fdNewRequestHtml
   };
   root.HHQHome = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -759,7 +804,8 @@
       var shell = document.createElement("div");
       shell.id = "hhqFocus";
       var top = buildTop(hi, search);
-      if (window.GuestRequests && GuestRequests.homeHtml) {
+      var desk = isFrontDeskRole(S.role);
+      if (!desk && window.GuestRequests && GuestRequests.homeHtml) {
         var reqHtml = GuestRequests.homeHtml();
         var todayBox = top.querySelector("#hhqToday");
         if (reqHtml && todayBox) {
@@ -767,6 +813,19 @@
           if (hello) hello.insertAdjacentHTML("afterend", reqHtml);
           else todayBox.insertAdjacentHTML("afterbegin", reqHtml);
         }
+      }
+      if (desk) {
+        var cluster = document.createElement("div");
+        cluster.id = "hhqFdShortcuts";
+        cluster.className = "hhq-fd-shortcuts";
+        cluster.insertAdjacentHTML("beforeend", fdTipsHtml());
+        cluster.insertAdjacentHTML("beforeend", '<div id="hhqFdLeads"></div>');
+        if (window.GuestRequests && GuestRequests.homeHtml) {
+          var deskReq = GuestRequests.homeHtml();
+          if (deskReq) cluster.insertAdjacentHTML("beforeend", deskReq);
+        }
+        cluster.insertAdjacentHTML("beforeend", fdNewRequestHtml());
+        top.appendChild(cluster);
       }
       if (window.DailyAssign && DailyAssign.homeHtml) top.insertAdjacentHTML("beforeend", DailyAssign.homeHtml());
       if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());
@@ -824,8 +883,21 @@
           if (today) today.insertBefore(el, today.children[1] || null);
           return;
         }
+        if (desk && isPtsSurface(el)) { el.remove(); return; }
+        if (desk && el.id === "slHome") {
+          var leadSlot = document.getElementById("hhqFdLeads");
+          if (leadSlot) { leadSlot.replaceWith(el); return; }
+        }
+        if (isShuttleStatus(el)) {
+          var clusterEl = document.getElementById("hhqFdShortcuts");
+          if (desk && clusterEl) { top.insertBefore(el, clusterEl); return; }
+          var shuttleAt = top.querySelector("#hhqUrgent") || top.querySelector("#hhqToday");
+          if (shuttleAt && shuttleAt.nextSibling) top.insertBefore(el, shuttleAt.nextSibling);
+          else top.appendChild(el);
+          return;
+        }
         if (el.id === "qotd") {
-          var anchor = top.querySelector("#hhqUrgent") || top.querySelector("#hhqToday");
+          var anchor = (desk && top.querySelector("#hhqFdShortcuts")) || top.querySelector("#hhqUrgent") || top.querySelector("#hhqToday");
           if (anchor && anchor.nextSibling) top.insertBefore(el, anchor.nextSibling);
           else top.appendChild(el);
           return;
@@ -923,6 +995,9 @@
     ".hhq-stat div,.hhq-slim div{background:var(--surface-2,#f7f8fa);border:1px solid var(--line,#e6e8ee);border-radius:12px;padding:12px 8px}",
     ".hhq-stat small{display:block;margin-top:4px;color:var(--muted,#5c6570);font-size:12px;font-weight:650}",
     ".hhq-slim{margin-top:8px}",
+    ".hhq-fd-shortcuts{display:flex;flex-direction:column;gap:8px;margin:8px 0}",
+    ".hhq-fd-shortcuts .hhq-fd-go{margin:0;padding:10px 12px;background:var(--surface,#fff);border:1px solid var(--line,#e6e8ee);border-radius:12px}",
+    ".hhq-fd-shortcuts .hhq-fd-go .btn{width:100%;min-height:48px;font-weight:800}",
     ".hhq-ops-home .hhq-actions{margin-top:8px}",
     ".hhq-ops-home .ux-act{min-height:88px;font-size:16px}",
     "#hhqFocus .ux-act{background:var(--surface,#fff);color:var(--ink,#1c1f26);border:1px solid var(--line,#e6e8ee)}",
