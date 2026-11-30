@@ -189,6 +189,56 @@
     return (lang === "es" ? "Por " : "By ") + bits.join(" · ");
   }
 
+
+  var OPEN = {};
+  function openKey(listId, index) {
+    return String(listId) + ":" + String(index);
+  }
+  function isRowOpen(list, index, item, result) {
+    var res = normalize(result);
+    if (!(res.done && isComplete(item, res))) return true;
+    return !!OPEN[openKey(list && list.id, index)];
+  }
+  function expand(listId, index) {
+    var k = openKey(listId, index);
+    OPEN[k] = !OPEN[k];
+    redraw();
+  }
+  function compactValue(item, result, lang) {
+    var es = lang === "es";
+    var type = itemType(item);
+    result = normalize(result);
+    if (type === "amount" && result.value != null && isFinite(result.value)) return money(result.value);
+    if (type === "number" && result.value != null && isFinite(result.value)) {
+      var unit = (es ? item && item.unit_es : item && item.unit_en) || "";
+      return String(result.value) + (unit ? " " + unit : "");
+    }
+    if (type === "text" && result.text) {
+      var text = String(result.text).trim();
+      return text.length > 40 ? text.slice(0, 37) + "…" : text;
+    }
+    return "";
+  }
+  function compactHtml(list, item, index, result, opts) {
+    opts = opts || {};
+    var lang = opts.lang || langNow();
+    var es = lang === "es";
+    var res = normalize(result);
+    var listId = list && list.id != null ? Number(list.id) : 0;
+    var label = es ? (item.es || item.en || "") : (item.en || item.es || "");
+    var val = compactValue(item, res, lang);
+    var who = whenLabel(res, lang);
+    var bits = [val, who].filter(Boolean).join(" · ");
+    var thumb = res.photo ? '<img class="ck-thumb" alt="" src="' + esc(res.photo) + '">' : "";
+    var aria = (es ? "Mostrar paso: " : "Show step: ") + label;
+    return '<button type="button" class="ck-row ck-compact" id="ck-' + listId + "-" + index + '-mini"' +
+      ' onclick="ChecklistItems.expand(' + listId + "," + index + ')" aria-expanded="false" aria-label="' + esc(aria) + '">' +
+      '<span class="ck-mark" aria-hidden="true">✓</span>' +
+      '<span class="ck-compact-main"><span class="ck-compact-label">' + esc(label) + "</span>" +
+      (bits ? "<small>" + esc(bits) + "</small>" : "") +
+      "</span>" + thumb + "</button>";
+  }
+
   function rowHtml(list, item, index, result, opts) {
     opts = opts || {};
     var lang = opts.lang || langNow();
@@ -201,12 +251,16 @@
     var invalid = res.done && !isComplete(item, res);
     var cls = "li ck-row" + (invalid ? " ck-bad" : "") + (res.done && isComplete(item, res) ? " ck-done" : "");
     var boxId = "ck-" + listId + "-" + index;
+    var complete = res.done && isComplete(item, res);
+    if (complete && !opts.expand && !isRowOpen(list, index, item, res)) return compactHtml(list, item, index, res, opts);
     var html = '<label class="' + cls + '"><span class="ck-top"><input type="checkbox" id="' + esc(boxId) + '"' +
       (res.done ? " checked" : "") +
       ' onchange="ChecklistItems.toggle(' + listId + "," + index + ',this.checked)">' +
       '<span class="ck-label">' + esc(label) + (hint && type !== "checkbox" ? "<small>" + esc(hint) + "</small>" : "") +
       (whenLabel(res, lang) ? "<small>" + esc(whenLabel(res, lang)) + "</small>" : "") +
-      "</span></span>";
+      "</span>" +
+      (complete ? '<button type="button" class="ck-collapse" onclick="event.preventDefault();event.stopPropagation();ChecklistItems.expand(' + listId + "," + index + ')">' + esc(es ? "Ocultar" : "Hide") + "</button>" : "") +
+      "</span>";
 
     if (type === "amount" || type === "number") {
       var val = res.value == null ? "" : (type === "amount" ? Number(res.value).toFixed(2) : String(res.value));
@@ -266,7 +320,7 @@
     var rows = (list.items || []).map(function (item, i) {
       return rowHtml(list, item, i, results[itemKey(item)] || results[item && item.en], { lang: lang });
     }).join("");
-    return '<div class="card" id="mspweFdList-' + esc(list && list.id != null ? list.id : "x") + '">' + head + rows + "</div>";
+    return '<div class="card span-all ck-card" id="mspweFdList-' + esc(list && list.id != null ? list.id : "x") + '">' + head + rows + "</div>";
   }
 
   function liveLists() {
@@ -452,6 +506,8 @@
     resultOf: resultOf,
     rowHtml: rowHtml,
     listCardHtml: listCardHtml,
+    expand: expand,
+    compactValue: compactValue,
     toggle: toggle,
     setValue: setValue,
     setText: setText,
@@ -466,18 +522,7 @@
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
   var css = document.createElement("style");
-  css.textContent = ".ck-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px 0;border-top:1px solid #e6e8ee}" +
-    ".ck-top{display:flex;align-items:flex-start;gap:10px}" +
-    ".ck-label{display:flex;flex-direction:column;gap:2px;font-weight:650}" +
-    ".ck-label small{font-weight:500;color:#5c6570}" +
-    ".ck-in{display:flex;gap:6px;flex-wrap:wrap}" +
-    ".ck-in input{max-width:140px}" +
-    ".ck-note{width:100%;min-height:64px}" +
-    ".ck-photo{margin:0}" +
-    ".ck-row .prev{max-width:160px}" +
-    ".ck-flag{color:#9a3412;font-weight:800}" +
-    ".ck-ok{color:#166534;font-weight:800}" +
-    ".ck-bad{background:#fff7ed}" +
-    ".ck-saved{color:#5c6570;font-weight:650}";
+  css.textContent = "#app.cols .ck-card,#app.cols [id^=\"mspweFdList-\"],.ck-card,.ck-card.f2,#app .card.ck-card,#app .card.ck-card.f2{column-span:all;display:flex!important;flex-direction:column;flex-wrap:nowrap;align-items:stretch;width:100%;max-width:100%;box-sizing:border-box;float:none;grid-column:1/-1}\n#app.cols .ck-card .ck-row,#app .ck-card .ck-row,label.li.ck-row{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;max-width:100%;margin:0;padding:10px 0;box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;-webkit-column-break-inside:avoid;text-align:left;border-top:1px solid #e6e8ee;border-bottom:0;min-height:0;float:none}\n#app .ck-card .ck-top{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:10px;width:100%;text-align:left}\n#app .ck-card .ck-top input[type=checkbox]{flex:none;margin:3px 0 0;width:18px;height:18px}\n#app .ck-card .ck-label{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-weight:650;font-size:16px;line-height:1.35;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word}\n#app .ck-card .ck-label small{font-weight:500;color:#5c6570;font-size:13px}\n#app .ck-card .ck-collapse{flex:none;margin-left:auto;border:0;background:transparent;color:#5c6570;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0 0 0 8px}\n#app .ck-card .ck-in,#app .ck-card .ck-note,#app .ck-card .ck-photo,#app .ck-card .ck-saved,#app .ck-card .prev{width:calc(100% - 28px);max-width:calc(100% - 28px);margin-left:28px;box-sizing:border-box}\n#app .ck-card .ck-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px}\n#app .ck-card .ck-in input{flex:1 1 100%;width:100%;max-width:none;min-width:0;box-sizing:border-box;font-size:16px}\n#app .ck-card .ck-in .btn2{flex:none}\n#app .ck-card .ck-note{min-height:64px;font-size:16px}\n#app .ck-card .ck-photo{margin-top:0}\n#app .ck-card .prev{max-width:160px;height:auto}\n#app .ck-card .ck-flag{color:#9a3412;font-weight:800}\n#app .ck-card .ck-ok{color:#166534;font-weight:800}\n#app .ck-card .ck-bad{background:#fff7ed}\n#app .ck-card .ck-saved{color:#5c6570;font-weight:650}\n#app.cols .ck-card button.ck-row.ck-compact,#app .ck-card button.ck-row.ck-compact,button.ck-row.ck-compact{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px;padding:6px 0;min-height:36px;border:0;border-top:1px solid #e6e8ee;background:transparent;color:#5c6570;cursor:pointer;font:inherit;text-align:left}\n#app .ck-card .ck-mark{flex:none;width:auto;display:inline-block;color:#16794c;font-weight:800;font-size:15px;line-height:1}\n#app .ck-card .ck-compact-main{flex:1;min-width:0;width:auto;display:inline-flex;flex-direction:column;align-items:flex-start;gap:0}\n#app .ck-card .ck-compact-label{font-weight:650;font-size:13px;color:#5c6570;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#app .ck-card .ck-compact small{font-size:11px;font-weight:500;color:#7a8490;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#app .ck-card .ck-thumb{width:28px;height:28px;object-fit:cover;border-radius:4px;flex:none}";
   document.head.appendChild(css);
+  try { if (typeof NOCOLS !== "undefined" && NOCOLS.indexOf("check") < 0) NOCOLS.push("check"); } catch (e) {}
 })(typeof window !== "undefined" ? window : globalThis);

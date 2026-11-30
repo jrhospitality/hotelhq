@@ -39,6 +39,20 @@ test("a person sees only the Golden Valley front desk list assigned to them", ()
   assert.equal(lists.showLiveList({ id: 8, department: "front_desk" }, fd), true);
   assert.equal(lists.showLiveList({ id: 11, department: "front_desk" }, fd), false);
   assert.equal(lists.showLiveList({ id: 4, department: "housekeeping" }, gm), true);
+  assert.equal(lists.showLiveList({ id: 9, department: "front_desk" }, gm), true);
+  assert.equal(lists.showLiveList({ id: 10, department: "front_desk" }, gm), true);
+  assert.equal(lists.showLiveList({ id: 8, department: "front_desk" }, { id: "mspwe-agm", role: "AGM", hotel: "MSPWE" }), true);
+  assert.equal(lists.showLiveList({ id: 8, department: "front_desk" }, { id: "corp", role: "Above Property", hotel: "MSPWE" }), true);
+  assert.equal(lists.showLiveList({ id: 4, department: "housekeeping" }, fd), false);
+  assert.equal(lists.canSeeAllChecklists(gm), true);
+  assert.equal(lists.canSeeAllChecklists({ role: "AGM" }), true);
+  assert.equal(lists.canSeeAllChecklists({ role: "Above Property" }), true);
+  assert.equal(lists.canSeeAllChecklists(fd), false);
+  assert.equal(lists.homeCardsHtml(gm), "");
+  assert.match(lists.homeCardsHtml(fd, "en"), /mspweFdList-8/);
+  const src = fs.readFileSync(path.join(root, "mspwe-fd-lists.js"), "utf8");
+  assert.match(src, /html \+= lists\(\)\.map\(function \(list\) \{ return cardHtml\(list, lang\); \}\)/);
+
   assert.equal(lists.isFrontDeskList({ name: "1st Shift - AM Check list", role: "Front Desk" }), true);
   assert.equal(lists.isFrontDeskList({ name: "Daily Maintenance Checklist", role: "Maintenance" }), false);
   assert.equal(lists.keepItem({ def: "Front Desk", grp: "1st Shift - AM Check list" }, "MSPWE"), false);

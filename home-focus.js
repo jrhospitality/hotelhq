@@ -726,9 +726,13 @@
         }).join("") + "</ul></section>";
       },
       checks: function () {
-        return "<section id=\"hhqChecks\"><div class=\"hhq-hd\"><h3>" + esc(L("Checklists", "Listas")) + "</h3>" + jump("check", "Open", "Abrir") + "</div><ul>" + model.checks.map(function (line) {
+        var all = typeof canSeeAllChecklists === "function" && canSeeAllChecklists();
+        var open = all ? jump("check", "Open", "Abrir") : "";
+        var lines = (model.checks && model.checks.length) ? "<ul>" + model.checks.map(function (line) {
           return "<li>" + esc(line) + "</li>";
-        }).join("") + "</ul></section>";
+        }).join("") + "</ul>" : "";
+        if (!all && !lines) return "";
+        return "<section id=\"hhqChecks\"><div class=\"hhq-hd\"><h3>" + esc(L("Checklists", "Listas")) + "</h3>" + open + "</div>" + lines + "</section>";
       }
     };
     return "<div class=\"hhq-ops\" id=\"hhqOps\">" + keys.map(function (key) {
@@ -828,6 +832,10 @@
         top.appendChild(cluster);
       }
       if (window.DailyAssign && DailyAssign.homeHtml) top.insertAdjacentHTML("beforeend", DailyAssign.homeHtml());
+      if (typeof canSeeAllChecklists === "function" && !canSeeAllChecklists() && window.MspweFdLists && MspweFdLists.homeCardsHtml) {
+        var ownLists = MspweFdLists.homeCardsHtml();
+        if (ownLists) top.insertAdjacentHTML("beforeend", ownLists);
+      }
       if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());
       if (window.HHQDone && HHQDone.homeHtml) top.insertAdjacentHTML("beforeend", HHQDone.homeHtml());
       if (window.AccountsReceivable && AccountsReceivable.homeHtml) top.insertAdjacentHTML("beforeend", AccountsReceivable.homeHtml());
