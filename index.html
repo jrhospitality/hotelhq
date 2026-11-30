@@ -5035,7 +5035,7 @@ function brDate(){return new Date().toLocaleDateString(localeTag(),{weekday:"lon
 function brOOO(){return (D().rooms||[]).filter(r=>roomFlow(r)==="ooo").map(r=>r.n)}
 function brLines(a){return (a||[]).length?`<ul style="margin:6px 0;padding-left:18px">${a.map(x=>`<li class="raw">${escH(x)}</li>`).join("")}</ul>`:`<div><small>${bx("None entered.","Nada registrado.")}</small></div>`}
 function brSave(){const b=brData(),n=id=>{const v=($(id).value||"").trim();return v===""?null:Math.max(0,Math.round(+v))},ls=id=>($(id).value||"").split("\n").map(x=>x.trim()).filter(Boolean);
-  b.arr=n("bfArr");b.dep=n("bfDep");b.occ=n("bfOcc");b.vips=ls("bfVip");b.groups=ls("bfGrp");b.events=ls("bfEv");b.wx=($("bfWx").value||"").trim();b.note=($("bfNote").value||"").trim();b.by=cw();b.at=Date.now();b.ex=0;S.brEdit=0;save();showToast(bx("Briefing saved","Informe guardado"));render()}
+  b.arr=n("bfArr");b.dep=n("bfDep");b.occ=n("bfOcc");b.vips=ls("bfVip");b.groups=ls("bfGrp");b.events=ls("bfEv");b.wx=($("bfWx").value||"").trim();b.note=($("bfNote").value||"").trim();b.by=cw();b.at=Date.now();b.ex=0;S.brEdit=0;save();try{if(window.HHQFdBrief&&HHQFdBrief.syncManual)HHQFdBrief.syncManual(b)}catch(_fdb){}showToast(bx("Briefing saved","Informe guardado"));render()}
 function brEdit(on){S.brEdit=on?1:0;render()}
 M.brief=["☀️","Daily Briefing"];
 V.brief=function(){const d=D(),b=brData(),fc=d.fc&&d.fc[0]||{occ:0,arr:0},occ=b.occ!=null?b.occ:fc.occ,arr=b.arr!=null?b.arr:fc.arr,ooo=brOOO(),iss=giOpen(),rush=rushList(),pm=(d.pm||[]).filter(p=>!pdn(p)),edit=brCanEdit()&&S.brEdit,man=`<span class="pill OD">${bx("Manual until PMS feed is connected","Manual hasta conectar el PMS")}</span>`;
@@ -5869,6 +5869,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="ack-fold.js"></script>
 <script src="daily-briefing.js"></script>
 <script src="shift-home.js"></script>
+<script src="fd-daily-briefing.js"></script>
 <script src="labor-standards.js"></script>
 <script src="ihg-inspect.js"></script>
 <script src="expected-done.js"></script>

@@ -1,6 +1,6 @@
 /* Home shows at most four compact pieces: a Today summary, urgent alerts,
    the role's main actions, and a collapsed More section. Cards with nothing
-   to show are omitted. On Front Desk (and Night Audit), Local Tips, Sales
+   to show are omitted. On Front Desk (and Night Audit), a Daily Briefing card sits at the top after Today, above Local Tips. Local Tips, Sales
    Leads, Guest Requests, and New Request sit just after urgent alerts and
    any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
    other roles. Nothing is removed from its own screen. */
@@ -51,6 +51,7 @@
   }
   function slotFor(id) {
     if (id === "hhqToday" || id === "uxHero") return "today";
+    if (id === "hhqFdBrief") return "briefing";
     if (id === "hhqUrgent") return "urgent";
     if (id === "hhqActions") return "actions";
     if (id === "hhqMore" || id === "hhqFocus") return "shell";
@@ -818,6 +819,13 @@
           else todayBox.insertAdjacentHTML("afterbegin", reqHtml);
         }
       }
+      if (desk && window.HHQFdBrief && HHQFdBrief.homeHtml) {
+        var briefHtml = HHQFdBrief.homeHtml();
+        var todayBox = top.querySelector("#hhqToday");
+        if (briefHtml && todayBox) todayBox.insertAdjacentHTML("afterend", briefHtml);
+        else if (briefHtml) top.insertAdjacentHTML("afterbegin", briefHtml);
+        try { if (HHQFdBrief.refresh) HHQFdBrief.refresh(); } catch (eBrief) {}
+      }
       if (desk) {
         var cluster = document.createElement("div");
         cluster.id = "hhqFdShortcuts";
@@ -986,7 +994,7 @@
     ".hhq-today .warn{margin:0 0 8px}",
     "@media(min-width:1024px){",
     "#uxHero.hhq-home{display:flex;flex-direction:column;gap:16px}",
-    "#uxHero.hhq-home>.hhq-today,#uxHero.hhq-home>.hhq-urgent,#uxHero.hhq-home>.hhq-brief,#uxHero.hhq-home>.hhq-pair{margin:0}",
+    "#uxHero.hhq-home>.hhq-today,#uxHero.hhq-home>.hhq-urgent,#uxHero.hhq-home>.hhq-brief,#uxHero.hhq-home>.hhq-fd-brief,#uxHero.hhq-home>.hhq-pair{margin:0}",
     ".hhq-urgent{padding:0 14px}",
     ".hhq-urgent button{min-height:34px!important;padding:5px 0}",
     ".hhq-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}",
