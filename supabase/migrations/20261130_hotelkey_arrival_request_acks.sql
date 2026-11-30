@@ -7,8 +7,8 @@
 -- boilerplate. One acknowledgment covers every line on that reservation.
 --
 -- Select RLS already lets another person at the same hotel (or above-property)
--- read hotelkey_reservation_request_acks and guest_requests, so Larry can
--- see Chris's acknowledgments. Realtime uses those same SELECT policies.
+-- read hotelkey_reservation_request_acks and guest_requests, so one
+-- coworker can see another's acknowledgments. Realtime uses those same SELECT policies.
 -- replica identity FULL is required so UPDATE events (guest_requests status
 -- / ack_at) include hotel_id for the filter and for RLS.
 
