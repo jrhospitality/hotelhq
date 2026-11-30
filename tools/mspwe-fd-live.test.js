@@ -46,12 +46,12 @@ test("the live shift migration is additive and keeps other departments on the ge
   assert.equal(/eyJ[A-Za-z0-9_-]{20,}/.test(sql), false);
 });
 
-test("live checklists keep amount fields and only Golden Valley renders a typed amount", () => {
+test("live checklists copy input types and render interactive entries", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /if\(item\.type\)row\.type=item\.type/);
+  assert.match(html, /\["type","count","n","required","photo","unit","unit_en","unit_es","hint_en","hint_es"\]/);
   assert.match(html, /if\(item\.expected!=null\)row\.expected=item\.expected/);
-  assert.match(html, /if\(item\.count\)row\.count=item\.count/);
   assert.match(html, /shift:t\.shift\|\|""/);
-  assert.match(html, /item\.type==="amount"&&S\.hotel==="MSPWE"/);
-  assert.match(html, /DrawerCount\.checklistRow/);
+  assert.match(html, /ChecklistItems\.listCardHtml/);
+  assert.match(html, /ChecklistItems\.runComplete/);
+  assert.match(html, /src="checklist-items\.js"/);
 });

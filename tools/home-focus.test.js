@@ -80,3 +80,25 @@ test("home focus loads after the sales-lead rollup", () => {
   const focus = html.indexOf('src="home-focus.js"');
   assert.ok(sales > 0 && focus > sales);
 });
+
+test("front desk home puts tips, sales leads, guest requests, and new request after alerts", () => {
+  assert.deepEqual(home.fdHomeOrder(), ["local_tips", "sales_leads", "guest_requests", "new_request"]);
+  assert.equal(home.isFrontDeskRole("Front Desk"), true);
+  assert.equal(home.isFrontDeskRole("Night Audit"), true);
+  assert.equal(home.isFrontDeskRole("Night Auditor"), true);
+  assert.equal(home.isFrontDeskRole("GM"), false);
+  assert.equal(home.isFrontDeskRole("Housekeeper"), false);
+  assert.equal(home.slotFor("slHome"), "more");
+  assert.equal(home.slotFor("hhqUrgent"), "urgent");
+  const tips = home.fdTipsHtml();
+  const neu = home.fdNewRequestHtml();
+  assert.match(tips, /id="hhqFdTips"/);
+  assert.match(tips, /go\('recs'\)/);
+  assert.match(tips, /Local Tips/);
+  assert.match(neu, /id="hhqFdNewReq"/);
+  assert.match(neu, /HQ\.open/);
+  assert.match(neu, /New request/);
+  assert.equal(home.isShuttleStatus({ nodeType: 1, id: "shutLive", className: "", querySelector: () => null }), true);
+  assert.equal(home.isShuttleStatus({ nodeType: 1, id: "opsList", className: "card", querySelector: () => null }), false);
+  assert.equal(home.isPtsSurface({ nodeType: 1, id: "hhqPts", className: "", outerHTML: "", textContent: "" }), true);
+});

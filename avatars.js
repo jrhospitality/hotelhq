@@ -281,7 +281,14 @@
   }
   if (typeof I18N !== "undefined" && I18N.es) I18N.es.Avatar = "Avatar";
 
+  function pointsRewardsHidden() {
+    if (typeof root.pointsRewardsOn === "function") return !root.pointsRewardsOn();
+    if (typeof root.POINTS_REWARDS_ON === "boolean") return !root.POINTS_REWARDS_ON;
+    if (typeof pointsRewardsOn === "function") return !pointsRewardsOn();
+    return false;
+  }
   function pointsTotal() {
+    if (pointsRewardsHidden()) return null;
     try {
       if (typeof ptsTotal === "function") {
         var n = ptsTotal();

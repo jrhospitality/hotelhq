@@ -16,6 +16,12 @@
     if (typeof featureOn !== "function") return true;
     return featureOn(hotel, feature) !== false;
   }
+  function pointsRewardsHidden() {
+    if (typeof root.pointsRewardsOn === "function") return !root.pointsRewardsOn();
+    if (typeof root.POINTS_REWARDS_ON === "boolean") return !root.POINTS_REWARDS_ON;
+    if (typeof pointsRewardsOn === "function") return !pointsRewardsOn();
+    return false;
+  }
   function defaultsFor(role, hotel, featureOn) {
     role = norm(role);
     var shuttle = featureAllows(featureOn, hotel, "shuttle");
@@ -58,6 +64,7 @@
       if (id === "shut" && !featureAllows(featureOn, hotel, "shuttle")) return false;
       if (id === "parking" && !featureAllows(featureOn, hotel, "parking")) return false;
       if (id === "meetings" && !featureAllows(featureOn, hotel, "meetings")) return false;
+      if (id === "pts" && pointsRewardsHidden()) return false;
       return true;
     }
     var source = Array.isArray(saved) ? saved : defaultsFor(role, hotel, featureOn);
@@ -79,7 +86,9 @@
         if (id === "shut" && !featureAllows(featureOn, hotel, "shuttle")) return;
         if (id === "parking" && !featureAllows(featureOn, hotel, "parking")) return;
         if (id === "meetings" && !featureAllows(featureOn, hotel, "meetings")) return;
+        if (id === "pts" && pointsRewardsHidden()) return;
       }
+      if (id === "pts" && pointsRewardsHidden()) return;
       seen[id] = true;
       out.push(id);
     }

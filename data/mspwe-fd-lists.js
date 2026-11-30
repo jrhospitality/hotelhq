@@ -1,5 +1,6 @@
 /* Golden Valley front desk operating checklists. Copied from
-   checklist_templates 8, 9 and 10. No guest data and no credentials. */
+   checklist_templates 8, 9 and 10, with input types for the interactive
+   demo checklist. No guest data, no credentials, and no real staff names. */
 (function (root) {
   "use strict";
   root.MSPWE_FD_LISTS = [
@@ -21,7 +22,9 @@
         "es": "Cuenta la caja ($300 de saldo inicial) y anota el monto en la cuenta de caja en HotelHQ",
         "type": "amount",
         "count": "start",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 3,
@@ -31,7 +34,12 @@
       {
         "n": 4,
         "en": "Enter all day-use and third-party reservations",
-        "es": "Ingresa todas las reservaciones de uso por día y de terceros"
+        "es": "Ingresa todas las reservaciones de uso por día y de terceros",
+        "type": "number",
+        "unit": "reservations",
+        "unit_en": "reservations entered",
+        "unit_es": "reservaciones ingresadas",
+        "required": true
       },
       {
         "n": 5,
@@ -50,13 +58,23 @@
       },
       {
         "n": 8,
-        "en": "Review all OOS/OOO rooms, communicate status updates to Efran, and follow up as needed",
-        "es": "Revisa todas las habitaciones OOS/OOO, comunica los cambios de estado a Efran y da seguimiento según sea necesario"
+        "en": "Review all OOS/OOO rooms, communicate status updates to maintenance, and follow up as needed",
+        "es": "Revisa todas las habitaciones OOS/OOO, comunica los cambios de estado a mantenimiento y da seguimiento según sea necesario",
+        "type": "number",
+        "unit": "rooms",
+        "unit_en": "OOS/OOO rooms",
+        "unit_es": "habitaciones OOS/OOO",
+        "required": true
       },
       {
         "n": 9,
         "en": "Assign arrivals based on guest requests, stay preferences, and room requirements",
-        "es": "Asigna las llegadas según las solicitudes, preferencias de estancia y requisitos de habitación del huésped"
+        "es": "Asigna las llegadas según las solicitudes, preferencias de estancia y requisitos de habitación del huésped",
+        "type": "number",
+        "unit": "arrivals",
+        "unit_en": "arrivals assigned",
+        "unit_es": "llegadas asignadas",
+        "required": true
       },
       {
         "n": 10,
@@ -66,7 +84,12 @@
       {
         "n": 11,
         "en": "Upgrade Diamond/Platinum Elite members when appropriate rooms are available",
-        "es": "Mejora la habitación de miembros Diamond/Platinum Elite cuando haya habitaciones adecuadas disponibles"
+        "es": "Mejora la habitación de miembros Diamond/Platinum Elite cuando haya habitaciones adecuadas disponibles",
+        "type": "number",
+        "unit": "upgrades",
+        "unit_en": "upgrades given",
+        "unit_es": "mejoras hechas",
+        "required": true
       },
       {
         "n": 12,
@@ -76,7 +99,12 @@
       {
         "n": 13,
         "en": "Review low-fund and potential-decline reservations",
-        "es": "Revisa las reservaciones con fondos bajos o posible rechazo"
+        "es": "Revisa las reservaciones con fondos bajos o posible rechazo",
+        "type": "number",
+        "unit": "reservations",
+        "unit_en": "low-fund or decline-risk reservations",
+        "unit_es": "reservaciones con fondos bajos o riesgo de rechazo",
+        "required": true
       },
       {
         "n": 14,
@@ -110,8 +138,8 @@
       },
       {
         "n": 20,
-        "en": "If the guest cannot be reached, notify Larry or Management for next steps",
-        "es": "Si no se puede contactar al huésped, avisa a Larry o a la gerencia para los siguientes pasos"
+        "en": "If the guest cannot be reached, notify a manager for next steps",
+        "es": "Si no se puede contactar al huésped, avisa a un gerente para los siguientes pasos"
       },
       {
         "n": 21,
@@ -125,8 +153,8 @@
       },
       {
         "n": 23,
-        "en": "Sold-out days: guest unreachable → notify Larry or Management for instructions",
-        "es": "Días con ocupación completa: huésped sin contacto → avisa a Larry o a la gerencia para recibir instrucciones"
+        "en": "Sold-out days: guest unreachable → notify a manager for instructions",
+        "es": "Días con ocupación completa: huésped sin contacto → avisa a un gerente para recibir instrucciones"
       },
       {
         "n": 24,
@@ -136,7 +164,12 @@
       {
         "n": 25,
         "en": "11:00 AM: run the Due Out Report and give it to Housekeeping",
-        "es": "11:00 AM: corre el reporte de salidas (Due Out) y entrégalo a ama de llaves"
+        "es": "11:00 AM: corre el reporte de salidas (Due Out) y entrégalo a ama de llaves",
+        "type": "number",
+        "unit": "due_outs",
+        "unit_en": "due-outs on the report",
+        "unit_es": "salidas en el reporte",
+        "required": true
       },
       {
         "n": 26,
@@ -161,7 +194,12 @@
       {
         "n": 30,
         "en": "12:00 PM: follow up with Housekeeping on remaining due-outs",
-        "es": "12:00 PM: da seguimiento con ama de llaves a las salidas pendientes"
+        "es": "12:00 PM: da seguimiento con ama de llaves a las salidas pendientes",
+        "type": "number",
+        "unit": "due_outs",
+        "unit_en": "remaining due-outs",
+        "unit_es": "salidas pendientes",
+        "required": true
       },
       {
         "n": 31,
@@ -175,28 +213,38 @@
       },
       {
         "n": 33,
-        "en": "Notify Larry or Management when pantry inventory is running low",
-        "es": "Avisa a Larry o a la gerencia cuando el inventario de la despensa esté bajo"
+        "en": "Notify a manager when pantry inventory is running low",
+        "es": "Avisa a un gerente cuando el inventario de la despensa esté bajo"
       },
       {
         "n": 34,
         "en": "Room keys: restock keys and key packets",
-        "es": "Llaves: reabastece llaves y sobres de llaves"
+        "es": "Llaves: reabastece llaves y sobres de llaves",
+        "type": "number",
+        "unit": "packets",
+        "unit_en": "key packets restocked",
+        "unit_es": "sobres de llaves reabastecidos",
+        "required": true
       },
       {
         "n": 35,
-        "en": "Notify Larry or Management when opening the last box of keys",
-        "es": "Avisa a Larry o a la gerencia al abrir la última caja de llaves"
+        "en": "Notify a manager when opening the last box of keys",
+        "es": "Avisa a un gerente al abrir la última caja de llaves"
       },
       {
         "n": 36,
         "en": "Welcome bags: prepare bags and monitor supplies",
-        "es": "Bolsas de bienvenida: prepara las bolsas y vigila los suministros"
+        "es": "Bolsas de bienvenida: prepara las bolsas y vigila los suministros",
+        "type": "number",
+        "unit": "bags",
+        "unit_en": "welcome bags prepared",
+        "unit_es": "bolsas de bienvenida preparadas",
+        "required": true
       },
       {
         "n": 37,
-        "en": "Notify Larry or Management when welcome-bag supplies are running low",
-        "es": "Avisa a Larry o a la gerencia cuando los suministros de bolsas de bienvenida estén bajos"
+        "en": "Notify a manager when welcome-bag supplies are running low",
+        "es": "Avisa a un gerente cuando los suministros de bolsas de bienvenida estén bajos"
       },
       {
         "n": 38,
@@ -204,7 +252,9 @@
         "es": "Cuenta la caja, anota el monto en la cuenta de caja en HotelHQ y cierra el turno",
         "type": "amount",
         "count": "end",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 39,
@@ -229,12 +279,16 @@
       {
         "n": 43,
         "en": "Document outstanding reservations, due-outs, payment problems, and guest issues for the next shift",
-        "es": "Documenta reservaciones pendientes, salidas, problemas de pago y problemas de huéspedes para el siguiente turno"
+        "es": "Documenta reservaciones pendientes, salidas, problemas de pago y problemas de huéspedes para el siguiente turno",
+        "type": "text",
+        "hint_en": "Pass-on for the next shift (write None if all clear)",
+        "hint_es": "Pass-On para el siguiente turno (escribe Ninguno si no hay novedades)",
+        "required": true
       },
       {
         "n": 44,
-        "en": "Notify Larry or Management of unresolved payment issues when the guest cannot be reached",
-        "es": "Avisa a Larry o a la gerencia de problemas de pago sin resolver cuando no se pueda contactar al huésped"
+        "en": "Notify a manager of unresolved payment issues when the guest cannot be reached",
+        "es": "Avisa a un gerente de problemas de pago sin resolver cuando no se pueda contactar al huésped"
       }
     ]
   },
@@ -256,7 +310,9 @@
         "es": "Cuenta la caja ($300.00) y anota el monto en la cuenta de caja en HotelHQ",
         "type": "amount",
         "count": "start",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 3,
@@ -291,12 +347,22 @@
       {
         "n": 9,
         "en": "Submit Green Stay points for qualifying IHG members and record them in HotelHQ Shift Notes",
-        "es": "Envía los puntos Green Stay de los miembros IHG que califiquen y anótalos en las Notas de turno de HotelHQ"
+        "es": "Envía los puntos Green Stay de los miembros IHG que califiquen y anótalos en las Notas de turno de HotelHQ",
+        "type": "number",
+        "unit": "members",
+        "unit_en": "Green Stay submissions",
+        "unit_es": "envíos de Green Stay",
+        "required": true
       },
       {
         "n": 10,
         "en": "Enter guest and Housekeeping work orders in HotelHQ as maintenance work orders",
-        "es": "Registra en HotelHQ las solicitudes de huéspedes y de ama de llaves como órdenes de trabajo de mantenimiento"
+        "es": "Registra en HotelHQ las solicitudes de huéspedes y de ama de llaves como órdenes de trabajo de mantenimiento",
+        "type": "number",
+        "unit": "work_orders",
+        "unit_en": "work orders entered",
+        "unit_es": "órdenes de trabajo ingresadas",
+        "required": true
       },
       {
         "n": 11,
@@ -315,8 +381,8 @@
       },
       {
         "n": 14,
-        "en": "Sold-out days: guest unreachable → notify Larry or Management for next-step instructions",
-        "es": "Días con ocupación completa: huésped sin contacto → avisa a Larry o a la gerencia para recibir instrucciones"
+        "en": "Sold-out days: guest unreachable → notify a manager for next-step instructions",
+        "es": "Días con ocupación completa: huésped sin contacto → avisa a un gerente para recibir instrucciones"
       },
       {
         "n": 15,
@@ -326,22 +392,42 @@
       {
         "n": 16,
         "en": "Ensure all due-outs are completed",
-        "es": "Asegúrate de que todas las salidas estén completadas"
+        "es": "Asegúrate de que todas las salidas estén completadas",
+        "type": "number",
+        "unit": "due_outs",
+        "unit_en": "due-outs completed",
+        "unit_es": "salidas completadas",
+        "required": true
       },
       {
         "n": 17,
         "en": "Check house inventory and verify room types are not oversold",
-        "es": "Revisa el inventario de habitaciones y verifica que ningún tipo de habitación esté sobrevendido"
+        "es": "Revisa el inventario de habitaciones y verifica que ningún tipo de habitación esté sobrevendido",
+        "type": "number",
+        "unit": "oversold",
+        "unit_en": "room types oversold",
+        "unit_es": "tipos de habitación sobrevendidos",
+        "required": true
       },
       {
         "n": 18,
         "en": "Follow up with Housekeeping on incomplete due-outs",
-        "es": "Da seguimiento con ama de llaves a las salidas incompletas"
+        "es": "Da seguimiento con ama de llaves a las salidas incompletas",
+        "type": "number",
+        "unit": "due_outs",
+        "unit_en": "incomplete due-outs",
+        "unit_es": "salidas incompletas",
+        "required": true
       },
       {
         "n": 19,
         "en": "Check with Housekeeping on rooms still dirty after 3:00 PM",
-        "es": "Consulta con ama de llaves sobre las habitaciones que sigan sucias después de las 3:00 PM"
+        "es": "Consulta con ama de llaves sobre las habitaciones que sigan sucias después de las 3:00 PM",
+        "type": "number",
+        "unit": "rooms",
+        "unit_en": "rooms still dirty after 3:00 PM",
+        "unit_es": "habitaciones sucias después de las 3:00 PM",
+        "required": true
       },
       {
         "n": 20,
@@ -359,14 +445,18 @@
         "es": "Deja la caja de nuevo en $300.00 y anota el monto en la cuenta de caja en HotelHQ",
         "type": "amount",
         "count": "end",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 23,
         "en": "Enter the cash drop amount in the HotelHQ drawer count",
         "es": "Anota el monto del depósito de efectivo en la cuenta de caja en HotelHQ",
         "type": "amount",
-        "count": "drop"
+        "count": "drop",
+        "photo": "if_positive",
+        "required": true
       },
       {
         "n": 24,
@@ -386,12 +476,22 @@
       {
         "n": 27,
         "en": "Create key card wallets",
-        "es": "Prepara los sobres de tarjetas llave"
+        "es": "Prepara los sobres de tarjetas llave",
+        "type": "number",
+        "unit": "wallets",
+        "unit_en": "key card wallets created",
+        "unit_es": "sobres de tarjetas llave preparados",
+        "required": true
       },
       {
         "n": 28,
         "en": "Print parking passes",
-        "es": "Imprime los pases de estacionamiento"
+        "es": "Imprime los pases de estacionamiento",
+        "type": "number",
+        "unit": "passes",
+        "unit_en": "parking passes printed",
+        "unit_es": "pases de estacionamiento impresos",
+        "required": true
       },
       {
         "n": 29,
@@ -401,7 +501,11 @@
       {
         "n": 30,
         "en": "Record end-of-shift notes: guest/reservation, housekeeping/room, sold-out/payment, and other issues",
-        "es": "Anota las notas de fin de turno: huéspedes/reservaciones, ama de llaves/habitaciones, ocupación completa/pagos y otros asuntos"
+        "es": "Anota las notas de fin de turno: huéspedes/reservaciones, ama de llaves/habitaciones, ocupación completa/pagos y otros asuntos",
+        "type": "text",
+        "hint_en": "End-of-shift notes (write None if all clear)",
+        "hint_es": "Notas de fin de turno (escribe Ninguno si no hay novedades)",
+        "required": true
       }
     ]
   },
@@ -423,14 +527,18 @@
         "es": "Cuenta la caja, verifica que el saldo sea $300.00 y anota el monto en la cuenta de caja en HotelHQ",
         "type": "amount",
         "count": "start",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 3,
         "en": "Drop overages according to procedure and enter the cash drop amount in the HotelHQ drawer count",
         "es": "Deposita los sobrantes según el procedimiento y anota el monto del depósito en la cuenta de caja en HotelHQ",
         "type": "amount",
-        "count": "drop"
+        "count": "drop",
+        "photo": "if_positive",
+        "required": true
       },
       {
         "n": 4,
@@ -455,12 +563,22 @@
       {
         "n": 8,
         "en": "Review all arrivals",
-        "es": "Revisa todas las llegadas"
+        "es": "Revisa todas las llegadas",
+        "type": "number",
+        "unit": "arrivals",
+        "unit_en": "arrivals reviewed",
+        "unit_es": "llegadas revisadas",
+        "required": true
       },
       {
         "n": 9,
         "en": "Assign rooms when possible",
-        "es": "Asigna habitaciones cuando sea posible"
+        "es": "Asigna habitaciones cuando sea posible",
+        "type": "number",
+        "unit": "rooms",
+        "unit_en": "rooms assigned",
+        "unit_es": "habitaciones asignadas",
+        "required": true
       },
       {
         "n": 10,
@@ -490,7 +608,12 @@
       {
         "n": 15,
         "en": "2:00 AM: check in remaining arrivals",
-        "es": "2:00 AM: haz el check-in de las llegadas restantes"
+        "es": "2:00 AM: haz el check-in de las llegadas restantes",
+        "type": "number",
+        "unit": "arrivals",
+        "unit_en": "remaining arrivals checked in",
+        "unit_es": "llegadas restantes con check-in",
+        "required": true
       },
       {
         "n": 16,
@@ -510,7 +633,12 @@
       {
         "n": 19,
         "en": "Log no-shows in HotelHQ Shift Notes for AM shift and Housekeeping follow-up",
-        "es": "Registra los no-shows en las Notas de turno de HotelHQ para el seguimiento del turno AM y de ama de llaves"
+        "es": "Registra los no-shows en las Notas de turno de HotelHQ para el seguimiento del turno AM y de ama de llaves",
+        "type": "number",
+        "unit": "no_shows",
+        "unit_en": "no-shows logged",
+        "unit_es": "no-shows registrados",
+        "required": true
       },
       {
         "n": 20,
@@ -530,7 +658,12 @@
       {
         "n": 23,
         "en": "Next-day arrivals: assign rooms when vacant clean rooms are available and the hotel was not sold out",
-        "es": "Llegadas del día siguiente: asigna habitaciones cuando haya habitaciones vacías y limpias y el hotel no haya tenido ocupación completa"
+        "es": "Llegadas del día siguiente: asigna habitaciones cuando haya habitaciones vacías y limpias y el hotel no haya tenido ocupación completa",
+        "type": "number",
+        "unit": "arrivals",
+        "unit_en": "next-day arrivals assigned",
+        "unit_es": "llegadas del día siguiente asignadas",
+        "required": true
       },
       {
         "n": 24,
@@ -583,12 +716,18 @@
         "es": "Deja la caja de nuevo en $300.00 y anota el monto en la cuenta de caja en HotelHQ",
         "type": "amount",
         "count": "end",
-        "expected": 300
+        "expected": 300,
+        "photo": "required",
+        "required": true
       },
       {
         "n": 34,
         "en": "Note any issues that occurred during the shift",
-        "es": "Anota cualquier problema que haya ocurrido durante el turno"
+        "es": "Anota cualquier problema que haya ocurrido durante el turno",
+        "type": "text",
+        "hint_en": "Issues from the shift (write None if all clear)",
+        "hint_es": "Problemas del turno (escribe Ninguno si no hay novedades)",
+        "required": true
       }
     ]
   }

@@ -11,7 +11,7 @@ const lists = require("../mspwe-fd-lists.js");
 
 const root = path.join(__dirname, "..");
 
-test("Larry's lists match templates 8, 9 and 10, including the $300 amount items", () => {
+test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
     [8, "AM", 44],
     [9, "PM", 30],

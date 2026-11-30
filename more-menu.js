@@ -79,15 +79,21 @@
   function mapsOff(id) {
     return id === "floors" && root.FloorMaps && root.FloorMaps.ENABLED === false;
   }
+  function rewardsOff(id) {
+    if (id !== "pts") return false;
+    if (typeof root.pointsRewardsOn === "function") return !root.pointsRewardsOn();
+    if (typeof root.POINTS_REWARDS_ON === "boolean") return !root.POINTS_REWARDS_ON;
+    return false;
+  }
   function groupsFor(ids) {
     var allow = {};
     (ids || []).forEach(function (id) {
-      if (safeId(id) && id !== "home" && !mapsOff(id)) allow[id] = true;
+      if (safeId(id) && id !== "home" && !mapsOff(id) && !rewardsOff(id)) allow[id] = true;
     });
     var used = {};
     var out = GROUPS.map(function (group) {
       var items = group.ids.filter(function (id) {
-        if (mapsOff(id) || !allow[id] || used[id]) return false;
+        if (mapsOff(id) || rewardsOff(id) || !allow[id] || used[id]) return false;
         used[id] = true;
         return true;
       });
@@ -104,7 +110,7 @@
   }
   function tileHtml(id, lang) {
     id = safeId(id);
-    if (!id) return "";
+    if (!id || rewardsOff(id) || mapsOff(id)) return "";
     var text = label(id, lang);
     return '<button type="button" class="more-tile" data-id="' + id + '" data-k="' + esc(bothKeys(id)) + '" onclick="if(window.uxClose)uxClose();go(\'' + id + '\')"><span class="more-ic" aria-hidden="true">' + iconSvg(id) + '</span><span class="more-lb">' + esc(text) + "</span></button>";
   }

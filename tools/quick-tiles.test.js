@@ -81,3 +81,21 @@ test("a saved list replaces defaults, stays inside access, and stops at 8", () =
   assert.equal(ux.includes("Finish onboarding"), false);
   assert.equal(ux.includes("go('onb')"), false);
 });
+
+test("Points & Rewards is not a quick tile while the global flag is off", () => {
+  const prevFn = global.pointsRewardsOn;
+  const prevFlag = global.POINTS_REWARDS_ON;
+  global.POINTS_REWARDS_ON = false;
+  global.pointsRewardsOn = () => false;
+  try {
+    const allowed = desk.concat(["pts"]);
+    ["Front Desk", "GM", "AGM", "Housekeeper", "Maintenance", "Shuttle Driver", "Above Property"].forEach((role) => {
+      const hotel = role === "Front Desk" ? "MSPAM" : "MSPWE";
+      assert.equal(tiles.pick(role, hotel, ["pts", "notes"], allowed, features).includes("pts"), false, role + " pick");
+      assert.equal(tiles.choices(role, hotel, allowed, features).includes("pts"), false, role + " choices");
+    });
+  } finally {
+    global.pointsRewardsOn = prevFn;
+    global.POINTS_REWARDS_ON = prevFlag;
+  }
+});

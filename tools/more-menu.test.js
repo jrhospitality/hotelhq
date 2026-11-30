@@ -177,3 +177,45 @@ test("the profile column is additive and only the signed-in person can change it
   assert.doesNotMatch(sw, /hotelhq-shell-v4"/);
   assert.doesNotMatch(sw, /hotelhq-shell-v3"/);
 });
+
+test("Points & Rewards stays out of every menu while the global flag is off", () => {
+  const prevFn = global.pointsRewardsOn;
+  const prevFlag = global.POINTS_REWARDS_ON;
+  global.POINTS_REWARDS_ON = false;
+  global.pointsRewardsOn = () => false;
+  try {
+    const roles = {
+      "Front Desk": ["greq", "recs", "slead", "pts", "settings"],
+      "Housekeeper": HOUSEKEEPER,
+      "Housekeeping": ["rooms", "myrooms", "insp", "pts", "settings"],
+      "Maintenance": ["wo", "pm", "pts", "settings"],
+      "Shuttle Driver": ["shut", "line", "pts", "sched"],
+      "House Person": ["line", "pts", "check"],
+      "Laundry Attendant": ["line", "pts", "check"],
+      "Breakfast Attendant": ["line", "pts", "check"],
+      "Bartender": ["recs", "pts", "shut"],
+      "GM": ["labor", "wo", "pts", "sleads"],
+      "AGM": ["notes", "pts", "labor"],
+      "Above Property": ["crep", "pts", "sleads"]
+    };
+    Object.keys(roles).forEach((role) => {
+      const ids = more.groupsFor(roles[role]).flatMap((group) => group.items);
+      assert.equal(ids.includes("pts"), false, role);
+      const html = more.htmlFor(roles[role], "en");
+      assert.equal(html.includes("data-id=\"pts\""), false, role + " html");
+      assert.equal(html.includes("go('pts')"), false, role + " go");
+    });
+  } finally {
+    global.pointsRewardsOn = prevFn;
+    global.POINTS_REWARDS_ON = prevFlag;
+  }
+  global.POINTS_REWARDS_ON = true;
+  global.pointsRewardsOn = () => true;
+  try {
+    const shown = more.groupsFor(["pts", "goals"]).flatMap((group) => group.items);
+    assert.equal(shown.includes("pts"), true);
+  } finally {
+    global.pointsRewardsOn = prevFn;
+    global.POINTS_REWARDS_ON = prevFlag;
+  }
+});

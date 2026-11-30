@@ -1,4 +1,4 @@
-/* Golden Valley front desk checklists are Larry's lists (templates 8, 9, 10).
+/* Golden Valley front desk checklists are the Golden Valley Success Lists (templates 8, 9, 10).
    The built-in Quore front desk lists stay hidden at MSPWE. Each person sees
    only the list assigned to them that day. Other hotels and departments are
    unchanged: their shared Quore lists are not daily assignments. */
@@ -99,6 +99,10 @@
   }
   function cardHtml(list, lang) {
     if (!list) return "";
+    var CI = root.ChecklistItems;
+    if (CI && CI.listCardHtml) {
+      return CI.listCardHtml(list, lang || "en", CI.loadResults(list));
+    }
     var es = lang === "es";
     var title = es ? list.name_es : list.name_en;
     var rows = (list.items || []).map(function (item, i) {
