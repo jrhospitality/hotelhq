@@ -11,7 +11,9 @@
     corporate: "Above Property",
     above_property: "Above Property",
     hk_lead: "Housekeeping",
-    "HK Lead": "Housekeeping"
+    "HK Lead": "Housekeeping",
+    "Exec Housekeeper": "Housekeeping",
+    "Executive Housekeeper": "Housekeeping"
   };
 
   var CAPS = {
