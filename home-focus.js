@@ -809,6 +809,11 @@
       var shell = document.createElement("div");
       shell.id = "hhqFocus";
       var top = buildTop(hi, search);
+      if (window.StaffBanners && StaffBanners.homeHtml) {
+        var banHtml = StaffBanners.homeHtml();
+        if (banHtml) top.insertAdjacentHTML("afterbegin", banHtml);
+        try { if (StaffBanners.refresh) StaffBanners.refresh(); } catch (eBan) {}
+      }
       var desk = isFrontDeskRole(S.role);
       if (!desk && window.GuestRequests && GuestRequests.homeHtml) {
         var reqHtml = GuestRequests.homeHtml();
