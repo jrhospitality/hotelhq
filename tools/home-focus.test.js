@@ -110,3 +110,15 @@ test("front desk daily briefing script loads before home-focus", () => {
   const focus = html.indexOf('src="home-focus.js"');
   assert.ok(brief > 0 && focus > brief);
 });
+
+test("live occupancy helper is used on the home KPIs and demo 68 is not treated as live occupancy", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  assert.match(html, /function occTodayText/);
+  assert.match(html, /occTodayText\(\)/);
+  assert.doesNotMatch(html, /<div><b>\$\{d\.fc\[0\]\.occ\}%<\/b>Occ today/);
+  assert.match(html, /forecast occupancy/);
+  assert.match(focus, /pickDisplayOccupancy/);
+});

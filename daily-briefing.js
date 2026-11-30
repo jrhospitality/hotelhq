@@ -14,7 +14,13 @@
     var out = [];
     if (input.occ != null && input.occ !== "") {
       var occ = String(input.occ);
-      out.push({ id: "occ", en: "Occupancy forecast", es: "Pronóstico de ocupación", value: occ.indexOf("%") >= 0 ? occ : occ + "%" });
+      var occLabelEn = input.occSource === "forecast" ? "Occupancy forecast" : "Occupancy";
+      var occLabelEs = input.occSource === "forecast" ? "Pronóstico de ocupación" : "Ocupación";
+      out.push({ id: "occ", en: occLabelEn, es: occLabelEs, value: occ.indexOf("%") >= 0 ? occ : occ + "%" });
+    }
+    if (input.forecast != null && input.forecast !== "") {
+      var fcVal = String(input.forecast);
+      out.push({ id: "forecast", en: "Occupancy forecast", es: "Pronóstico de ocupación", value: fcVal.indexOf("%") >= 0 ? fcVal : fcVal + "%" });
     }
     var travel = [];
     if (input.arrivals != null && input.arrivals !== "") travel.push({ en: "Arrivals", es: "Llegadas", value: String(input.arrivals) });
@@ -172,9 +178,17 @@
   function gather(hotel) {
     var data = bag(hotel);
     var fc = (data.fc && data.fc[0]) || {};
-    var occ = fc.occ != null && fc.occ !== "" ? fc.occ : null;
-    var arrivals = fc.arr != null && fc.arr !== "" ? fc.arr : null;
-    var departures = fc.dep != null && fc.dep !== "" ? fc.dep : (fc.departures != null && fc.departures !== "" ? fc.departures : null);
+    var Fpre = root.FeedFreshness;
+    var live = Fpre && Fpre.occupancyOf ? Fpre.occupancyOf(hotel) : null;
+    var picked = Fpre && Fpre.pickDisplayOccupancy
+      ? Fpre.pickDisplayOccupancy(live, fc, {
+          stale: Fpre.isStaleFor && Fpre.isStaleFor("hotelkey_live", hotel),
+          demo: Fpre.demoNow && Fpre.demoNow()
+        })
+      : (live && live.occ != null ? live : null);
+    var occ = picked && picked.occ != null ? ((Fpre && Fpre.formatOccPct && Fpre.formatOccPct(picked.occ)) || picked.occ) : null;
+    var arrivals = picked && picked.arrivals != null ? picked.arrivals : (fc.arr != null && fc.arr !== "" && Fpre && Fpre.demoNow && Fpre.demoNow() ? fc.arr : null);
+    var departures = picked && picked.departures != null ? picked.departures : (fc.dep != null && fc.dep !== "" && Fpre && Fpre.demoNow && Fpre.demoNow() ? fc.dep : (fc.departures != null && fc.departures !== "" && Fpre && Fpre.demoNow && Fpre.demoNow() ? fc.departures : null));
     var openWo = null;
     var overdueWo = null;
     if (Array.isArray(data.wo)) {
@@ -232,7 +246,8 @@
     var laborStale = F && F.isStaleFor && F.isStaleFor("labor_he", hotel);
     return {
       hotel: hotel,
-      occ: occ,
+      occ: liveStale ? null : occ,
+      occSource: picked && picked.source === "live" ? "live" : (picked && picked.source === "demo" ? "demo" : null),
       arrivals: liveStale ? null : arrivals,
       departures: liveStale ? null : departures,
       laborActual: laborStale ? null : hours(data.labor, "a"),

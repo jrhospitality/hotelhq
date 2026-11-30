@@ -78,6 +78,18 @@
     if (!any) return null;
     return { origin: feed.origin === "example" ? "example" : "live", lines: lines };
   }
+  function paceOccupancyView(auditOcc, live) {
+    var liveOcc = live && finite(live.occ) != null ? finite(live.occ) : null;
+    var lastNight = auditOcc && finite(auditOcc.today) != null ? finite(auditOcc.today) : null;
+    return {
+      live: liveOcc,
+      lastNight: lastNight,
+      mtd: auditOcc ? finite(auditOcc.mtd) : null,
+      ytd: auditOcc ? finite(auditOcc.ytd) : null,
+      todayValue: liveOcc != null ? liveOcc : lastNight,
+      todaySource: liveOcc != null ? "live" : (lastNight != null ? "audit" : null)
+    };
+  }
   function scorePoints(facts, hotel, api) {
     api = api || (root.GuestScores || null);
     if (!api || !api.pickFacts) return { origin: "empty", rows: [] };
@@ -172,6 +184,7 @@
     fmtPor: fmtPor,
     fmtIndex: fmtIndex,
     pacePoints: pacePoints,
+    paceOccupancyView: paceOccupancyView,
     scorePoints: scorePoints,
     fairPoints: fairPoints,
     laborPoints: laborPoints,
@@ -261,7 +274,12 @@
     }
     var points = pacePoints(feed);
     var trend = demo ? occTrend(bag(hotel, "fc")) : [];
-    if (!points && !trend.length) {
+    var liveOcc = null;
+    try {
+      if (root.FeedFreshness && FeedFreshness.occupancyOf) liveOcc = FeedFreshness.occupancyOf(hotel);
+    } catch (eLive) { liveOcc = null; }
+    var occView = paceOccupancyView(points && points.lines && points.lines.occupancy, liveOcc);
+    if (!points && !trend.length && occView.todayValue == null) {
       title.noteEn = "Today, month to date, and year to date.";
       title.noteEs = "Hoy, mes a la fecha y año a la fecha.";
       title.emptyEn = "No occupancy, ADR, or RevPAR is loaded for this hotel yet.";
@@ -269,29 +287,38 @@
       return emptyPanel(title);
     }
     var chips = "";
-    if (points) {
-      var occ = points.lines.occupancy;
-      var adr = points.lines.adr;
-      var rev = points.lines.revpar;
+    if (points || occView.todayValue != null) {
+      var occ = points && points.lines.occupancy;
+      var adr = points && points.lines.adr;
+      var rev = points && points.lines.revpar;
+      var occLabelEn = occView.todaySource === "audit" ? "Last night (night audit)" : "Occupancy";
+      var occLabelEs = occView.todaySource === "audit" ? "Anoche (auditoría)" : "Ocupación";
       chips = '<div class="hq-kpis">' +
-        kpi(occ ? fmtPct(occ.today) : "—", "Occupancy today", "Ocupación hoy", lang) +
-        kpi(adr ? fmtMoney(adr.today) : "—", "ADR today", "ADR hoy", lang) +
-        kpi(rev ? fmtMoney(rev.today) : "—", "RevPAR today", "RevPAR hoy", lang) +
+        kpi(occView.todayValue != null ? fmtPct(occView.todayValue) : "—", occLabelEn, occLabelEs, lang) +
+        (occView.todaySource === "live" && occView.lastNight != null
+          ? kpi(fmtPct(occView.lastNight), "Last night (night audit)", "Anoche (auditoría)", lang)
+          : "") +
+        kpi(adr ? fmtMoney(adr.today) : "—", "ADR last night", "ADR anoche", lang) +
+        kpi(rev ? fmtMoney(rev.today) : "—", "RevPAR last night", "RevPAR anoche", lang) +
         "</div>";
     }
     var canvases = "";
     if (trend.length) canvases += '<div class="hq-can"><canvas id="hqOccTrend" aria-label="' + esc(tx(lang, "Occupancy by day", "Ocupación por día")) + '"></canvas></div>';
-    if (points && points.lines.occupancy) canvases += '<div class="hq-can"><canvas id="hqOccPace" aria-label="' + esc(tx(lang, "Occupancy today, month, and year", "Ocupación hoy, mes y año")) + '"></canvas></div>';
+    if (points && points.lines.occupancy) canvases += '<div class="hq-can"><canvas id="hqOccPace" aria-label="' + esc(tx(lang, "Occupancy last night, month, and year", "Ocupación anoche, mes y año")) + '"></canvas></div>';
     if (points && (points.lines.adr || points.lines.revpar)) canvases += '<div class="hq-can"><canvas id="hqRevPace" aria-label="' + esc(tx(lang, "ADR and RevPAR", "ADR y RevPAR")) + '"></canvas></div>';
     title.example = (points && points.origin === "example") || (!points && trend.length);
-    title.noteEn = points
-      ? "Today, month to date, and year to date. Dollars use two decimals."
-      : "Occupancy for the days already on this hotel. ADR and RevPAR appear when a night-audit report is loaded.";
-    title.noteEs = points
-      ? "Hoy, mes a la fecha y año a la fecha. Los dólares usan dos decimales."
-      : "Ocupación de los días que ya tiene este hotel. ADR y RevPAR aparecen cuando hay un reporte de auditoría.";
+    title.noteEn = occView.todaySource === "live"
+      ? "Occupancy is the live HotelKey figure. Last night, month to date, and year to date come from the night audit."
+      : (points
+        ? "Last night, month to date, and year to date come from the night audit. Dollars use two decimals."
+        : "Occupancy for the days already on this hotel. ADR and RevPAR appear when a night-audit report is loaded.");
+    title.noteEs = occView.todaySource === "live"
+      ? "La ocupación es la cifra en vivo de HotelKey. Anoche, el mes y el año salen de la auditoría nocturna."
+      : (points
+        ? "Anoche, el mes a la fecha y el año a la fecha salen de la auditoría nocturna. Los dólares usan dos decimales."
+        : "Ocupación de los días que ya tiene este hotel. ADR y RevPAR aparecen cuando hay un reporte de auditoría.");
     title.body = chips + canvases;
-    stash.hqPace = { points: points, trend: trend };
+    stash.hqPace = { points: points, trend: trend, occView: occView };
     return panel(title);
   }
   function scoreBlock(hotel, lang, role) {
@@ -403,7 +430,7 @@
 
   function paintCanvases(lang) {
     if (!root.Chart) return;
-    var labels = [tx(lang, "Today", "Hoy"), tx(lang, "MTD", "Mes"), tx(lang, "YTD", "Año")];
+    var labels = [tx(lang, "Last night", "Anoche"), tx(lang, "MTD", "Mes"), tx(lang, "YTD", "Año")];
     var occTrendCanvas = document.getElementById("hqOccTrend");
     var pace = stash.hqPace || {};
     if (occTrendCanvas && pace.trend) {

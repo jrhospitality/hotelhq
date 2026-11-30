@@ -324,7 +324,7 @@
       code: snapshot.code,
       name: hotelName(snapshot.code, snapshot.name),
       cells: {
-        occ: { text: occ == null ? missing : Math.round(occ) + "%", tone: toneOcc(occ) },
+        occ: { text: occ == null ? missing : ((root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(occ)) || (Math.round(occ) + "%")), tone: toneOcc(occ) },
         score: { text: score || missing, tone: score ? scoreTone(snapshot.score) : "none" },
         labor: { text: labor || missing, tone: snapshot.labor ? toneLabor(snapshot.labor.variance) : "none" },
         wo: { text: wo == null ? missing : wo, tone: wo == null ? "none" : toneOpenWo(snapshot.openWo) },
@@ -367,11 +367,17 @@
     var mtd = fmtScore(score.mtd);
     var bench = fmtScore(score.bench);
     var openWo = countText(snapshot.openWo);
-    var occSub = forecast == null
-      ? tx(lang, "Today's forecast", "Pronóstico de hoy")
-      : tx(lang, "Tomorrow", "Mañana") + " " + Math.round(forecast) + "%";
+    var occText = occ == null ? missing : ((root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(occ)) || (Math.round(occ) + "%"));
+    var liveOcc = snapshot.occSource === "live";
+    var occSub = liveOcc
+      ? (snapshot.occupied != null && snapshot.total != null
+        ? snapshot.occupied + " of " + snapshot.total
+        : tx(lang, "HotelKey live", "HotelKey en vivo"))
+      : (forecast == null
+        ? tx(lang, "Today's forecast", "Pronóstico de hoy")
+        : tx(lang, "Forecast", "Pronóstico") + " " + ((root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(forecast)) || (Math.round(forecast) + "%")));
     var occTile = tile(toneOcc(occ), "glance-occ", "fc",
-      "<b class=\"glance-num\">" + esc(occ == null ? missing : Math.round(occ) + "%") + "</b>" +
+      "<b class=\"glance-num\">" + esc(occText) + "</b>" +
       "<span class=\"glance-lbl\">" + esc(tx(lang, "Occupancy", "Ocupación")) + "</span>" +
       "<span class=\"glance-sub\">" + esc(occSub) + "</span>");
     var moveTile = tile(snapshot.departures == null ? "none" : (arrivals == null ? "none" : "good"), "glance-move", "fc",
@@ -552,6 +558,14 @@
     var fc = bag.fc || [];
     var today = fc[0] || {};
     var next = fc[1] || {};
+    var F = root.FeedFreshness;
+    var live = F && F.occupancyOf ? F.occupancyOf(code) : null;
+    var picked = F && F.pickDisplayOccupancy
+      ? F.pickDisplayOccupancy(live, today, {
+          stale: F.isStaleFor && F.isStaleFor("hotelkey_live", code),
+          demo: F.demoNow && F.demoNow()
+        })
+      : (today.occ == null ? null : today);
     var open = (bag.wo || []).filter(function (row) { return row && row.s !== "Done"; });
     var todayIso = "";
     try { todayIso = typeof ld === "function" ? ld() : ""; } catch (e) {}
@@ -584,10 +598,13 @@
     return {
       code: code,
       name: hotelName(code),
-      occ: today.occ == null ? null : finite(today.occ),
-      forecast: next.occ == null ? null : finite(next.occ),
-      arrivals: today.arr == null ? null : today.arr,
-      departures: null,
+      occ: picked && finite(picked.occ) != null ? finite(picked.occ) : null,
+      occSource: picked && picked.source ? picked.source : (picked && finite(picked.occ) != null ? "demo" : null),
+      occupied: picked && picked.occupied != null ? picked.occupied : null,
+      total: picked && picked.total != null ? picked.total : null,
+      forecast: (picked && picked.source === "live") ? null : (next.occ == null ? null : finite(next.occ)),
+      arrivals: picked && picked.arrivals != null ? picked.arrivals : (today.arr == null ? null : today.arr),
+      departures: picked && picked.departures != null ? picked.departures : null,
       rooms: roomCounts(bag.rooms || null),
       openWo: bag.wo ? open.length : null,
       overdueWo: bag.wo ? overdue : null,
