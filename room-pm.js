@@ -413,8 +413,9 @@
     var log = (extras.logs || []).filter(function (row) { return row.taskId === t.id; })[0];
     var note = log ? "<br><small>" + esc(L("Swapped", "Cambió", lang) + " " + log.from + " → " + log.to + " · " + log.reason + (log.who ? " · " + log.who : "")) + "</small>" : "";
     var box = t.done ? "" : '<input type="checkbox" aria-label="' + esc(L("Done", "Listo", lang)) + '" onchange="HHQRoomPm.complete(\'' + esc(t.id) + '\', this.checked)">';
+    var photo = t.done ? "" : (root.HHQPhotos && HHQPhotos.pmAfterHtml ? HHQPhotos.pmAfterHtml(t) : "");
     return '<div class="li" data-room-pm="' + esc(t.room) + '"><span style="flex:1"><b>' + esc(L("Room", "Habitación", lang)) + " " + esc(t.room) + "</b> " + pill +
-      "<br><small>" + esc(title) + " · " + esc(L("Assigned to", "Asignado a", lang)) + " " + esc(who) + "</small>" + note + "</span>" +
+      "<br><small>" + esc(title) + " · " + esc(L("Assigned to", "Asignado a", lang)) + " " + esc(who) + "</small>" + note + photo + "</span>" +
       swap + '<button type="button" class="btn2" onclick="S.pmRoom=' + num(t.room) + ';save();render()">☑ PM</button>' + box + "</div>" + panel;
   }
   function swapPanel(t, view, lang, extras) {
@@ -708,6 +709,11 @@
     var bag = ensureBag();
     var task = (bag.tasks || []).find(function (t) { return t.id === id; });
     if (!task) return;
+    if (on && root.HHQPhotos && HHQPhotos.canCompletePm && !HHQPhotos.canCompletePm(task)) {
+      if (HHQPhotos.markNeeded) HHQPhotos.markNeeded("pm_task", task.sb_id || task.id, "after");
+      if (typeof render === "function") render();
+      return;
+    }
     task.done = !!on;
     if (!remote() && bag.bag) {
       bag.bag.extraDone = bag.bag.extraDone || [];

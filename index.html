@@ -888,6 +888,7 @@ async function hydrate(){
       d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[]},ftPick(w)));
       await signPaths(d.wo);
     }
+    if(window.HHQPhotos&&HHQPhotos.loadForHotel)await HHQPhotos.loadForHotel(h);
     const ins=await dbSelect("inspections",{eq:{hotel_id:h}});
     if(ins.length)d.insp=ins.map(x=>Object.assign({room:x.room_number,by:names[x.inspected_by]||"Staff",score:x.score,notes:x.notes||"",date:String(x.inspected_at||"").slice(0,10),failed:x.failed_items||[],sb_id:x.id},ftPick(x)));
     const pms=await dbSelect("pm_tasks",{eq:{hotel_id:h},limit:5000});
@@ -1674,7 +1675,7 @@ rooms(){return roomBoardPage()},insp(){const d=D(),tp=S.tpl||"Guestroom";return 
 ${TPL[tp].map(x=>`<label class="li"><input type="checkbox" class="ic" data-i="${escH(enOf(x))}">${escH(bi(x))} (${t("pass")})</label>`).join("")}<textarea id="in" style="width:100%" placeholder="Notes"></textarea><button class="btn" style="width:100%" onclick="addI()">Save inspection</button></div>
 <div class="card"><h3>Recent</h3>${d.insp.map((x,i)=>`<div class="li" style="flex-wrap:wrap"><div style="flex:1;min-width:0"><b>${x.room}</b> ${x.score}% · ${x.by} · ${x.date}<br>${noteHtml("insp"+i,x,x.notes)}</div></div>`).join("")}</div>`},
 wo(){const d=D(),all=d.wo||[],openOnly=S.wof==="open",rows=all.map((w,i)=>({w,i})).filter(x=>!openOnly||(typeof woOpen==="function"?woOpen(x.w):x.w.s!=="Done"&&x.w.s!=="Duplicate"&&x.w.s!=="Rejected"));const filt=`<div class="chips" role="group" aria-label="Work order status"><button type="button" class="chip ${openOnly?"on":""}" aria-pressed="${openOnly}" onclick="S.wof='open';save();render()">Open</button><button type="button" class="chip ${openOnly?"":"on"}" aria-pressed="${!openOnly}" onclick="S.wof='all';save();render()">All</button></div>`;return `<h2>Work Orders</h2>${filt}<div class="card"><h3>New work order</h3><div class="row"><input id="wr" placeholder="Room/Area"><select id="wp"><option>Low</option><option>Med</option><option>High</option></select></div><input id="wt" style="width:100%" placeholder="Describe issue"><div class="row">${photoField()}</div>${photoPrev()}<button class="btn" style="width:100%" onclick="addW()">Submit</button></div>
-${rows.map(({w,i})=>`<div class="card"><b>#${w.id} · ${w.room}</b> <span class="pill ${w.p=='High'?'VD':w.p=='Med'?'OD':'VC'}">${w.p}</span><div>${noteHtml("wo"+w.id,w,w.t)}</div>${(w.comments||[]).map((c,j)=>`<div class="li" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><small>${escH(c.by||"")} · ${escH(c.at||"")}</small><br>${noteHtml("woc"+w.id+"_"+j,c,c.text||"")}</span></div>`).join("")}<div class="row"><input id="woc${i}" placeholder="Comment"><button type="button" class="btn" onclick="addWoComment(${i})">Add comment</button></div>${w.photo?`<img class="prev" src="${w.photo}">`:""}<select onchange="woSet(${i},this.value)">${["Open","In Progress","Done","Rejected"].concat(w.s==="Duplicate"?["Duplicate"]:[]).map(s=>`<option ${s==w.s?'selected':''}>${s}</option>`).join("")}</select></div>`).join("")||(openOnly?`<div class="card"><small>No open work orders.</small></div>`:"")}`},
+${rows.map(({w,i})=>`<div class="card"><b>#${w.id} · ${w.room}</b> <span class="pill ${w.p=='High'?'VD':w.p=='Med'?'OD':'VC'}">${w.p}</span><div>${noteHtml("wo"+w.id,w,w.t)}</div>${(w.comments||[]).map((c,j)=>`<div class="li" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><small>${escH(c.by||"")} · ${escH(c.at||"")}</small><br>${noteHtml("woc"+w.id+"_"+j,c,c.text||"")}</span></div>`).join("")}<div class="row"><input id="woc${i}" placeholder="Comment"><button type="button" class="btn" onclick="addWoComment(${i})">Add comment</button></div>${w.photo?`<img class="prev" src="${w.photo}">`:""}${(window.HHQPhotos&&HHQPhotos.woAfterHtml(w))||""}<select onchange="woSet(${i},this.value)">${["Open","In Progress","Done","Rejected"].concat(w.s==="Duplicate"?["Duplicate"]:[]).map(s=>`<option ${s==w.s?'selected':''}>${s}</option>`).join("")}</select></div>`).join("")||(openOnly?`<div class="card"><small>No open work orders.</small></div>`:"")}`},
 pm(){const EQ=eqList();return `<h2>Preventive Maintenance</h2>${window.HHQRoomPm?HHQRoomPm.section():""}\n${S.pmRoom?rpmCard(S.pmRoom):`<div class="card" id="rpc"><small>Tap ☑ PM 582 on a room to open the Guestroom PM checklist.</small></div>`}<div class="card"><h3>Equipment & area PMs (by due date) ${S.hotel=="MSPWE"?'<span class="pill VC">Imported from Quore</span>':'<span class="pill OD">EXAMPLE</span>'}</h3>${EQ.map(e=>`<div class="li">${e.p.sched?"":`<input type="checkbox" ${pdn(e.p)?'checked':''} onchange="pmT(${e.i},this.checked)">`}<span style="flex:1"><b>${e.p.a}</b><br><small>${e.p.f} · due ${e.p.due}${e.p.last?" · last done "+e.p.last:""}${e.od?' <span class=bad>OVERDUE</span>':''}<br>Assigned to ${asel(ld()+"|PM|"+e.p.a,e.who)}</small></span></div>`).join("")}</div>`},
 my(){const me=cw(),EQ=eqList(),its=ITEMS().filter(it=>own(it)==me),roomPm=window.HHQRoomPm?HHQRoomPm.forUser(me):{open:0,overdue:0,total:0,html:""},ep=EQ.filter(e=>e.who==me),jobs=S.role==="Maintenance"?pmOpenJobs():[],n=its.filter(x=>!isD(x.key,x.per)).length+roomPm.open+ep.filter(e=>!pdn(e.p)).length+jobs.length,ov=its.filter(od).length+roomPm.overdue+ep.filter(e=>e.od).length+jobs.filter(j=>daysUntil(j.due)<0).length;
 const rq=myReqs(),rqOpen=rq.filter(x=>x.st!="Done").length;if(pmDoId&&S.role==="Maintenance")return pmDoPage();return `<h2>My Tasks · ${me}</h2>${rq.length?`<div class="card" id="myReqList"><h3>Requests for me <span class="badge${rqOpen?"":" zero"}">${rqOpen}</span></h3>${rq.map(reqRow).join("")}</div>`:""}${S.role==="Maintenance"?pmEngHtml(jobs):""}<div class="card"><div class="kpi"><div><b>${n}</b>Open</div><div><b class="${ov?'bad':''}">${ov}</b>Overdue</div><div><b>${its.length+roomPm.total+ep.length+jobs.length}</b>Total</div></div></div>
@@ -1937,7 +1938,7 @@ function inspectRow(x){
 }
 function inspectPanel(x){
   const items=TPL.Guestroom||[];
-  return `<div class="insp-panel"><h3>Room inspection</h3>${items.map(it=>`<label class="li"><input type="checkbox" class="ic-room" data-i="${escH(enOf(it))}">${escH(bi(it))} (${t("pass")})</label>`).join("")}<textarea id="failNote" style="width:100%" placeholder="Notes"></textarea><div class="wlnote">Optional photo</div><input type="file" accept="image/*" capture="environment" onchange="pvInsp(this)"><img id="inspv" class="prev" alt="" hidden><p id="inspErr" class="bad"></p><button class="btn hkgo" onclick="inspPass(${x.n})">Pass</button><button class="btn2 hkgo" onclick="inspFail(${x.n})">Fail</button></div>`;
+  return `<div class="insp-panel"><h3>Room inspection</h3>${items.map(it=>`<label class="li"><input type="checkbox" class="ic-room" data-i="${escH(enOf(it))}">${escH(bi(it))} (${t("pass")})</label>`).join("")}<textarea id="failNote" style="width:100%" placeholder="Notes"></textarea><div class="wlnote">Optional photo</div><input type="file" accept="image/*"${typeof HHQPhotos!=="undefined"?HHQPhotos.captureAttr():""} onchange="pvInsp(this)"><img id="inspv" class="prev" alt="" hidden><p id="inspErr" class="bad"></p><button class="btn hkgo" onclick="inspPass(${x.n})">Pass</button><button class="btn2 hkgo" onclick="inspFail(${x.n})">Fail</button></div>`;
 }
 function openInspect(n){S.inspectRoom=S.inspectRoom==n?0:n;inspPh="";render()}
 function inspFailedItems(){return [...document.querySelectorAll(".ic-room")].filter(c=>!c.checked).map(c=>c.dataset.i)}
@@ -2036,7 +2037,7 @@ function setHkPri(n,p){if(!canSetHkPriority()||!HK_PRI.includes(p))return;const 
 function hkPriCell(room){if(!canSetHkPriority())return "";const cur=hkPri(room);return `<td><select aria-label="Priority" onchange="setHkPri(${room.n},this.value)">${[["normal","Normal"],["priority","Priority"],["rush","Rush"]].map(([v,label])=>`<option value="${v}" ${v===cur?"selected":""}>${label}</option>`).join("")}</select></td>`}
 function addI(){const cs=[...document.querySelectorAll(".ic")],notes=$("in").value;const row={tpl:S.tpl||"Guestroom",failed:cs.filter(c=>!c.checked).map(c=>c.dataset.i),room:$("ir").value||"?",score:$("is").value||Math.round(100*cs.filter(c=>c.checked).length/cs.length),by:cw(),notes,date:new Date().toLocaleDateString(localeTag())};if(notes)Object.assign(row,ftCapture(notes));D().insp.unshift(row);save();render()}
 let ph="",phFile=null;
-function photoField(){return `<label class="photo-pick" for="wf"><span class="pp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="pp-tx"><b id="wfl">${escH(phFile?t("Change photo"):t("Add photo"))}</b><small id="wfn" class="raw">${escH(phFile?phFile.name:"")}</small></span><input type="file" id="wf" accept="image/*" capture="environment" onchange="pv(this)"></label>`}
+function photoField(){return `<label class="photo-pick" for="wf"><span class="pp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="pp-tx"><b id="wfl">${escH(phFile?t("Change photo"):t("Add photo"))}</b><small id="wfn" class="raw">${escH(phFile?phFile.name:"")}</small></span><input type="file" id="wf" accept="image/*"${typeof HHQPhotos!=="undefined"?HHQPhotos.captureAttr():""} onchange="pv(this)"></label>`}
 function photoPrev(){return `<img id="wpv" class="prev" alt=""${ph?` src="${ph}"`:" hidden"}>`}
 function pv(el){const f=el.files&&el.files[0];if(!f)return;phFile=f;const fl=$("wfl"),fn=$("wfn");if(fl)fl.textContent=t("Change photo");if(fn)fn.textContent=f.name;const r=new FileReader();r.onload=e=>{ph=e.target.result;const img=$("wpv");if(img){img.src=ph;img.hidden=false}};r.readAsDataURL(f)}
 function addW(){const d=D();if(!$("wt").value){$("wt").placeholder="⚠ Describe the issue first";$("wt").focus();return};const row={id:d.wo.length+1,room:$("wr").value||"-",t:$("wt").value,p:$("wp").value,s:"Open",photo:ph,photo_paths:[],comments:[]};Object.assign(row,ftCapture(row.t));if(phFile)row.photoFile=phFile;d.wo.unshift(row);ph="";phFile=null;save();render()}
@@ -3749,7 +3750,7 @@ function pmDoPage(){
   if(!job||!s||job.done||!pmInWindow(s)){pmDoId="";return `<h2>My Tasks</h2><div class="card">No PM tasks due.</div>`}
   const checks=(job.items||[]).map((it,i)=>`<label class="li"><input id="pmck${i}" type="checkbox" ${it.done?"checked":""}><span style="flex:1;min-width:0" class="raw">${escH(pmItemText(it))}</span></label>`).join("");
   const prev=pmPhoto?` src="${escH(pmPhoto)}"`:" hidden";
-  return `<h2>Complete PM</h2><div class="card"><h3>${pmTitleHtml(s)}</h3><div class="eq-meta">${pmWhereHtml(s)}</div><div class="eq-meta"><span class="raw">${escH(eqDateLabel(job.due))}</span> ${dueBadge(job.due)}</div><h3>Checklist</h3>${checks||`<p>No checklist items.</p>`}${eqField("Notes","pmJobNotes",ftPlain(job,job.notes||""),"area")}<label class="eqf">Optional photo<input id="pmFile" type="file" accept="image/*" capture="environment" onchange="pmPickPhoto(this)"></label><img id="pmPrev" class="prev" alt=""${prev}><div class="eq-actions"><button type="button" class="btn" onclick="finishPm()">Mark done</button><button type="button" class="btn2" onclick="pmCloseDo()">Cancel</button></div></div>`;
+  return `<h2>Complete PM</h2><div class="card"><h3>${pmTitleHtml(s)}</h3><div class="eq-meta">${pmWhereHtml(s)}</div><div class="eq-meta"><span class="raw">${escH(eqDateLabel(job.due))}</span> ${dueBadge(job.due)}</div><h3>Checklist</h3>${checks||`<p>No checklist items.</p>`}${eqField("Notes","pmJobNotes",ftPlain(job,job.notes||""),"area")}${window.HHQPhotos?HHQPhotos.pmAfterHtml({id:job.id,sb_id:job.sb_id,room:s&&(s.area||s.tag)||""}):`<label class="eqf">Optional photo<input id="pmFile" type="file" accept="image/*"${typeof HHQPhotos!=="undefined"?HHQPhotos.captureAttr():""} onchange="pmPickPhoto(this)"></label>`}<img id="pmPrev" class="prev" alt=""${prev}><p id="pmFinishErr" class="bad"></p><div class="eq-actions"><button type="button" class="btn" onclick="finishPm()">Mark done</button><button type="button" class="btn2" onclick="pmCloseDo()">Cancel</button></div></div>`;
 }
 function pmOpenDo(id){if(S.role!=="Maintenance"||!canManagePm()) return;pmDoId=id;pmPhoto="";render();scrollTo(0,0)}
 function pmCloseDo(){pmDoId="";pmPhoto="";render()}
@@ -3764,7 +3765,7 @@ function pmRollEquip(s,job){
   if(s.kind==="filter"){e.filterLast=job.completedOn;e.filterNext=s.nextDue;if(s.frequency==="interval"&&s.intervalDays!=="") e.filterEvery=Number(s.intervalDays)||e.filterEvery}
   else {e.beltLast=job.completedOn;e.beltNext=s.nextDue;if(s.frequency==="interval"&&s.intervalDays!=="") e.beltEvery=Number(s.intervalDays)||e.beltEvery}
 }
-function finishPm(){
+async function finishPm(){
   if(!canManagePm()) return;
   const d=D();
   const job=(d.pmJobs||[]).find(j=>j.id===pmDoId);
@@ -3772,6 +3773,19 @@ function finishPm(){
   if(!job||!s) return;
   (job.items||[]).forEach((it,i)=>{const el=$("pmck"+i);if(el) it.done=!!el.checked});
   const notes=eqVal("pmJobNotes");
+  const showPmErr=function(msg){const el=$("pmFinishErr");if(el)el.textContent=msg||"";};
+  if(window.HHQPhotos&&!HHQPhotos.canCompletePm({id:job.id,sb_id:job.sb_id})){
+    const file=(($("pmFile")&&$("pmFile").files)||[])[0];
+    if(file){
+      const res=await HHQPhotos.upload(file,{entity:"pm_task",entityId:job.sb_id||job.id,step:"after",room:(s.area||s.tag||""),department:"maintenance"});
+      if(!res||!res.ok){showPmErr((res&&res.error)||HHQPhotos.errorText("upload"));return;}
+    }else{
+      HHQPhotos.markNeeded("pm_task",job.sb_id||job.id,"after");
+      showPmErr(HHQPhotos.errorText("pm_after"));
+      if(typeof render==="function")render();
+      return;
+    }
+  }
   job.notes=notes;
   if(notes) Object.assign(job,ftCapture(notes)); else {job.text_en="";job.text_es="";job.lang=""}
   job.photo=pmPhoto||"";
@@ -4197,24 +4211,24 @@ const _render=render;render=function(){_render();if(!meUser()||gamifyOff())retur
 /*PHOTOS_START*/
 // Photo verification (demo). Live: photo_requirements, photos table, private bucket portal-photos/<hotel>/<entity>/<id>/<file>.
 (function(){
-Object.assign(I18N.es,{"Photos":"Fotos","Take photo":"Tomar foto","Photo required":"Foto requerida","Optional":"Opcional","Required":"Requerida","Spot check 1 in 10":"Revisión al azar 1 de 10","Add an after photo to close this work order":"Agrega una foto de después para cerrar esta orden","Where photos are needed":"Dónde se necesitan fotos","Camera only — old photos are not accepted":"Solo cámara — no se aceptan fotos viejas","Photo saved":"Foto guardada","Remove":"Quitar","Before":"Antes","After":"Después"});
+Object.assign(I18N.es,{"Photos":"Fotos","Take photo":"Tomar foto","Photo required":"Foto requerida","Optional":"Opcional","Required":"Requerida","Spot check 1 in 10":"Revisión al azar 1 de 10","Add an after photo to close this work order":"Agrega una foto de después para cerrar esta orden","Where photos are needed":"Dónde se necesitan fotos","Camera only — old photos are not accepted":"Solo cámara — no se aceptan fotos viejas","On a phone you can take a photo. On a computer, choose a photo file.":"En el teléfono puedes tomar una foto. En la computadora, elige un archivo.","Photo saved":"Foto guardada","Remove":"Quitar","Before":"Antes","After":"Después"});
 const REQ=[["Finished room","Habitación terminada","spot"],["Deep clean before / after","Limpieza profunda antes / después","req"],["Inspection deficiency","Deficiencia de inspección","req"],["Work order before","Orden de trabajo antes","opt"],["Work order after (to close)","Orden de trabajo después (para cerrar)","req"],["PM completed","PM completado","req"],["Lost & found item","Objeto perdido","req"],["Damage / incident","Daño / incidente","req"],["Property walk issue","Problema en recorrido","req"],["Breakfast setup","Montaje del desayuno","req"],["Pool / fitness check","Revisión piscina / gimnasio","req"],["Lobby / public areas","Lobby / áreas públicas","req"],["Bar shelf at count","Estante del bar al contar","opt"],["Cash drop bag / slip","Bolsa / recibo del depósito","req"],["Bar invoice","Factura del bar","req"],["Delivery received","Entrega recibida","req"],["Shift note attachment","Foto de nota de turno","opt"]];
 const K=()=>"jrphotos_"+S.hotel;
 function all(){try{return JSON.parse(localStorage.getItem(K()))||{}}catch(e){return {}}}
 function put(o){try{localStorage.setItem(K(),JSON.stringify(o))}catch(e){}}
 window.photosFor=function(key){return all()[key]||[]};
 function shrink(file,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),m=480/Math.max(im.width,im.height);c.width=im.width*Math.min(1,m);c.height=im.height*Math.min(1,m);c.getContext("2d").drawImage(im,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",.7))};im.src=r.result};r.readAsDataURL(file)}
-window.photoTake=function(key,cb){const i=document.createElement("input");i.type="file";i.accept="image/*";i.setAttribute("capture","environment");
+window.photoTake=function(key,cb){const i=document.createElement("input");i.type="file";i.accept="image/*";if(window.HHQPhotos?HHQPhotos.isMobile():/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||""))i.setAttribute("capture","environment");
   i.onchange=()=>{const f=i.files[0];if(!f)return;const fresh=Date.now()-(f.lastModified||Date.now())<15*60*1000;shrink(f,u=>{const o=all();(o[key]=o[key]||[]).push({u,at:new Date().toISOString(),by:(meUser()||{}).id||"",fresh});put(o);
     if(window.ptsAward&&fresh)ptsAward(2,"Photo-verified","Foto verificada");else if(window.ptsToast);render();if(cb)cb()})};i.click()};
 window.photoDel=function(key,j){const o=all();(o[key]||[]).splice(j,1);put(o);render()};
 window.photoStrip=function(key,label){const ps=photosFor(key);return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0">${ps.map((p,j)=>`<span style="position:relative"><img src="${p.u}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #ccc"><button aria-label="${t("Remove")}" onclick="photoDel('${key}',${j})" style="position:absolute;top:-6px;right:-6px;padding:0 6px;border-radius:50%;min-height:0">×</button></span>`).join("")}<button onclick="photoTake('${key}')" style="min-height:44px">📷 ${t(label||"Take photo")}</button></div>`};
-window.woSet=function(i,v){const w=D().wo[i];if(v==="Done"&&!w.photo&&!photosFor("wo_after_"+w.id).length){alertBox(t("Add an after photo to close this work order"));render();return}w.s=v;save();render()};
+window.woSet=function(i,v){const w=D().wo[i];if(!w)return;if(v==="Done"&&!(window.HHQPhotos?HHQPhotos.canCloseWorkOrder(w):photosFor("wo_after_"+w.id).length)){if(window.HHQPhotos&&HHQPhotos.markNeeded)HHQPhotos.markNeeded("work_order",w.sb_id||w.id,"after");alertBox(t("Add an after photo to close this work order"));render();return}w.s=v;save();render()};
 function alertBox(m){const el=document.getElementById("ptsToast");if(window.ptsToast){}const d=document.createElement("div");d.textContent="📷 "+m;d.style.cssText="position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);pointer-events:none;background:#b00020;color:#fff;padding:10px 16px;border-radius:12px;z-index:9999;font-weight:600;max-width:92vw";document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 M.photos=["📷","Photos"];
 V.photos=function(){const tag=m=>m=="req"?`<b class=bad>${t("Required")}</b>`:m=="spot"?t("Spot check 1 in 10"):t("Optional");
   const wos=(D().wo||[]).filter(woOpen).slice(0,4);
-  return `<h2>📷 ${t("Photos")}</h2><div class=card><small>${t("Camera only — old photos are not accepted")}</small>${wos.map(w=>`<div style="border-top:1px solid #eee;padding-top:6px;margin-top:6px"><b>${escH(w.room)} · ${escH(bi(w.t))}</b>${photoStrip("wo_after_"+w.id,"After")}</div>`).join("")}</div>
+  return `<h2>📷 ${t("Photos")}</h2><div class=card><small>${t("On a phone you can take a photo. On a computer, choose a photo file.")}</small>${wos.map(w=>`<div style="border-top:1px solid #eee;padding-top:6px;margin-top:6px"><b>${escH(w.room)} · ${escH(bi(w.t))}</b>${(window.HHQPhotos&&HHQPhotos.woAfterHtml(w))||photoStrip("wo_after_"+w.id,"After")}</div>`).join("")}</div>
   <div class=card><b>${t("Where photos are needed")}</b><table class=t>${REQ.map(r=>`<tr><td>${escH(LANG==="es"?r[1]:r[0])}</td><td>${tag(r[2])}</td></tr>`).join("")}</table></div>`};
 ROLES.forEach(r=>{TILES[r]=TILES[r]||[];if(!TILES[r].includes("photos"))TILES[r].push("photos")});
 })();
@@ -5918,6 +5932,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="mention-points.js"></script>
 <script src="revenue-capture.js"></script>
 <script src="greetings.js"></script>
+<script src="photos-live.js"></script>
 <script src="room-pm.js"></script>
 <script src="tools/he-labor.js"></script>
 <script src="daily-labor.js"></script></body></html>
