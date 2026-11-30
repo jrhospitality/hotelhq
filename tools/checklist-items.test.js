@@ -147,4 +147,7 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(src, /column-span:\s*all/);
   assert.match(src, /max-width:none/);
   assert.match(src, /NOCOLS\.push\("check"\)/);
+  assert.match(src, /#app\.cols \.ck-card button\.ck-row\.ck-compact,/);
+  assert.match(src, /button\.ck-row\.ck-compact\{display:flex;flex-direction:row;flex-wrap:nowrap/);
+  assert.match(src, /\.ck-compact-main\{[^}]*display:inline-flex/);
 });
