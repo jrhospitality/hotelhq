@@ -70,7 +70,8 @@
     "ar.aging": ["Above Property"],
     "chargebacks.log": ["GM", "AGM"],
     "chargebacks.see": ["GM", "AGM", "Above Property"],
-    "revenue.see": ["GM", "AGM", "Above Property"]
+    "revenue.see": ["GM", "AGM", "Above Property"],
+    "banners.manage": ["GM", "AGM", "Above Property"]
   };
 
   var SHUTTLE_HOTELS = ["MSPAM", "MSPMS"];

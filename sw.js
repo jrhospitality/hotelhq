@@ -56,6 +56,7 @@ var STATIC = [
   "./checklist-items.js",
   "./data/mspwe-fd-lists.js",
   "./mspwe-fd-lists.js",
+  "./staff-banners.js",
   "./home-focus.js",
   "./glance-home.js",
   "./fair-share.js",
