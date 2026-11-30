@@ -45,19 +45,20 @@ test("demo lines are example-only and group arrivals apart from in-house", () =>
     assert.doesNotMatch(line.text + line.preferenceName, /@|phone|555-/);
   });
   const arrivals = model.lines.filter((line) => gr.groupOf(line, TODAY) === "arrival");
-  const inhouse = model.lines.filter((line) => gr.groupOf(line, TODAY) === "inhouse");
+  const inhouse = model.lines.filter((line) => line.status === "CHECKED_IN");
   assert.ok(arrivals.some((line) => line.kind === "preference" && line.preferenceName === "Late checkout"));
   assert.ok(arrivals.some((line) => line.kind === "remarks"));
   assert.ok(arrivals.some((line) => line.kind === "booking_remarks"));
-  assert.ok(inhouse.some((line) => line.kind === "stay_remarks"));
-  assert.ok(inhouse.some((line) => line.kind === "billing_remarks"));
-  assert.ok(inhouse.some((line) => line.kind === "housekeeping_remarks"));
+  assert.ok(inhouse.length >= 3);
+  inhouse.forEach((line) => assert.equal(gr.groupOf(line, TODAY), ""));
   assert.equal(model.lines.some((line) => line.preferenceName === "Quiet room" && gr.groupOf(line, TODAY) === ""), true);
   assert.equal(model.lines.some((line) => line.status === "CHECKED_OUT" && line.active === false), true);
   const pillows = model.lines.find((line) => line.preferenceId === "ex-pillow");
   assert.equal(gr.isAcknowledged(pillows, model.acks), true);
+  const cards = gr.arrivalCards(model);
+  assert.equal(cards.length, 3);
   assert.ok(gr.unackedCount(model) > 0);
-  assert.ok(gr.unackedCount(model) < model.lines.filter((line) => gr.groupOf(line, TODAY)).length);
+  assert.equal(gr.unackedCount(model), cards.length);
 });
 
 test("front desk, GM, AGM, and corporate can acknowledge; housekeeping cannot", () => {
@@ -134,29 +135,29 @@ test("a changed remark needs a new acknowledgment and a dropped stay stays on fi
 
 test("the home card is bilingual, labeled EXAMPLE, and offers one-tap acknowledge", () => {
   const model = gr.demoModel("MSPWE", TODAY);
-  const en = gr.cardHtml(model, { example: true, lang: "en", actor: desk });
-  const es = gr.cardHtml(model, { example: true, lang: "es", actor: desk });
+  const acked = gr.acknowledge(model, "ex-mspwe-b", desk, "", NOW);
+  const en = gr.cardHtml(acked.model, { example: true, lang: "en", actor: desk });
+  const es = gr.cardHtml(acked.model, { example: true, lang: "es", actor: desk });
   assert.match(en, /id="greqHome"/);
   assert.doesNotMatch(en, /id="grHome"/);
-  assert.match(en, /Guest requests/);
-  assert.match(en, /Arrivals today/);
-  assert.match(en, /In-house/);
+  assert.match(en, /Arrival requests/);
+  assert.doesNotMatch(en, /In-house/);
   assert.match(en, /EXAMPLE/);
   assert.match(en, /No real guests/);
   assert.match(en, /Late checkout/);
   assert.match(en, /Acknowledge/);
-  assert.match(en, /Acknowledged by Jordan Lee/);
   assert.match(en, /Acknowledged \(/);
   assert.match(en, /Rm 118/);
   assert.match(en, /EX-MSPWE-01/);
+  assert.match(en, /Rm 128/);
   assert.doesNotMatch(en, /Quiet room/);
   assert.doesNotMatch(en, /checked out sample/);
-  assert.match(es, /Solicitudes del huésped/);
-  assert.match(es, /Llegadas de hoy/);
-  assert.match(es, /En casa/);
+  assert.doesNotMatch(en, /Extra pillows/);
+  assert.doesNotMatch(en, /Hotel Collect Booking/);
+  assert.match(es, /Solicitudes de llegada/);
+  assert.doesNotMatch(es, /En casa/);
   assert.match(es, /EJEMPLO/);
   assert.match(es, /Confirmar/);
-  assert.match(es, /Enterado por Jordan Lee/);
   assert.match(es, /No hay huéspedes reales/);
   const hidden = gr.cardHtml(model, { example: true, lang: "en", actor: hk });
   assert.equal(gr.canSeeHome(hk.role), false);
@@ -206,4 +207,83 @@ test("migration is additive, hotel-scoped, and keeps the device-token ingest", (
   assert.match(src, /hotelkey_reservation_requests/);
   assert.match(src, /acknowledge_hotelkey_request/);
   assert.doesNotMatch(src, /service_role/);
+  const liveSql = fs.readFileSync(path.join(root, "supabase/migrations/20261130_hotelkey_arrival_request_acks.sql"), "utf8");
+  assert.match(liveSql, /create or replace function public\.acknowledge_hotelkey_reservation\(p_hotel text, p_reservation_id text, p_note text\)/);
+  assert.match(liveSql, /grant execute on function public\.acknowledge_hotelkey_reservation\(text, text, text\) to authenticated/);
+  assert.match(liveSql, /revoke all on function public\.acknowledge_hotelkey_reservation\(text, text, text\) from public, anon/);
+  assert.match(liveSql, /America\/Chicago/);
+  assert.match(liveSql, /status is distinct from 'CHECKED_OUT'/);
+  assert.match(liveSql, /alter publication supabase_realtime add table public\.hotelkey_reservation_request_acks/);
+  assert.match(liveSql, /alter publication supabase_realtime add table public\.guest_requests/);
+  assert.match(liveSql, /alter table public\.hotelkey_reservation_request_acks replica identity full/);
+  assert.match(liveSql, /alter table public\.guest_requests replica identity full/);
+  assert.doesNotMatch(liveSql, /delete from/i);
+  assert.doesNotMatch(liveSql, /drop table/i);
+  assert.doesNotMatch(liveSql, /drop policy/i);
+  assert.match(src, /acknowledge_hotelkey_reservation/);
+  assert.match(src, /postgres_changes/);
+  assert.match(src, /hotelkey_reservation_request_acks/);
+  assert.match(src, /visibilitychange/);
+  assert.match(src, /window\.addEventListener\("focus"/);
+  const qp = fs.readFileSync(path.join(root, "quore-parity.js"), "utf8");
+  assert.match(qp, /table:\s*"guest_requests"/);
+  assert.match(qp, /postgres_changes/);
+  assert.match(qp, /visibilitychange/);
+  assert.match(qp, /qpListen/);
+  const brief = fs.readFileSync(path.join(root, "fd-daily-briefing.js"), "utf8");
+  assert.match(brief, /Arrival requests/);
+  assert.match(brief, /fromGuestRequests/);
+  assert.match(sql, /hotelkey_reservation_request_acks_select/);
+  assert.match(sql, /private\.my_hotels\(\)/);
+});
+
+test("today's arrivals merge into one card and hide checkout, departure, and booking boilerplate", () => {
+  const model = gr.demoModel("MSPWE", TODAY);
+  assert.equal(gr.stripBoilerplate("Hotel Collect Booking - Collect Payment From Guest"), "");
+  assert.equal(gr.stripBoilerplate("EXAMPLE: foam pillows. Hotel Collect Booking"), "EXAMPLE: foam pillows.");
+  const cards = gr.arrivalCards(model);
+  assert.deepEqual(cards.map((card) => card.room), ["118", "128", "204"]);
+  const dup = cards.find((card) => card.room === "128");
+  assert.equal(dup.lines.length, 3);
+  assert.equal(dup.items.length, 1);
+  assert.equal(dup.items[0].text, "EXAMPLE: complimentary parking for this stay.");
+  assert.equal(dup.items[0].lineIds.length, 2);
+  const room118 = cards.find((card) => card.room === "118");
+  assert.equal(room118.items.length, 2);
+  const later = model.lines.find((line) => line.preferenceName === "Quiet room");
+  const departed = Object.assign({}, later, { arrival: TODAY, departure: "2026-11-24", status: "HOLD", active: true });
+  const checkedOut = Object.assign({}, later, { arrival: TODAY, departure: "2026-11-27", status: "CHECKED_OUT", active: true });
+  const inToday = Object.assign({}, later, { arrival: TODAY, departure: "2026-11-27", status: "CHECKED_IN", active: true, preferenceName: "Late checkout" });
+  assert.equal(gr.isArrivalLine(departed, TODAY), false);
+  assert.equal(gr.isArrivalLine(checkedOut, TODAY), false);
+  assert.equal(gr.groupOf(later, TODAY), "");
+  assert.equal(gr.isArrivalLine(inToday, TODAY), true);
+  const one = gr.acknowledge(model, dup.items[0].lineIds[0], desk, "", NOW);
+  assert.equal(one.ok, true);
+  assert.ok(one.added.length >= 2);
+  assert.equal(gr.isCardAcknowledged(gr.cardForId(one.model, dup.id), one.model.acks), true);
+  assert.equal(gr.unackedCount(one.model), gr.unackedCount(model) - 1);
+  const html = gr.cardHtml(model, { example: true, lang: "en", actor: desk });
+  assert.equal((html.match(/complimentary parking for this stay/g) || []).length, 1);
+  assert.doesNotMatch(html, /Hotel Collect Booking/);
+});
+
+test("a remote acknowledgment updates the live list and realtime stays off in tests", () => {
+  const row = {
+    request_id: "ex-mspwe-arr-book",
+    hotel: "MSPWE",
+    content_hash: "abc",
+    acknowledged_name: "Chris (EX)",
+    acknowledged_at: NOW,
+    note: ""
+  };
+  const next = gr.applyAckRow([], row);
+  assert.equal(next.length, 1);
+  assert.equal(next[0].requestId, "ex-mspwe-arr-book");
+  assert.equal(next[0].acknowledgedName, "Chris (EX)");
+  const again = gr.applyAckRow(next, Object.assign({}, row, { note: "EXAMPLE note" }));
+  assert.equal(again.length, 1);
+  assert.equal(again[0].note, "EXAMPLE note");
+  assert.equal(gr.startRealtime("MSPWE"), null);
+  gr.stopRealtime();
 });

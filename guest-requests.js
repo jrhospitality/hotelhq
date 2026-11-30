@@ -56,6 +56,22 @@
     var text = trim(value);
     return text.length > max ? text.slice(0, max) : text;
   }
+  var BOILERPLATE = /hotel\s+collect\s+booking(?:\s*[-–—:]\s*collect\s+payment\s+from\s+guest)?/ig;
+  var REMARK_KINDS = { remarks: 1, stay_remarks: 1, billing_remarks: 1 };
+  function stripBoilerplate(text) {
+    var t = trim(text);
+    if (!t) return "";
+    t = t.replace(BOILERPLATE, " ");
+    t = t.replace(/\s{2,}/g, " ");
+    t = trim(t).replace(/^[-–—,;:\s]+|[-–—,;:\s]+$/g, "");
+    return trim(t);
+  }
+  function isRemarkKind(kind) { return !!REMARK_KINDS[kind]; }
+  function itemText(line) {
+    if (!line) return "";
+    if (line.kind === "preference") return trim(line.preferenceName);
+    return stripBoilerplate(line.text);
+  }
   function isCorporate(role) {
     return role === "Above Property" || role === "above_property" || role === "JR Corporate" || role === "corporate";
   }
@@ -211,11 +227,14 @@
     line.contentHash = contentHash(line);
     return line;
   }
+  function isArrivalLine(line, today) {
+    if (!line || line.active === false) return false;
+    if (String(line.status || "").toUpperCase() === "CHECKED_OUT") return false;
+    if (line.departure && today && line.departure < today) return false;
+    return line.arrival === today;
+  }
   function groupOf(line, today) {
-    if (!line || line.active === false) return "";
-    if (line.status === "CHECKED_IN") return "inhouse";
-    if (line.status === "HOLD" && line.arrival === today) return "arrival";
-    return "";
+    return isArrivalLine(line, today) ? "arrival" : "";
   }
   function ackFor(line, acks) {
     var found = null;
@@ -229,12 +248,9 @@
   }
   function isAcknowledged(line, acks) { return !!ackFor(line, acks); }
   function unackedCount(model) {
-    var today = model.today;
     var n = 0;
-    (model.lines || []).forEach(function (line) {
-      if (line.hotel !== model.hotel) return;
-      if (!groupOf(line, today)) return;
-      if (!isAcknowledged(line, model.acks)) n += 1;
+    arrivalCards(model).forEach(function (card) {
+      if (!isCardAcknowledged(card, model.acks)) n += 1;
     });
     return n;
   }
@@ -315,6 +331,9 @@
       sampleLine(hotel, { id: "arr-pref", res: "a", conf: "01", room: "118", arrival: today, departure: out, status: "HOLD", kind: "preference", preferenceId: "ex-late", preferenceName: "Late checkout", category: "STAY" }),
       sampleLine(hotel, { id: "arr-rem", res: "a", conf: "01", room: "118", arrival: today, departure: out, status: "HOLD", kind: "remarks", text: "EXAMPLE: high floor if one is open." }),
       sampleLine(hotel, { id: "arr-book", res: "b", conf: "02", room: "204", arrival: today, departure: out, status: "HOLD", kind: "booking_remarks", text: "EXAMPLE: sample booking note, not a real guest." }),
+      sampleLine(hotel, { id: "arr-dup-rem", res: "g", conf: "07", room: "128", arrival: today, departure: out, status: "HOLD", kind: "remarks", text: "EXAMPLE: complimentary parking for this stay." }),
+      sampleLine(hotel, { id: "arr-dup-stay", res: "g", conf: "07", room: "128", arrival: today, departure: out, status: "HOLD", kind: "stay_remarks", text: "EXAMPLE: complimentary parking for this stay." }),
+      sampleLine(hotel, { id: "arr-dup-bill", res: "g", conf: "07", room: "128", arrival: today, departure: out, status: "HOLD", kind: "billing_remarks", text: "Hotel Collect Booking - Collect Payment From Guest" }),
       sampleLine(hotel, { id: "in-pref", res: "c", conf: "03", room: "312", arrival: inDate, departure: out, status: "CHECKED_IN", kind: "preference", preferenceId: "ex-pillow", preferenceName: "Extra pillows", category: "HOUSEKEEPING" }),
       sampleLine(hotel, { id: "in-diet", res: "c", conf: "03", room: "312", arrival: inDate, departure: out, status: "CHECKED_IN", kind: "preference", preferenceId: "ex-nuts", preferenceName: "No nuts", category: "DIETARY" }),
       sampleLine(hotel, { id: "in-stay", res: "d", conf: "04", room: "318", arrival: inDate, departure: out, status: "CHECKED_IN", kind: "stay_remarks", text: "EXAMPLE: foam pillows on the bed." }),
@@ -373,33 +392,149 @@
     if (isCorporate(actor.role)) return true;
     return !!actor.hotel && actor.hotel === line.hotel;
   }
-  function acknowledge(model, id, actor, note, nowIso) {
-    var line = (model.lines || []).filter(function (row) { return String(row.id) === String(id); })[0];
-    if (!line || line.active === false || !groupOf(line, model.today)) return { ok: false, error: "missing" };
-    if (!canAckLine(actor, line)) return { ok: false, error: "denied" };
-    var text = clip(note, 500);
-    var existing = ackFor(line, model.acks);
-    var nextAcks = (model.acks || []).slice();
-    if (existing) {
-      if (!existing.note && text) {
-        nextAcks = nextAcks.map(function (ack) {
-          if (ack === existing) return Object.assign({}, ack, { note: text });
-          return ack;
+  function arrivalCards(model) {
+    var today = model && model.today;
+    var hotel = model && model.hotel;
+    var groups = {};
+    var order = [];
+    ((model && model.lines) || []).forEach(function (line) {
+      if (!line || (hotel && line.hotel && line.hotel !== hotel)) return;
+      if (!isArrivalLine(line, today)) return;
+      var key = line.reservationId || ("id:" + line.id);
+      var card = groups[key];
+      if (!card) {
+        card = {
+          id: line.reservationId || String(line.id),
+          hotel: line.hotel,
+          reservationId: line.reservationId,
+          confirmation: line.confirmation,
+          room: line.room,
+          arrival: line.arrival,
+          departure: line.departure,
+          status: line.status,
+          example: !!line.example,
+          lines: [],
+          items: []
+        };
+        groups[key] = card;
+        order.push(card);
+      } else {
+        if (line.example) card.example = true;
+        if (!card.room && line.room) card.room = line.room;
+        if (!card.confirmation && line.confirmation) card.confirmation = line.confirmation;
+      }
+      card.lines.push(line);
+      var text = itemText(line);
+      if (!text) return;
+      var match = null;
+      if (isRemarkKind(line.kind)) {
+        card.items.forEach(function (item) {
+          if (match) return;
+          if (isRemarkKind(item.kind) && trim(item.text).toLowerCase() === text.toLowerCase()) match = item;
         });
       }
-      return { ok: true, ack: existing.note || !text ? existing : Object.assign({}, existing, { note: text }), model: { hotel: model.hotel, today: model.today, lines: model.lines, acks: nextAcks, example: model.example } };
+      if (match) {
+        match.lineIds.push(line.id);
+        match.lines.push(line);
+        return;
+      }
+      card.items.push({
+        kind: line.kind,
+        text: text,
+        preferenceName: line.preferenceName || "",
+        preferenceId: line.preferenceId || "",
+        category: line.category || "",
+        lineIds: [line.id],
+        lines: [line]
+      });
+    });
+    return order.filter(function (card) { return card.items.length; }).sort(function (a, b) {
+      var ar = parseInt(a.room, 10);
+      var br = parseInt(b.room, 10);
+      if (ar !== br && isFinite(ar) && isFinite(br)) return ar - br;
+      return String(a.room).localeCompare(String(b.room)) || String(a.confirmation).localeCompare(String(b.confirmation));
+    });
+  }
+  function cardForId(model, id) {
+    var key = String(id == null ? "" : id);
+    var found = null;
+    arrivalCards(model).forEach(function (card) {
+      if (found) return;
+      if (String(card.id) === key || String(card.reservationId) === key) {
+        found = card;
+        return;
+      }
+      (card.lines || []).forEach(function (line) {
+        if (String(line.id) === key) found = card;
+      });
+    });
+    return found;
+  }
+  function ackForItem(item, acks) {
+    var found = null;
+    (item && item.lines || []).forEach(function (line) {
+      if (found) return;
+      found = ackFor(line, acks);
+    });
+    return found;
+  }
+  function cardAck(card, acks) {
+    if (!card || !card.items || !card.items.length) return null;
+    var first = null;
+    var i = 0;
+    for (i = 0; i < card.items.length; i++) {
+      var ack = ackForItem(card.items[i], acks);
+      if (!ack) return null;
+      if (!first) first = ack;
     }
-    var ack = {
-      requestId: line.id,
-      hotel: line.hotel,
-      contentHash: line.contentHash,
-      acknowledgedBy: actor.id || "",
-      acknowledgedName: actor.name || "",
-      note: text,
-      acknowledgedAt: nowIso
+    return first;
+  }
+  function isCardAcknowledged(card, acks) { return !!cardAck(card, acks); }
+  function ackKey(ack) {
+    if (!ack) return "";
+    return String(ack.requestId) + ":" + String(ack.contentHash || "");
+  }
+  function acknowledge(model, id, actor, note, nowIso) {
+    var card = cardForId(model, id);
+    if (!card || !card.lines || !card.lines.length) return { ok: false, error: "missing" };
+    if (!canAckLine(actor, card.lines[0])) return { ok: false, error: "denied" };
+    var text = clip(note, 500);
+    var nextAcks = (model.acks || []).slice();
+    var added = [];
+    var last = null;
+    card.lines.forEach(function (line) {
+      var existing = ackFor(line, nextAcks);
+      if (existing) {
+        if (!existing.note && text) {
+          nextAcks = nextAcks.map(function (ack) {
+            if (ack !== existing) return ack;
+            last = Object.assign({}, ack, { note: text });
+            return last;
+          });
+          added.push(last);
+        } else {
+          last = existing;
+        }
+        return;
+      }
+      last = {
+        requestId: line.id,
+        hotel: line.hotel,
+        contentHash: line.contentHash,
+        acknowledgedBy: actor.id || "",
+        acknowledgedName: actor.name || "",
+        note: text,
+        acknowledgedAt: nowIso
+      };
+      nextAcks.push(last);
+      added.push(last);
+    });
+    return {
+      ok: true,
+      ack: last,
+      added: added,
+      model: { hotel: model.hotel, today: model.today, lines: model.lines, acks: nextAcks, example: model.example }
     };
-    nextAcks.push(ack);
-    return { ok: true, ack: ack, model: { hotel: model.hotel, today: model.today, lines: model.lines, acks: nextAcks, example: model.example } };
   }
   function fmtWhen(iso, lang) {
     if (!iso) return "";
@@ -447,13 +582,25 @@
     });
     return buckets;
   }
-  function rowHtml(line, model, opts) {
+  function cardTitle(card, lang) {
+    var first = (card.items || [])[0];
+    var extra = first ? first.text : "";
+    return tx(lang, "Rm", "Hab.") + " " + (card.room || "—") + (extra ? " · " + extra : "");
+  }
+  function rowHtml(card, model, opts) {
     var lang = opts.lang === "es" ? "es" : "en";
-    var ack = ackFor(line, model.acks);
-    var id = safeId(line.id);
-    var example = opts.example ? " <span class=\"ex\">" + esc(tx(lang, "EXAMPLE", "EJEMPLO")) + "</span>" : "";
-    var meta = "<p class=\"greq-meta\"><b>" + esc(tx(lang, "Rm", "Hab.")) + " " + esc(line.room || "—") + "</b> · " + esc(line.confirmation || "—") + example + "</p>";
-    var body = "<p class=\"greq-label\">" + esc(labelOf(line, lang)) + "</p><p class=\"greq-kind\">" + esc(kindOf(line, lang)) + "</p>";
+    var ack = cardAck(card, model.acks);
+    var id = safeId(card.id || card.reservationId);
+    var example = (opts.example || card.example) ? " <span class=\"ex\">" + esc(tx(lang, "EXAMPLE", "EJEMPLO")) + "</span>" : "";
+    var meta = "<p class=\"greq-meta\"><b>" + esc(tx(lang, "Rm", "Hab.")) + " " + esc(card.room || "—") + "</b> · " + esc(card.confirmation || "—") + example + "</p>";
+    var body = (card.items || []).map(function (item) {
+      var kindLine = kindOf({
+        kind: item.kind,
+        category: item.category,
+        preferenceName: item.preferenceName
+      }, lang);
+      return "<p class=\"greq-label\">" + esc(item.text) + "</p><p class=\"greq-kind\">" + esc(kindLine) + "</p>";
+    }).join("");
     var foot = "";
     if (ack) {
       var byline = (ackFold() && ackFold().byline)
@@ -461,7 +608,7 @@
         : (tx(lang, "Acknowledged", "Confirmado") + " · " + (ack.acknowledgedName || tx(lang, "Staff", "Personal")) + " · " + fmtWhen(ack.acknowledgedAt, lang));
       foot = "<p class=\"greq-done\">" + esc(byline) + "</p>";
       if (ack.note) foot += "<p class=\"greq-acknote\">" + esc(ack.note) + "</p>";
-    } else if (opts.actor && canAckLine(opts.actor, line) && id) {
+    } else if (opts.actor && card.lines && card.lines[0] && canAckLine(opts.actor, card.lines[0]) && id) {
       foot = "<label class=\"greq-note-lab\">" + esc(tx(lang, "Note (optional)", "Nota (opcional)")) +
         "<input id=\"grNote-" + id + "\" maxlength=\"500\" autocomplete=\"off\"></label>" +
         "<button type=\"button\" class=\"btn greq-ack\" onclick=\"grAck('" + id + "')\">" + esc(tx(lang, "Acknowledge", "Confirmar")) + "</button>";
@@ -471,7 +618,7 @@
       return ackFold().compactRow({
         id: id,
         icon: "✓",
-        title: (tx(lang, "Rm", "Hab.") + " " + (line.room || "—") + " · " + (labelOf(line, lang) || "")),
+        title: cardTitle(card, lang),
         ack: { by: ack.acknowledgedName, at: ack.acknowledgedAt },
         fullHtml: inner,
         lang: lang
@@ -479,31 +626,31 @@
     }
     return "<article class=\"greq-row" + (ack ? " greq-is-done" : "") + "\" data-gr=\"" + esc(id) + "\">" + inner + "</article>";
   }
-  function sectionHtml(title, rows, model, opts, lang) {
+  function sectionHtml(title, cards, model, opts, lang) {
     lang = lang === "es" ? "es" : "en";
     var open = [];
     var done = [];
-    (rows || []).forEach(function (line) {
-      if (isAcknowledged(line, model.acks)) done.push(line);
-      else open.push(line);
+    (cards || []).forEach(function (card) {
+      if (isCardAcknowledged(card, model.acks)) done.push(card);
+      else open.push(card);
     });
     if (!open.length && !done.length) {
-      return "<h4>" + esc(title) + "</h4><p class=\"greq-empty\">" + esc(tx(lang, "None right now.", "Ninguna ahora.")) + "</p>";
+      return "<p class=\"greq-empty\">" + esc(tx(lang, "None right now.", "Ninguna ahora.")) + "</p>";
     }
-    var openHtml = open.map(function (line) { return rowHtml(line, model, opts); }).join("");
+    var openHtml = open.map(function (card) { return rowHtml(card, model, opts); }).join("");
     var doneHtml = "";
     if (done.length && ackFold() && ackFold().group) {
-      doneHtml = ackFold().group(done.map(function (line) { return rowHtml(line, model, opts); }).join(""), done.length, lang);
+      doneHtml = ackFold().group(done.map(function (card) { return rowHtml(card, model, opts); }).join(""), done.length, lang);
     } else {
-      doneHtml = done.map(function (line) { return rowHtml(line, model, opts); }).join("");
+      doneHtml = done.map(function (card) { return rowHtml(card, model, opts); }).join("");
     }
-    return "<h4>" + esc(title) + "</h4>" + openHtml + doneHtml;
+    return (title ? "<h4>" + esc(title) + "</h4>" : "") + openHtml + doneHtml;
   }
   function cardHtml(model, opts) {
     opts = opts || {};
     var lang = opts.lang === "es" ? "es" : "en";
     var count = unackedCount(model);
-    var groups = grouped(model);
+    var cards = arrivalCards(model);
     var banner = "";
     if (opts.example || model.example) {
       banner = "<p class=\"greq-sample\"><span class=\"ex\">" + esc(tx(lang, "EXAMPLE", "EJEMPLO")) + "</span> " +
@@ -514,12 +661,11 @@
       : (opts.message === "save"
         ? "<p class=\"greq-empty\">" + esc(tx(lang, "Could not save the acknowledgment.", "No se pudo guardar la confirmación.")) + "</p>"
         : "");
-    return "<section class=\"greq-card\" id=\"greqHome\"><div class=\"greq-hd\"><h3>" + esc(tx(lang, "Guest requests", "Solicitudes del huésped")) + "</h3>" +
+    return "<section class=\"greq-card\" id=\"greqHome\"><div class=\"greq-hd\"><h3>" + esc(tx(lang, "Arrival requests", "Solicitudes de llegada")) + "</h3>" +
       "<span class=\"qt-badge\" id=\"grCount\">" + count + "</span></div>" +
       "<p class=\"greq-count\">" + esc(count + " " + tx(lang, "unacknowledged", "sin confirmar")) + "</p>" +
       banner + err +
-      sectionHtml(tx(lang, "Arrivals today", "Llegadas de hoy"), groups.arrival, model, opts, lang) +
-      sectionHtml(tx(lang, "In-house", "En casa"), groups.inhouse, model, opts, lang) +
+      sectionHtml("", cards, model, opts, lang) +
       "</section>";
   }
   function currentActor() {
@@ -599,13 +745,48 @@
     }
     return cardHtml({ hotel: hotel, today: todayIso(), lines: liveLines, acks: liveAcks }, { lang: lang, actor: actor, message: liveMessage });
   }
-  function ensureLive(hotel) {
-    if (liveHotel === hotel && (liveState === "loading" || liveState === "ready" || liveState === "error")) return;
+  function applyAckRow(acks, row) {
+    var list = (acks || []).slice();
+    if (!row) return list;
+    var next = {
+      requestId: row.request_id != null ? row.request_id : row.requestId,
+      hotel: row.hotel || "",
+      contentHash: row.content_hash || row.contentHash || "",
+      acknowledgedName: row.acknowledged_name || row.acknowledgedName || "",
+      acknowledgedAt: row.acknowledged_at || row.acknowledgedAt || "",
+      note: row.note || ""
+    };
+    if (next.requestId == null || next.requestId === "") return list;
+    list = list.filter(function (ack) {
+      return !(String(ack.requestId) === String(next.requestId) && ack.contentHash === next.contentHash);
+    });
+    list.push(next);
+    return list;
+  }
+  var liveChannel = null;
+  var focusBound = false;
+  var fetchTimer = 0;
+  function paintViews() {
+    paintCard();
+    try {
+      if (root.HHQFdBrief && typeof root.HHQFdBrief.paint === "function") root.HHQFdBrief.paint();
+    } catch (e) {}
+    try { if (typeof render === "function") render(); } catch (e2) {}
+  }
+  function loadLive(hotel, force) {
+    if (!hotelOk(hotel)) return;
+    if (!force && liveHotel === hotel && (liveState === "loading" || liveState === "ready" || liveState === "error")) {
+      startRealtime(hotel);
+      return;
+    }
+    var keep = liveHotel === hotel && liveState === "ready";
     liveHotel = hotel;
-    liveState = "loading";
-    liveLines = [];
-    liveAcks = [];
-    liveMessage = "";
+    if (!keep) {
+      liveState = "loading";
+      liveLines = [];
+      liveAcks = [];
+      liveMessage = "";
+    }
     if (typeof sb === "undefined" || !sb || !sb.from) {
       liveState = "error";
       return;
@@ -618,19 +799,76 @@
       var req = pair[0] || {};
       var ack = pair[1] || {};
       if (req.error || ack.error) {
-        liveState = "error";
+        if (!keep) liveState = "error";
       } else {
         var model = rowsFromLive(hotel, req.data || [], ack.data || []);
         liveLines = model.lines;
         liveAcks = model.acks;
         liveState = "ready";
+        liveMessage = "";
       }
-      try { if (typeof render === "function") render(); } catch (e) {}
+      startRealtime(hotel);
+      paintViews();
     }, function () {
       if (liveHotel !== hotel) return;
-      liveState = "error";
-      try { if (typeof render === "function") render(); } catch (e2) {}
+      if (!keep) liveState = "error";
+      startRealtime(hotel);
+      paintViews();
     });
+  }
+  function ensureLive(hotel) { loadLive(hotel, false); }
+  function stopRealtime() {
+    if (liveChannel && root.sb && typeof root.sb.removeChannel === "function") {
+      try { root.sb.removeChannel(liveChannel); } catch (e) {}
+    }
+    liveChannel = null;
+  }
+  function startRealtime(hotel) {
+    if (demoUi()) return null;
+    if (!hotelOk(hotel) || !root.sb || typeof root.sb.channel !== "function") return null;
+    if (liveChannel && liveChannel._hhqHotel === hotel) return liveChannel;
+    stopRealtime();
+    var ch = root.sb.channel("hhq-hk-requests-" + hotel);
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "hotelkey_reservation_request_acks", filter: "hotel=eq." + hotel }, function (payload) {
+      var row = payload && (payload.new || payload.old);
+      if (!row) return;
+      if (payload.eventType === "DELETE") {
+        liveAcks = liveAcks.filter(function (ack) {
+          return String(ack.requestId) !== String(row.request_id);
+        });
+      } else {
+        liveAcks = applyAckRow(liveAcks, row);
+      }
+      paintViews();
+    });
+    ch.on("postgres_changes", { event: "*", schema: "public", table: "hotelkey_reservation_requests", filter: "hotel=eq." + hotel }, function () {
+      scheduleLiveFetch(hotel);
+    });
+    ch.subscribe();
+    ch._hhqHotel = hotel;
+    liveChannel = ch;
+    bindFocusRefresh();
+    return ch;
+  }
+  function scheduleLiveFetch(hotel) {
+    if (fetchTimer) clearTimeout(fetchTimer);
+    fetchTimer = setTimeout(function () {
+      fetchTimer = 0;
+      loadLive(hotel || liveHotel, true);
+    }, 250);
+  }
+  function onAppFocus() {
+    if (demoUi()) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (liveHotel) loadLive(liveHotel, true);
+  }
+  function bindFocusRefresh() {
+    if (focusBound || typeof document === "undefined") return;
+    focusBound = true;
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") onAppFocus();
+    });
+    if (typeof window !== "undefined") window.addEventListener("focus", onAppFocus);
   }
   function resetDemo() { sessionAcks = {}; }
 
@@ -641,6 +879,15 @@
     contentHash: contentHash,
     normalizeLine: normalizeLine,
     groupOf: groupOf,
+    isArrivalLine: isArrivalLine,
+    stripBoilerplate: stripBoilerplate,
+    arrivalCards: arrivalCards,
+    cardForId: cardForId,
+    isCardAcknowledged: isCardAcknowledged,
+    applyAckRow: applyAckRow,
+    startRealtime: startRealtime,
+    stopRealtime: stopRealtime,
+    bindFocusRefresh: bindFocusRefresh,
     isAcknowledged: isAcknowledged,
     unackedCount: unackedCount,
     applySnapshot: applySnapshot,
@@ -679,6 +926,41 @@
     if (holder.firstElementChild) current.replaceWith(holder.firstElementChild);
   }
 
+  function rememberSessionAcks(added) {
+    (added || []).forEach(function (ack) {
+      if (!ack) return;
+      sessionAcks[ackKey(ack)] = ack;
+    });
+  }
+  function applyRpcAck(row, actor) {
+    if (!row) return;
+    liveAcks = applyAckRow(liveAcks, {
+      request_id: row.id != null ? row.id : row.request_id,
+      hotel: row.hotel,
+      content_hash: row.content_hash,
+      acknowledged_name: row.acknowledged_name || (actor && actor.name) || "",
+      acknowledged_at: row.acknowledged_at || new Date().toISOString(),
+      note: row.note || ""
+    });
+  }
+  function ackLiveLines(ids, note, actor) {
+    return Promise.all((ids || []).map(function (id) {
+      return sb.rpc("acknowledge_hotelkey_request", { p_id: Number(id), p_note: note });
+    })).then(function (parts) {
+      var ok = false;
+      (parts || []).forEach(function (res) {
+        if (res && !res.error && res.data) {
+          ok = true;
+          applyRpcAck(res.data, actor);
+        }
+      });
+      liveMessage = ok ? "" : "save";
+      paintViews();
+    }, function () {
+      liveMessage = "save";
+      paintViews();
+    });
+  }
   root.grAck = function (id) {
     var safe = safeId(id);
     if (!safe) return;
@@ -688,40 +970,38 @@
     if (demoUi()) {
       var hotel = viewHotel(actor);
       var result = acknowledge(demoModel(hotel, todayIso()), safe, actor, note, new Date().toISOString());
-      if (result.ok) sessionAcks[safe] = result.ack;
-      paintCard();
+      if (result.ok) rememberSessionAcks(result.added && result.added.length ? result.added : [result.ack]);
+      paintViews();
       return;
     }
     if (typeof sb === "undefined" || !sb || !sb.rpc) return;
-    var numeric = Number(safe);
-    if (!isFinite(numeric)) return;
-    sb.rpc("acknowledge_hotelkey_request", { p_id: numeric, p_note: note }).then(function (res) {
-      if (!res || res.error || !res.data) {
-        liveMessage = "save";
-      } else {
+    var hotelNow = viewHotel(actor);
+    var card = cardForId({ hotel: hotelNow, today: todayIso(), lines: liveLines, acks: liveAcks }, safe);
+    var lineIds = (card && card.lines || []).map(function (line) { return line.id; }).filter(function (lid) {
+      return isFinite(Number(lid));
+    });
+    sb.rpc("acknowledge_hotelkey_reservation", { p_hotel: hotelNow, p_reservation_id: safe, p_note: note }).then(function (res) {
+      var rows = res && res.data && (res.data.acks || (res.data.id ? [res.data] : []));
+      if (res && !res.error && rows && rows.length) {
         liveMessage = "";
-        liveAcks = liveAcks.filter(function (ack) {
-          return !(String(ack.requestId) === String(res.data.id) && ack.contentHash === res.data.content_hash);
-        });
-        liveAcks.push({
-          requestId: res.data.id,
-          hotel: res.data.hotel,
-          contentHash: res.data.content_hash,
-          acknowledgedName: res.data.acknowledged_name || actor.name || "",
-          acknowledgedAt: res.data.acknowledged_at || new Date().toISOString(),
-          note: res.data.note || ""
-        });
+        rows.forEach(function (row) { applyRpcAck(row, actor); });
+        paintViews();
+        return;
       }
-      paintCard();
-    }, function () {
+      if (lineIds.length) return ackLiveLines(lineIds, note, actor);
       liveMessage = "save";
-      paintCard();
+      paintViews();
+    }, function () {
+      if (lineIds.length) return ackLiveLines(lineIds, note, actor);
+      liveMessage = "save";
+      paintViews();
     });
   };
 
   if (typeof document === "undefined") return;
   if (typeof I18N !== "undefined" && I18N.es) {
     I18N.es["Guest requests"] = "Solicitudes del huésped";
+    I18N.es["Arrival requests"] = "Solicitudes de llegada";
     I18N.es["Arrivals today"] = "Llegadas de hoy";
     I18N.es["In-house"] = "En casa";
     I18N.es.Acknowledge = "Confirmar";

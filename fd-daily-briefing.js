@@ -8,7 +8,7 @@
   var TZ = "America/Chicago";
   var ACK_KEY = "jrportal_fd_brief_acks_v1";
   var ELITE = /\b(diamond|titanium|ambassador|platinum|globalist|spire|lifetime|elite)\b/i;
-  var KINDS = ["notes", "vips", "meetings", "groups", "shuttle", "requests", "ooo", "weather", "events"];
+  var KINDS = ["notes", "requests", "vips", "meetings", "groups", "shuttle", "ooo", "weather", "events"];
   var LABELS = {
     title: ["Daily briefing", "Informe diario"],
     notes: ["Shift notes", "Notas de turno"],
@@ -16,7 +16,7 @@
     meetings: ["Meeting rooms", "Salones"],
     groups: ["Groups", "Grupos"],
     shuttle: ["Shuttle runs", "Viajes de shuttle"],
-    requests: ["Guest requests", "Solicitudes"],
+    requests: ["Arrival requests", "Solicitudes de llegada"],
     ooo: ["Out of order", "Fuera de servicio"],
     weather: ["Weather", "Clima"],
     events: ["Events", "Eventos"],
@@ -202,15 +202,47 @@
       });
     }
     push("notes", input.notes);
+    push("requests", input.requests);
     push("vips", input.vips);
     push("meetings", input.meetings);
     push("groups", input.groups);
     push("shuttle", input.shuttle);
-    push("requests", input.requests);
     push("ooo", input.ooo);
     push("weather", input.weather);
     push("events", input.events);
     return out;
+  }
+  function fromGuestRequests(model) {
+    var G = root.GuestRequests;
+    if (!model) return [];
+    var cards = G && G.arrivalCards ? G.arrivalCards(model) : [];
+    return cards.map(function (card) {
+      var acked = G && G.isCardAcknowledged ? G.isCardAcknowledged(card, model.acks) : false;
+      var label = (card.items || []).map(function (it) { return it.text; }).filter(Boolean).join(" · ");
+      var lineText = "Rm " + (card.room || "—") + (label ? " · " + label : "");
+      var by = "";
+      var at = "";
+      if (acked) {
+        (card.items || []).forEach(function (it) {
+          (it.lines || []).forEach(function (line) {
+            if (by) return;
+            (model.acks || []).forEach(function (ack) {
+              if (by) return;
+              if (String(ack.requestId) === String(line.id) && ack.contentHash === line.contentHash) {
+                by = ack.acknowledgedName || "";
+                at = ack.acknowledgedAt || "";
+              }
+            });
+          });
+        });
+      }
+      return item("gr-" + card.id, lineText, {
+        room: card.room,
+        unread: !acked,
+        ack: acked ? { by: by, at: at } : null,
+        example: !!card.example
+      });
+    });
   }
   function openCount(secs) {
     return (secs || []).reduce(function (n, sec) { return n + (Number(sec.count) || 0); }, 0);
@@ -277,7 +309,8 @@
     sections: sections,
     openCount: openCount,
     cardHtml: cardHtml,
-    chicagoYmd: chicagoYmd
+    chicagoYmd: chicagoYmd,
+    fromGuestRequests: fromGuestRequests
   };
   root.HHQFdBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -415,19 +448,10 @@
       if (G.currentModel) model = G.currentModel(hotel);
       else if (demoUi() && G.demoModel) model = G.demoModel(hotel, chicagoYmd());
       if (!model) return [];
-      var out = [];
-      (model.lines || []).forEach(function (line) {
-        if (line.hotel && line.hotel !== hotel) return;
-        var group = G.groupOf ? G.groupOf(line, model.today || chicagoYmd()) : "";
-        if (!group) return;
-        var acked = G.isAcknowledged ? G.isAcknowledged(line, model.acks) : false;
-        var label = line.preferenceName || line.kind || "";
-        var lineText = (L("Rm", "Hab.") + " " + (line.room || "—") + (label ? " · " + label : ""));
-        out.push(item("gr-" + line.id, lineText, {
-          room: line.room, unread: !acked, ack: acked ? { by: "", at: "" } : null, example: !!line.example
-        }));
+      return fromGuestRequests(model).map(function (row) {
+        row.line = String(row.line || "").replace(/^Rm /, L("Rm", "Hab.") + " ");
+        return row;
       });
-      return out;
     } catch (e) { return []; }
   }
   function collectOoo(hotel) {
@@ -619,6 +643,7 @@
     }, function () {});
   }
   api.refresh = loadLive;
+  api.paint = paint;
 
   var css = document.createElement("style");
   css.textContent = [
