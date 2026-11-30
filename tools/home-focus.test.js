@@ -90,6 +90,7 @@ test("front desk home puts tips, sales leads, guest requests, and new request af
   assert.equal(home.isFrontDeskRole("Housekeeper"), false);
   assert.equal(home.slotFor("slHome"), "more");
   assert.equal(home.slotFor("hhqUrgent"), "urgent");
+  assert.equal(home.slotFor("hhqFdBrief"), "briefing");
   const tips = home.fdTipsHtml();
   const neu = home.fdNewRequestHtml();
   assert.match(tips, /id="hhqFdTips"/);
@@ -101,4 +102,11 @@ test("front desk home puts tips, sales leads, guest requests, and new request af
   assert.equal(home.isShuttleStatus({ nodeType: 1, id: "shutLive", className: "", querySelector: () => null }), true);
   assert.equal(home.isShuttleStatus({ nodeType: 1, id: "opsList", className: "card", querySelector: () => null }), false);
   assert.equal(home.isPtsSurface({ nodeType: 1, id: "hhqPts", className: "", outerHTML: "", textContent: "" }), true);
+});
+
+test("front desk daily briefing script loads before home-focus", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const brief = html.indexOf('src="fd-daily-briefing.js"');
+  const focus = html.indexOf('src="home-focus.js"');
+  assert.ok(brief > 0 && focus > brief);
 });

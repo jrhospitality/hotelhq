@@ -647,6 +647,10 @@
     exampleLines: exampleLines,
     exampleAcks: exampleAcks,
     demoModel: demoModel,
+    currentModel: function (hotel) {
+      if (demoUi()) return demoModel(hotel, todayIso());
+      return { hotel: hotel, today: todayIso(), lines: liveLines, acks: liveAcks };
+    },
     rowsFromLive: rowsFromLive,
     canSeeHome: canSeeHome,
     canAcknowledge: canAcknowledge,
