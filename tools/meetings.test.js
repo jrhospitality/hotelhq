@@ -41,14 +41,21 @@ test("hotel clock and feature key", () => {
   assert.equal(mt.fmtPhone("5550100142"), "(555) 010-0142");
 });
 
-test("only front desk and managers see the calendar", () => {
+test("staff can view the calendar and only front desk and managers can edit", () => {
   ["Front Desk", "AGM", "GM", "JR Corporate", "Above Property"].forEach((role) => {
     assert.equal(mt.canSeeCalendar(role), true, role);
     assert.equal(mt.canEdit(role), true, role);
   });
   ["House Person", "Housekeeping", "Maintenance", "Breakfast Attendant", "Housekeeper"].forEach((role) => {
-    assert.equal(mt.canSeeCalendar(role), false, role);
+    assert.equal(mt.canSeeCalendar(role), true, role);
+    assert.equal(mt.canEdit(role), false, role);
+    assert.equal(mt.canOverride(role), false, role);
   });
+  assert.equal(mt.canSeeCalendar(""), false);
+  assert.equal(mt.canOverride("GM"), true);
+  assert.equal(mt.canOverride("JR Corporate"), true);
+  assert.equal(mt.canOverride("AGM"), false);
+  assert.equal(mt.canOverride("Front Desk"), false);
   assert.equal(mt.canBill("Front Desk"), false);
   assert.equal(mt.canBill("AGM"), true);
   assert.equal(mt.canBill("GM"), true);
@@ -219,13 +226,14 @@ test("assignee fallback and an advance assignee", () => {
   assert.equal(house.dept, "housekeeping");
 });
 
-test("pages hide billing and the calendar from the wrong roles", () => {
+test("pages hide billing and edit controls from the wrong roles", () => {
   const state = swept().state;
   const base = { now: NOW, hotel: "MSPAM", lang: "en", ui: { screen: "cal", view: "day", date: "2026-10-29" } };
-  const denied = mt.renderPage(state, Object.assign({ actor: hp }, base));
-  assert.match(denied, /id="mtDenied"/);
-  assert.equal(denied.includes("Sample Midwest Training"), false);
-  assert.equal(denied.includes("Sample invoice"), false);
+  const viewed = mt.renderPage(state, Object.assign({ actor: hp }, base));
+  assert.equal(viewed.includes("id=\"mtDenied\""), false);
+  assert.match(viewed, /Sample Midwest Training/);
+  assert.equal(viewed.includes("id=\"mtNew\""), false);
+  assert.equal(viewed.includes("Sample invoice"), false);
   assert.equal(mt.renderHome(state, { actor: bf, now: NOW, hotel: "MSPAM", lang: "en", on: true }), "");
   assert.equal(mt.renderHome(state, { actor: hk, now: NOW, hotel: "MSPAM", lang: "en", on: true }), "");
   assert.equal(mt.renderHome(state, { actor: maint, now: NOW, hotel: "MSPAM", lang: "en", on: true }), "");

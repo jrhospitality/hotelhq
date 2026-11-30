@@ -399,8 +399,9 @@
     if (!Meetings) return [];
     try {
       var state = Meetings.currentState ? Meetings.currentState() : (Meetings.buildDemo ? Meetings.buildDemo(new Date().toISOString()) : null);
-      if (!state || !Meetings.dayEvents) return [];
-      return Meetings.dayEvents(state, hotel, day).map(function (b) {
+      if (!state) return [];
+      var list = Meetings.liveBookings ? Meetings.liveBookings(state, hotel, day) : (Meetings.dayEvents ? Meetings.dayEvents(state, hotel, day) : []);
+      return list.map(function (b) {
         var room = "";
         try {
           var found = (state.rooms || []).filter(function (r) { return r.id === b.roomId; })[0];

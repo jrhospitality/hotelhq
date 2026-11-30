@@ -1,5 +1,6 @@
 /* Menus follow hotel_features. A screen stays hidden when its switch is off.
-   Parking and meeting rooms stay limited to front desk, AGM, GM, and corporate.
+   Parking stays limited to front desk, AGM, GM, and corporate.
+   Meeting rooms are visible to staff at the hotel; only front desk and managers can edit.
    The shared shuttle stays on MSPAM and MSPMS only, and only while its switch is on.
    Screens register with HotelFeatures so corporate can flip the switch in Settings. */
 (function (root) {
@@ -46,7 +47,7 @@
     if (feature === "shuttle") {
       if (SHUTTLE.indexOf(hotel) < 0) return false;
     }
-    if (feature === "parking" || feature === "meetings") {
+    if (feature === "parking") {
       if (DESK.indexOf(role) < 0) return false;
     }
     if (feature === "night_audit" && AUDIT.indexOf(role) < 0) return false;

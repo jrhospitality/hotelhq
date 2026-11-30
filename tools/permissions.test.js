@@ -16,14 +16,16 @@ test("corporate sees every hotel and everyone else sees only their own", () => {
   assert.equal(hhq.seesHotel("JR Corporate", null, "MSPWE"), true);
 });
 
-test("parking and meeting rooms are front desk, AGM, GM, and corporate", () => {
+test("parking stays with front desk and managers; staff can view meeting rooms", () => {
   ["Front Desk", "AGM", "GM", "Above Property", "JR Corporate"].forEach((role) => {
     assert.equal(hhq.can(role, "parking"), true, role);
     assert.equal(hhq.can(role, "meetings"), true, role);
+    assert.equal(hhq.can(role, "meetings.edit"), true, role);
   });
   ["Shuttle Driver", "Housekeeper", "Housekeeping", "Maintenance", "Breakfast Attendant", "House Person", "Laundry Attendant"].forEach((role) => {
     assert.equal(hhq.can(role, "parking"), false, role);
-    assert.equal(hhq.can(role, "meetings"), false, role);
+    assert.equal(hhq.can(role, "meetings"), true, role);
+    assert.equal(hhq.can(role, "meetings.edit"), false, role);
   });
   assert.equal(hhq.can("Front Desk", "parking.setup"), false);
   assert.equal(hhq.can("GM", "parking.setup"), true);
