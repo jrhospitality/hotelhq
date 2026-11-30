@@ -83,13 +83,54 @@
     var list = byId(assignedId(viewer));
     return list ? [list] : [];
   }
+  function canSeeAllChecklists(viewer) {
+    try {
+      if (typeof root.canSeeAllChecklists === "function") {
+        var me = null;
+        try { me = typeof meUser === "function" ? meUser() : null; } catch (e) { me = null; }
+        if (!viewer || (me && (me.id === viewer.id || me.user_id === viewer.id || me.role === viewer.role && !viewer.id))) {
+          if (me) return root.canSeeAllChecklists();
+        }
+      }
+    } catch (e) {}
+    var role = (viewer && viewer.role) || "";
+    return role === "GM" || role === "AGM" || role === "Above Property";
+  }
+  function isOfficialFdList(list) {
+    var id = Number(list && list.id);
+    return id === 8 || id === 9 || id === 10;
+  }
   function showLiveList(list, viewer) {
     if (!list) return false;
-    var dept = normDept(list.department);
-    if (dept !== "front_desk") return true;
-    var id = Number(list.id);
-    if (id !== 8 && id !== 9 && id !== 10) return false;
-    return id === assignedId(viewer || {});
+    var dept = normDept(list.department || list.role || list.def);
+    var hotel = (viewer && viewer.hotel) || "";
+    try { if (!hotel && typeof S !== "undefined") hotel = S.hotel || ""; } catch (e) {}
+    if (canSeeAllChecklists(viewer)) {
+      if (hotel === "MSPWE" && dept === "front_desk") return isOfficialFdList(list);
+      return true;
+    }
+    if (dept === "front_desk" || isOfficialFdList(list)) {
+      if (!isOfficialFdList(list)) return false;
+      return Number(list.id) === assignedId(viewer || {});
+    }
+    return false;
+  }
+  function homeCardsHtml(viewer, lang) {
+    viewer = viewer || viewerNow();
+    if (canSeeAllChecklists(viewer)) return "";
+    lang = lang || (typeof LANG !== "undefined" && LANG === "es" ? "es" : "en");
+    var cards = forViewer(viewer).map(function (list) { return cardHtml(list, lang); }).filter(Boolean);
+    try {
+      if (typeof D === "function") {
+        (D().sbLists || []).forEach(function (list) {
+          if (!showLiveList(list, viewer)) return;
+          if (cards.some(function (html) { return html.indexOf("mspweFdList-" + list.id) >= 0; })) return;
+          var CI = root.ChecklistItems;
+          if (CI && CI.listCardHtml) cards.push(CI.listCardHtml(list, lang, list.results || {}));
+        });
+      }
+    } catch (e) {}
+    return cards.join("");
   }
   function keepItem(item, hotel) {
     if (hotel !== "MSPWE" || !item) return true;
@@ -111,7 +152,7 @@
       }
       return "<label class=\"li\"><span>" + esc(es ? item.es : item.en) + "</span></label>";
     }).join("");
-    return "<div class=\"card\" id=\"mspweFdList\"><h3>" + esc(title) + "</h3>" + rows + "</div>";
+    return "<div class=\"card span-all ck-card\" id=\"mspweFdList-" + esc(list && list.id != null ? list.id : "x") + "\"><h3>" + esc(title) + "</h3>" + rows + "</div>";
   }
 
   var api = {
@@ -125,6 +166,8 @@
     assignedId: assignedId,
     forViewer: forViewer,
     showLiveList: showLiveList,
+    canSeeAllChecklists: canSeeAllChecklists,
+    homeCardsHtml: homeCardsHtml,
     keepItem: keepItem,
     cardHtml: cardHtml
   };
@@ -158,12 +201,37 @@
   if (typeof V !== "undefined" && typeof V.check === "function") {
     var prevCheck = V.check;
     V.check = function () {
+      var viewer = viewerNow();
+      var lang = typeof LANG !== "undefined" && LANG === "es" ? "es" : "en";
+      if (!canSeeAllChecklists(viewer)) {
+        var own = homeCardsHtml(viewer, lang);
+        var empty = lang === "es" ? "No hay una lista asignada para hoy." : "No checklist is assigned for today.";
+        return "<h2>" + (lang === "es" ? "Lista de hoy" : "Today's checklist") + "</h2>" + (own || ('<div class="card"><p>' + empty + "</p></div>"));
+      }
       var html = prevCheck();
       if (typeof S === "undefined" || S.hotel !== "MSPWE") return html;
       try { if (typeof useRemote === "function" && useRemote()) return html; } catch (e) {}
-      var list = forViewer(viewerNow())[0];
-      var lang = typeof LANG !== "undefined" && LANG === "es" ? "es" : "en";
-      return html + cardHtml(list, lang);
+      if (html.indexOf("mspweFdList-") < 0) {
+        html += lists().map(function (list) { return cardHtml(list, lang); }).join("");
+      }
+      return html;
     };
   }
+  try {
+    if (typeof render === "function") {
+      var prevRender = render;
+      render = function () {
+        try {
+          if (typeof S !== "undefined" && S.tab === "check" && !canSeeAllChecklists(viewerNow())) S.tab = "home";
+        } catch (e) {}
+        var out = prevRender.apply(this, arguments);
+        try {
+          if (!canSeeAllChecklists(viewerNow()) && typeof document !== "undefined" && document.querySelectorAll) {
+            document.querySelectorAll("[onclick*=\"go('check')\"]").forEach(function (el) { el.remove(); });
+          }
+        } catch (e2) {}
+        return out;
+      };
+    }
+  } catch (e) {}
 })(typeof window !== "undefined" ? window : globalThis);

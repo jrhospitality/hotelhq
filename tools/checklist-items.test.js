@@ -113,3 +113,38 @@ test("runComplete leaves untyped lists on the old any-checked rule", () => {
   assert.equal(items.usesStrictComplete(lists.byShift("AM")), true);
   assert.equal(items.runComplete(lists.byShift("AM"), {}), false);
 });
+
+test("completed steps collapse to a compact line, and unchecked steps stay full size", () => {
+  const list = lists.byShift("AM");
+  const uniform = list.items.find((item) => item.n === 1);
+  const start = list.items.find((item) => item.n === 2);
+  const compact = items.rowHtml(list, uniform, 0, { done: true, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "en" });
+  assert.match(compact, /ck-compact/);
+  assert.match(compact, /ck-compact-label/);
+  assert.match(compact, /Jordan Lee \(EX\)/);
+  assert.equal(compact.includes('type="checkbox"'), false);
+  const opened = items.rowHtml(list, uniform, 0, { done: true, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "en", expand: true });
+  assert.match(opened, /type="checkbox"/);
+  assert.match(opened, /ck-collapse/);
+  assert.match(opened, />Hide</);
+  const esOpen = items.rowHtml(list, uniform, 0, { done: true, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "es", expand: true });
+  assert.match(esOpen, />Ocultar</);
+  const open = items.rowHtml(list, uniform, 0, { done: false }, { lang: "en" });
+  assert.match(open, /type="checkbox"/);
+  assert.equal(open.includes("ck-compact"), false);
+  const incompleteAmount = items.rowHtml(list, start, 1, { done: true, value: 300 }, { lang: "en" });
+  assert.match(incompleteAmount, /inputmode="decimal"/);
+  assert.equal(incompleteAmount.includes("ck-compact"), false);
+  const photo = "data:image/jpeg;base64,xx";
+  const doneAmt = items.rowHtml(list, start, 1, { done: true, value: 300, photo, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "en" });
+  assert.match(doneAmt, /ck-compact/);
+  assert.match(doneAmt, /\$300\.00/);
+  assert.match(doneAmt, /ck-thumb/);
+  const html = items.listCardHtml(list, "en", { "n:1": { done: true, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" } });
+  assert.match(html, /class="card span-all ck-card"/);
+  assert.match(html, /ck-compact/);
+  const src = fs.readFileSync(path.join(__dirname, "../checklist-items.js"), "utf8");
+  assert.match(src, /column-span:\s*all/);
+  assert.match(src, /max-width:none/);
+  assert.match(src, /NOCOLS\.push\("check"\)/);
+});
