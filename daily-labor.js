@@ -65,14 +65,16 @@
     dt.setUTCDate(dt.getUTCDate() + n);
     return dt.toISOString().slice(0, 10);
   }
-  function mondayOf(iso) {
+  // Labor weeks run Saturday through Friday. `iso` is already a
+  // America/Chicago calendar date (see chicagoDate).
+  function laborWeekStart(iso) {
     var p = String(iso).split("-").map(Number);
     var dt = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
-    var day = dt.getUTCDay();
-    var delta = day === 0 ? 6 : day - 1;
+    var delta = (dt.getUTCDay() + 1) % 7;
     dt.setUTCDate(dt.getUTCDate() - delta);
     return dt.toISOString().slice(0, 10);
   }
+  function mondayOf(iso) { return laborWeekStart(iso); }
   function round2(n) {
     if (n == null || !isFinite(Number(n))) return null;
     var sign = Number(n) < 0 ? -1 : 1;
@@ -153,7 +155,7 @@
     return day && day.roomsSold != null ? day.roomsSold : null;
   }
   function wtd(bundle, hotel, date) {
-    var start = mondayOf(date);
+    var start = laborWeekStart(date);
     var rooms = 0;
     var roomDays = 0;
     var actual = 0;
@@ -259,7 +261,7 @@
       days.push(he.deriveDay(quietFacts(prior), { standards: STANDARDS, roomsSold: 70 }));
     }
     var occupancy = [];
-    var cursor = mondayOf(yesterday);
+    var cursor = laborWeekStart(yesterday);
     while (cursor <= yesterday) {
       var sold = cursor === yesterday ? 82 : cursor === prior ? 70 : 76;
       occupancy.push({ hotel: "MSPWE", date: cursor, roomsSold: sold });
@@ -488,7 +490,8 @@
     demoUi: demoUi,
     chicagoDate: chicagoDate,
     addDays: addDays,
-    mondayOf: mondayOf,
+    laborWeekStart: laborWeekStart,
+    mondayOf: laborWeekStart,
     itemState: itemState,
     counts: counts,
     wtd: wtd,
