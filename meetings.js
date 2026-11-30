@@ -1,15 +1,16 @@
 /* Meeting rooms and banquet event orders for MSPWE, MSPAM, and MSPMS.
-   Front desk, AGM, GM, and JR Corporate see the calendar and the BEO.
-   Front desk can edit. Billing notes stay with AGM, GM, and JR Corporate.
-   Housekeeping, maintenance, and breakfast do not see the calendar.
+   Staff at the hotel can view the calendar. Front desk, AGM, GM, and
+   JR Corporate can create and edit. Billing notes stay with AGM, GM, and
+   JR Corporate. A GM (or corporate) can override a double booking.
+   Cancelling is a status change, never a delete.
    A definite event creates a cleanup task at the end time, and an optional
    setup task before the start. Assignees see that task only.
    Definite bookings remind the GM and AGM 24 hours ahead (immediately if the
    booking is created inside that window). Front desk gets a day-of list at a
    configurable morning hour and a nudge one hour before each start.
-   Sample groups are labeled EXAMPLE. No real guest names.
-   The sales-lead link is not wired: that feature is not on this page yet.
-   Demo mode stores data on the device and does not call Supabase. */
+   Demo mode stores sample groups labeled EXAMPLE on the device. Live mode
+   reads and writes Supabase for the signed-in hotel. The GM adds room names.
+   No real guest names are stored in this file. */
 (function (root) {
   "use strict";
 
@@ -152,7 +153,22 @@
     "Cleanup": "Limpieza",
     "Task only. The calendar stays with the front desk and managers.": "Solo la tarea. El calendario queda en recepción y con los gerentes.",
     "No notes.": "Sin notas.",
-    "Standard set": "Montaje estándar"
+    "Standard set": "Montaje estándar",
+    "Contact": "Contacto",
+    "No contact": "Sin contacto",
+    "Book": "Reservar",
+    "Book this time": "Reservar esta hora",
+    "Override and book": "Ignorar el conflicto y reservar",
+    "A GM can override this hold.": "Un gerente general puede ignorar este bloqueo.",
+    "That room is already booked for this time, including setup and teardown.": "Esa sala ya está reservada a esta hora, incluido el montaje y el desmontaje.",
+    "Add a meeting room to start booking.": "Agrega una sala de reuniones para empezar a reservar.",
+    "The GM can add meeting rooms.": "El gerente general puede agregar salas de reuniones.",
+    "Sign in to see meeting rooms.": "Entra para ver las salas de reuniones.",
+    "Enter a shorter contact name, or leave it blank.": "Escribe un contacto más corto, o déjalo en blanco.",
+    "No meetings this day.": "No hay reuniones este día.",
+    "Tap a time to book this room.": "Toca una hora para reservar esta sala.",
+    "Loading meetings…": "Cargando reuniones…",
+    "Could not load meetings.": "No se pudieron cargar las reuniones."
   };
 
   function t(en, lang) {
@@ -186,10 +202,16 @@
     return "other";
   }
   function canSeeCalendar(role) {
+    return !!role;
+  }
+  function canEdit(role) {
     var r = normRole(role);
     return r === "fd" || r === "agm" || r === "gm" || r === "corporate";
   }
-  function canEdit(role) { return canSeeCalendar(role); }
+  function canOverride(role) {
+    var r = normRole(role);
+    return r === "gm" || r === "corporate";
+  }
   function canBill(role) {
     var r = normRole(role);
     return r === "agm" || r === "gm" || r === "corporate";
@@ -199,7 +221,7 @@
     return r === "gm" || r === "corporate";
   }
   function showTile(viewedRole, authRole, on) {
-    return !!on && canSeeCalendar(authRole) && (viewedRole === "GM" || viewedRole === "Front Desk" || viewedRole === "AGM");
+    return !!on && canEdit(authRole) && (viewedRole === "GM" || viewedRole === "Front Desk" || viewedRole === "AGM");
   }
   function hotelOk(actor, hotel) {
     if (!HOTEL_OK[hotel]) return false;
@@ -349,6 +371,7 @@
       roomId: spec.roomId,
       status: spec.status,
       groupName: spec.groupName,
+      contactName: spec.contactName || "",
       phone: spec.phone || "",
       date: spec.date,
       start: spec.start,
@@ -371,6 +394,7 @@
       hourAlertSent: "",
       cleanupTaskId: "",
       setupTaskId: "",
+      gmOverride: false,
       example: true
     };
   }
@@ -622,6 +646,7 @@
       roomId: input.roomId || "",
       status: STATUSES.indexOf(input.status) >= 0 ? input.status : "tentative",
       groupName: String(input.groupName || "").trim(),
+      contactName: String(input.contactName == null ? (base.contactName || "") : input.contactName).trim().slice(0, 80),
       phone: phoneDigits(input.phone),
       date: input.date || "",
       start: input.start || "",
@@ -657,6 +682,7 @@
       hourAlertSent: base.hourAlertSent || "",
       cleanupTaskId: base.cleanupTaskId || "",
       setupTaskId: base.setupTaskId || "",
+      gmOverride: !!base.gmOverride,
       example: !!base.example
     };
   }
@@ -680,7 +706,9 @@
     if (booking.expected > room.capacity || booking.guaranteed > room.capacity) return fail("capacity");
     if (booking.phone && booking.phone.length !== 10) return fail("phone");
     var hits = conflicts(state, booking, booking.id);
-    if (hits.length) return fail("conflict", hits);
+    var override = !!input.gmOverride && canOverride(actor.role);
+    if (hits.length && !override) return fail("conflict", hits);
+    booking.gmOverride = override && hits.length > 0;
     if (previous && !sameClock(previous, booking)) {
       booking.reminderSent = "";
       booking.hourAlertSent = "";
@@ -931,6 +959,7 @@
       role: "You can't edit this booking.",
       hour: "Enter an hour from 0 to 11.",
       conflict: "That room is already booked for this time, including setup and teardown.",
+      contact: "Enter a shorter contact name, or leave it blank.",
       save: "Could not save."
     };
     return t(map[code] || map.save, lang);
@@ -984,13 +1013,44 @@
   function field(label, inner) {
     return "<label class=\"mt-field\"><span>" + esc(label) + "</span>" + inner + "</label>";
   }
+  var ROOM_COLORS = ["#1d4ed8", "#0f766e", "#6d28d9", "#b45309", "#be123c", "#0369a1"];
+  function roomColor(id) {
+    var text = String(id || "");
+    var n = 0;
+    var i;
+    for (i = 0; i < text.length; i++) n = (n + text.charCodeAt(i) * (i + 1)) % ROOM_COLORS.length;
+    return ROOM_COLORS[n];
+  }
+  function addHour(hm) {
+    var parts = String(hm || "00:00").split(":");
+    var mins = Number(parts[0]) * 60 + Number(parts[1] || 0) + 60;
+    if (!isFinite(mins)) mins = 0;
+    if (mins >= 24 * 60) mins = 24 * 60 - 1;
+    return pad(Math.floor(mins / 60)) + ":" + pad(mins % 60);
+  }
   function eventBlock(state, booking, lang, open) {
     var room = roomById(state, booking.roomId);
+    var color = roomColor(booking.roomId);
     var cls = "mt-ev mt-" + booking.status;
     var body = "<b>" + esc(fmtTime(booking.start, lang) + "-" + fmtTime(booking.end, lang)) + "</b> " +
       esc(booking.groupName) + "<small>" + esc(room ? room.name : "") + " · " + esc(styleLabel(booking.style, lang)) + "</small>";
-    if (!open) return "<div class=\"" + cls + "\" data-status=\"" + esc(booking.status) + "\">" + body + "</div>";
-    return "<button type=\"button\" class=\"" + cls + "\" data-status=\"" + esc(booking.status) + "\" onclick=\"mtOpen('" + esc(booking.id) + "')\">" + body + "</button>";
+    var style = "border-left:4px solid " + color;
+    if (!open) return "<div class=\"" + cls + "\" data-status=\"" + esc(booking.status) + "\" style=\"" + style + "\">" + body + "</div>";
+    return "<button type=\"button\" class=\"" + cls + "\" data-status=\"" + esc(booking.status) + "\" style=\"" + style + "\" onclick=\"mtOpen('" + esc(booking.id) + "')\">" + body + "</button>";
+  }
+  function dayHours(state, hotel, date) {
+    var hours = [];
+    var h;
+    for (h = 7; h <= 20; h++) hours.push(pad(h) + ":00");
+    (dayEvents(state, hotel, date) || []).forEach(function (booking) {
+      var startH = String(booking.start || "").slice(0, 2) + ":00";
+      if (hours.indexOf(startH) < 0 && /^\d{2}:00$/.test(startH)) hours.push(startH);
+    });
+    hours.sort();
+    return hours;
+  }
+  function isLiveState(state) {
+    return !!(state && state.origin === "live");
   }
   function dayEvents(state, hotel, date, roomId) {
     return (state.bookings || []).filter(function (booking) {
@@ -1014,11 +1074,12 @@
     }).join("");
     var billing = bill ? "<p id=\"mtBill\"><b>" + esc(t("Billing notes", lang)) + "</b><br>" + esc(booking.billing || t("None", lang)) + "</p>" : "";
     return "<article class=\"mt-sheet\" id=\"mtBeo\">" +
-      "<p class=\"mt-kicker\"><span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span> " + esc(booking.hotel) + "</p>" +
+      "<p class=\"mt-kicker\">" + (isLiveState(state) ? "" : "<span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span> ") + esc(booking.hotel) + "</p>" +
       "<h2>" + esc(t("Banquet Event Order", lang)) + "</h2>" +
       "<p class=\"mt-" + esc(booking.status) + "\">" + esc(statusLabel(booking.status, lang)) + "</p>" +
       "<div class=\"mt-k\">" +
       "<p><b>" + esc(t("Group or company", lang)) + "</b><br>" + esc(booking.groupName) + "</p>" +
+      "<p><b>" + esc(t("Contact", lang)) + "</b><br>" + esc(booking.contactName || t("No contact", lang)) + "</p>" +
       "<p><b>" + esc(t("On-site phone", lang)) + "</b><br>" + esc(booking.phone ? fmtPhone(booking.phone) : t("No on-site phone", lang)) + "</p>" +
       "<p><b>" + esc(t("Room", lang)) + "</b><br>" + esc(room ? room.name : "") + "</p>" +
       "<p><b>" + esc(t("Date", lang)) + "</b><br>" + esc(fmtDate(booking.date, lang)) + "</p>" +
@@ -1063,6 +1124,7 @@
     return "<form class=\"mt-form\" id=\"mtForm\" onsubmit=\"mtSave(event)\">" +
       "<h2>" + esc(t("Banquet Event Order", lang)) + "</h2>" + conflict +
       field(t("Group or company", lang), "<input id=\"mtGroup\" maxlength=\"80\" value=\"" + esc(booking.groupName) + "\">") +
+      field(t("Contact", lang) + " (" + t("Optional", lang) + ")", "<input id=\"mtContact\" maxlength=\"80\" value=\"" + esc(booking.contactName || "") + "\">") +
       field(t("On-site phone", lang) + " (" + t("Optional", lang) + ")", "<input id=\"mtPhone\" inputmode=\"tel\" value=\"" + esc(booking.phone ? fmtPhone(booking.phone) : "") + "\">") +
       field(t("Room", lang), "<select id=\"mtRoom\">" + rooms.map(function (item) {
         return "<option value=\"" + esc(item.id) + "\"" + (item.id === booking.roomId ? " selected" : "") + ">" + esc(item.name) + "</option>";
@@ -1101,7 +1163,11 @@
       box("mtSetupOn", booking.setupEnabled, t("Create a setup task before the start.", lang)) +
       field(t("Minutes before start", lang), "<input id=\"mtSetupLead\" type=\"number\" min=\"0\" max=\"240\" value=\"" + booking.setupLeadMin + "\">") +
       field(t("Setup assignee", lang), "<select id=\"mtSetupWho\">" + assigneeOptions(opts.roster, hotel, booking.setupAssigneeId, lang) + "</select>") +
-      "<button class=\"btn\" id=\"mtSaveBtn\" type=\"submit\">" + esc(t("Save booking", lang)) + "</button></form>";
+      "<button class=\"btn\" id=\"mtSaveBtn\" type=\"submit\">" + esc(t("Save booking", lang)) + "</button>" +
+      (opts.ui && opts.ui.error === "conflict" && canOverride(opts.actor.role)
+        ? "<button class=\"btn2\" id=\"mtOverrideBtn\" type=\"button\" onclick=\"mtSaveOverride(event)\">" + esc(t("Override and book", lang)) + "</button><p>" + esc(t("A GM can override this hold.", lang)) + "</p>"
+        : "") +
+      "</form>";
   }
   function renderRooms(state, opts) {
     var lang = opts.lang;
@@ -1148,20 +1214,43 @@
       var label = id === "day" ? "Day" : id === "week" ? "Week" : "Month";
       return "<button type=\"button\" class=\"" + (view === id ? "btn" : "btn2") + "\" onclick=\"mtView('" + id + "')\">" + esc(t(label, lang)) + "</button>";
     }).join("");
+    var canBook = canEdit(opts.actor && opts.actor.role);
     var body = "";
     if (view === "day") {
-      body = "<div id=\"mtDay\">" + dayEvents(state, hotel, anchor, roomId).map(function (booking) {
-        return eventBlock(state, booking, lang, true);
-      }).join("") + "</div>";
+      var lanes = (rooms || []).filter(function (room) { return room.active !== false && (!roomId || room.id === roomId); });
+      if (!lanes.length) {
+        body = "<div id=\"mtDay\" class=\"mt-empty\"><p>" + esc(t(canConfigure(opts.actor && opts.actor.role) ? "Add a meeting room to start booking." : "The GM can add meeting rooms.", lang)) + "</p></div>";
+      } else {
+        var hours = dayHours(state, hotel, anchor);
+        body = "<div id=\"mtDay\" class=\"mt-lanes\">" + lanes.map(function (room) {
+          var events = dayEvents(state, hotel, anchor, room.id);
+          var color = roomColor(room.id);
+          var slots = hours.map(function (hm) {
+            var next = addHour(hm);
+            var hit = events.filter(function (booking) { return booking.start < next && hm < booking.end; })[0];
+            if (hit) {
+              if (hit.start >= hm && hit.start < next) return eventBlock(state, hit, lang, true);
+              return "";
+            }
+            if (!canBook) return "<div class=\"mt-slot mt-free\">" + esc(fmtTime(hm, lang)) + "</div>";
+            return "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(anchor) + "','" + esc(hm) + "','" + esc(room.id) + "')\">" +
+              esc(fmtTime(hm, lang)) + " · " + esc(t("Book", lang)) + "</button>";
+          }).join("");
+          return "<section class=\"mt-lane\" style=\"--mt-room:" + color + "\"><h3>" + esc(room.name) + "</h3>" +
+            (slots || "<p>" + esc(t("Tap a time to book this room.", lang)) + "</p>") + "</section>";
+        }).join("") + "</div>";
+      }
     } else if (view === "week") {
       var start = anchor;
       var dow = new Date(anchor + "T00:00:00Z").getUTCDay();
       start = addDays(anchor, -dow);
       body = "<div class=\"mt-week\" id=\"mtWeek\">" + [0, 1, 2, 3, 4, 5, 6].map(function (i) {
         var date = addDays(start, i);
-        return "<section><h3>" + esc(fmtDate(date, lang)) + "</h3>" + dayEvents(state, hotel, date, roomId).map(function (booking) {
+        var dayList = dayEvents(state, hotel, date, roomId);
+        var add = canBook ? "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(date) + "','09:00','" + esc(roomId) + "')\">" + esc(t("Book", lang)) + "</button>" : "";
+        return "<section><h3>" + esc(fmtDate(date, lang)) + "</h3>" + dayList.map(function (booking) {
           return eventBlock(state, booking, lang, true);
-        }).join("") + "</section>";
+        }).join("") + (dayList.length ? "" : "<p>" + esc(t("No meetings this day.", lang)) + "</p>") + add + "</section>";
       }).join("") + "</div>";
     } else {
       var monthStart = anchor.slice(0, 8) + "01";
@@ -1206,7 +1295,7 @@
           "<span>" + esc(booking.phone ? fmtPhone(booking.phone) : t("No on-site phone", lang)) + "</span>" +
           "</button>";
       }).join("") : "<p>" + esc(t("No meetings today.", lang)) + "</p>";
-      return "<section class=\"card raw mt\" id=\"mtDayBanner\"><h3>" + esc(t("Today's events", lang)) + " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span></h3>" + lines + "</section>";
+      return "<section class=\"card raw mt\" id=\"mtDayBanner\"><h3>" + esc(t("Today's events", lang)) + (isLiveState(state) ? "" : " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span>") + "</h3>" + lines + "</section>";
     }
     if (role !== "gm" && role !== "agm" && role !== "corporate") return "";
     var count = liveBookings(state, hotel, today).length;
@@ -1221,7 +1310,7 @@
       return "<p><button type=\"button\" class=\"btn2\" onclick=\"mtOpen('" + esc(booking.id) + "')\">" + esc(t("Open the BEO", lang)) + "</button> " +
         esc(booking.groupName) + " " + esc(fmtTime(booking.start, lang)) + " " + esc(ready ? t("Definite", lang) : t("Checklist", lang)) + "</p>";
     }).join("");
-    return "<section class=\"card raw mt\" id=\"mtMgrHome\"><h3>" + esc(t("Meetings today", lang)) + " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span></h3><p><b>" + count + "</b></p>" +
+    return "<section class=\"card raw mt\" id=\"mtMgrHome\"><h3>" + esc(t("Meetings today", lang)) + (isLiveState(state) ? "" : " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span>") + "</h3><p><b>" + count + "</b></p>" +
       "<button type=\"button\" class=\"btn\" onclick=\"go('meetings')\">" + esc(t("Meeting rooms", lang)) + "</button>" + links + "</section>";
   }
   function renderTask(task, index, lang) {
@@ -1241,7 +1330,7 @@
     opts.lang = lang;
     var actor = opts.actor || { role: "", hotel: "" };
     if (!canSeeCalendar(actor.role)) {
-      return "<div class=\"raw mt\" id=\"mtDenied\"><h2>" + esc(t("Meeting rooms", lang)) + "</h2><p>" + esc(t("Meeting rooms are for the front desk and managers.", lang)) + "</p></div>";
+      return "<div class=\"raw mt\" id=\"mtDenied\"><h2>" + esc(t("Meeting rooms", lang)) + "</h2><p>" + esc(t("Sign in to see meeting rooms.", lang)) + "</p></div>";
     }
     if (opts.on === false) {
       return "<div class=\"raw mt\" id=\"mtOff\"><h2>" + esc(t("Meeting rooms", lang)) + "</h2><p>" + esc(t("Meeting rooms are off at this hotel.", lang)) + "</p></div>";
@@ -1249,11 +1338,12 @@
     var hotel = opts.hotel || actor.hotel || "MSPAM";
     var ui = opts.ui || { screen: "cal" };
     var notice = ui.notice ? "<p id=\"mtNotice\">" + esc(noticeText(ui.notice, lang)) + "</p>" : "";
+    var live = isLiveState(state);
     var tools = "<div class=\"mt-nav noprint\">" +
       (ui.screen !== "cal" ? "<button type=\"button\" class=\"btn2\" onclick=\"mtBack()\">" + esc(t("Back", lang)) + "</button>" : "") +
       (canEdit(actor.role) ? "<button type=\"button\" class=\"btn\" id=\"mtNew\" onclick=\"mtNew()\">" + esc(t("New booking", lang)) + "</button>" : "") +
       "<button type=\"button\" class=\"btn2\" onclick=\"mtRooms()\">" + esc(t("Rooms", lang)) + "</button>" +
-      (canConfigure(actor.role) ? "<button type=\"button\" class=\"btn2\" onclick=\"mtReset()\">" + esc(t("Reset sample data", lang)) + "</button>" : "") +
+      (canConfigure(actor.role) && !live ? "<button type=\"button\" class=\"btn2\" onclick=\"mtReset()\">" + esc(t("Reset sample data", lang)) + "</button>" : "") +
       "</div>";
     var main = "";
     if (ui.screen === "beo" || ui.screen === "print") {
@@ -1291,8 +1381,10 @@
     } else {
       main = renderCalendar(state, opts);
     }
-    return "<div class=\"raw mt\" id=\"mtRoot\"><h2>" + esc(t("Meeting rooms", lang)) + " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span></h2>" +
-      "<p>" + esc(t("Sample groups for this demo. Not real guests.", lang)) + "</p>" + notice + tools + main + "</div>";
+    var titleExtra = live ? "" : " <span class=\"ex\">" + esc(t("EXAMPLE", lang)) + "</span>";
+    var intro = live ? "" : "<p>" + esc(t("Sample groups for this demo. Not real guests.", lang)) + "</p>";
+    return "<div class=\"raw mt\" id=\"mtRoot\"><h2>" + esc(t("Meeting rooms", lang)) + titleExtra + "</h2>" +
+      intro + notice + tools + main + "</div>";
   }
 
   var featureSpec = { id: "meetings", en: "Meeting rooms", es: "Salas de reuniones", order: 30 };
@@ -1303,8 +1395,13 @@
     featureSpec: featureSpec,
     canSeeCalendar: canSeeCalendar,
     canEdit: canEdit,
+    canOverride: canOverride,
     canBill: canBill,
     canConfigure: canConfigure,
+    isLiveState: isLiveState,
+    roomColor: roomColor,
+    addHour: addHour,
+    dayHours: dayHours,
     showTile: showTile,
     meetingsOn: meetingsOn,
     chicagoDate: chicagoDate,
@@ -1378,7 +1475,13 @@
   function writeStore(state) {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
+  var liveIO = null;
+  api.attachLive = function (io) { liveIO = io || null; };
   function current() {
+    if (liveIO && typeof liveIO.current === "function") {
+      var liveState = liveIO.current();
+      if (liveState) return liveState;
+    }
     if (mem) return mem;
     mem = readStore() || buildDemo(nowISO());
     return mem;
@@ -1504,6 +1607,7 @@
   }
   var sweeping = false;
   function applySweep() {
+    if (liveIO && liveIO.skipSweep) return { alerts: [], tasks: [] };
     if (sweeping) return;
     sweeping = true;
     try {
@@ -1591,6 +1695,25 @@
     ui.draft = null;
     if (typeof render === "function") render();
   };
+  root.mtSlot = function (date, start, roomId) {
+    var end = addHour(start);
+    ui.bookingId = "";
+    ui.screen = "edit";
+    ui.error = "";
+    ui.date = date || ui.date;
+    ui.draft = readBooking({
+      hotel: actorNow().hotel,
+      date: date || chicagoDate(nowISO()),
+      start: start || "09:00",
+      end: end,
+      setupMin: 30,
+      teardownMin: 15,
+      status: "tentative",
+      style: "boardroom",
+      roomId: roomId || ""
+    }, null);
+    if (typeof render === "function") render();
+  };
   root.mtRooms = function () { ui.screen = "rooms"; ui.error = ""; if (typeof render === "function") render(); };
   root.mtEditRoom = function (id) { ui.screen = "rooms"; ui.roomEdit = id; if (typeof render === "function") render(); };
   root.mtPrint = function (id) { ui.bookingId = id; ui.screen = "print"; if (typeof render === "function") render(); };
@@ -1598,6 +1721,11 @@
   root.mtCheck = function (id, key, on) {
     var res = setCheck(current(), id, key, on, actorNow());
     if (!res.ok) return showError(res.error);
+    if (liveIO && typeof liveIO.setCheck === "function") {
+      liveIO.setCheck(id, key, on);
+      if (typeof render === "function") render();
+      return;
+    }
     mem = res.state;
     writeStore(mem);
     if (typeof render === "function") render();
@@ -1612,6 +1740,7 @@
       id: ui.bookingId || "",
       hotel: actor.hotel,
       groupName: val("mtGroup"),
+      contactName: val("mtContact"),
       phone: val("mtPhone"),
       roomId: val("mtRoom"),
       date: val("mtDate"),
@@ -1630,7 +1759,8 @@
       cleanupAssigneeId: val("mtCleanWho"),
       setupEnabled: checked("mtSetupOn"),
       setupLeadMin: val("mtSetupLead"),
-      setupAssigneeId: val("mtSetupWho")
+      setupAssigneeId: val("mtSetupWho"),
+      gmOverride: !!ui.gmOverride
     };
     var res = saveBooking(current(), input, actor, rosterNow());
     if (!res.ok) {
@@ -1641,16 +1771,40 @@
       if (typeof render === "function") render();
       return;
     }
+    function finish(id) {
+      ui.screen = "beo";
+      ui.bookingId = id || res.booking.id;
+      ui.error = "";
+      ui.conflicts = [];
+      ui.draft = null;
+      ui.notice = "saved";
+      applySweep();
+      if (typeof render === "function") render();
+    }
+    if (liveIO && typeof liveIO.saveBooking === "function") {
+      liveIO.saveBooking(res.booking, { override: !!input.gmOverride }).then(function (out) {
+        if (!out || !out.ok) {
+          ui.draft = res.booking;
+          ui.error = (out && out.error) || "save";
+          ui.conflicts = res.conflicts || [];
+          ui.screen = "edit";
+          if (typeof render === "function") render();
+          return;
+        }
+        finish(out.id);
+      });
+      return;
+    }
     mem = res.state;
     writeStore(mem);
-    ui.screen = "beo";
-    ui.bookingId = res.booking.id;
-    ui.error = "";
-    ui.conflicts = [];
-    ui.draft = null;
-    ui.notice = "saved";
-    applySweep();
-    if (typeof render === "function") render();
+    finish(res.booking.id);
+  };
+  root.mtSaveOverride = function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (!canOverride(actorNow().role)) return showError("role");
+    ui.gmOverride = true;
+    root.mtSave(ev);
+    ui.gmOverride = false;
   };
   root.mtSaveRoom = function (ev) {
     if (ev && ev.preventDefault) ev.preventDefault();
@@ -1665,6 +1819,15 @@
       active: checked("mtRoomOn")
     }, actorNow());
     if (!res.ok) return showError(res.error === "role" ? "role" : res.error);
+    if (liveIO && typeof liveIO.saveRoom === "function") {
+      liveIO.saveRoom(res.room).then(function (out) {
+        if (!out || !out.ok) return showError("save");
+        ui.notice = "room";
+        ui.roomEdit = out.id ? String(out.id) : res.room.id;
+        if (typeof render === "function") render();
+      });
+      return;
+    }
     mem = res.state;
     writeStore(mem);
     ui.notice = "room";
@@ -1675,6 +1838,14 @@
     if (ev && ev.preventDefault) ev.preventDefault();
     var res = saveSettings(current(), { hotel: actorNow().hotel, dayAlertHour: Math.round(Number(val("mtHour"))) }, actorNow());
     if (!res.ok) return showError(res.error);
+    if (liveIO && typeof liveIO.saveSettings === "function") {
+      liveIO.saveSettings({ hotel: actorNow().hotel, dayAlertHour: Math.round(Number(val("mtHour"))) }).then(function (out) {
+        if (!out || !out.ok) return showError("save");
+        ui.notice = "hour";
+        if (typeof render === "function") render();
+      });
+      return;
+    }
     mem = res.state;
     writeStore(mem);
     ui.notice = "hour";
@@ -1729,9 +1900,10 @@
       var real = role;
       try { hotel = S.hotel; } catch (e) { hotel = ""; }
       try { real = authRole() || role; } catch (e2) { real = role; }
-      var show = showTile(role, real, meetingsOn(hotel));
+      var on = meetingsOn(hotel);
+      var show = on && canSeeCalendar(real || role);
       if (!show) return list.filter(function (id) { return id !== "meetings"; });
-      if (list.indexOf("meetings") < 0) list.splice(Math.min(1, list.length), 0, "meetings");
+      if (list.indexOf("meetings") < 0) list.push("meetings");
       return list;
     };
   }
@@ -1761,11 +1933,17 @@
     ".mt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}",
     ".mt-mday{min-height:44px;padding:4px;text-align:left;background:#fff;border:1px solid #e1e6ee}",
     ".mt-week{display:flex;flex-direction:column;gap:8px}",
+    ".mt-lanes{display:flex;flex-direction:column;gap:12px}",
+    ".mt-lane{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:10px;border-top:4px solid var(--mt-room,#1d4ed8)}",
+    ".mt-lane h3{margin:0 0 8px}",
+    ".mt-slot{display:block;width:100%;text-align:left;min-height:44px;margin:4px 0;padding:8px 10px;border:1px dashed #c5cedb;border-radius:10px;background:#f7f9fc;font:inherit}",
+    ".mt-slot.mt-free{border-style:solid;color:#667}",
+    ".mt-empty{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:16px}",
     ".mt-sheet{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:12px}",
     ".mt-k{display:grid;grid-template-columns:1fr;gap:4px}",
     ".mt-line{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:#f7f9fc;border:1px solid #e1e6ee;border-radius:10px;margin:6px 0;padding:8px}",
     "#mtConflict{background:#fde2e1;color:#7a1218;border-radius:8px;padding:8px;margin:8px 0}",
-    "@media(min-width:700px){.mt-k{grid-template-columns:1fr 1fr}.mt-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}}",
+    "@media(min-width:700px){.mt-k{grid-template-columns:1fr 1fr}.mt-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.mt-lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}",
     "@media print{header,nav,#toast,.noprint{display:none!important}body{background:#fff;padding:0}main{max-width:none}.mt-sheet{border:0;page-break-inside:avoid}.mt-k{grid-template-columns:1fr 1fr}}",
     "body.mt-print header,body.mt-print nav,body.mt-print #toast,body.mt-print .noprint{display:none!important}"
   ].join("");

@@ -23,13 +23,14 @@ test("shuttle is shared by MSPAM and MSPMS and follows the switch", () => {
   assert.equal(menus.menuAllows("shut", "GM", "MSPWE", on({ "MSPWE|shuttle": true })), false);
 });
 
-test("parking and meeting rooms stay with front desk, AGM, GM, and corporate", () => {
+test("parking stays with front desk and managers; staff can open meeting rooms", () => {
   ["Front Desk", "AGM", "GM", "Above Property", "JR Corporate"].forEach(function (role) {
     assert.equal(menus.menuAllows("parking", role, "MSPAM", on({})), true, role);
     assert.equal(menus.menuAllows("beo", role, "MSPAM", on({})), true, role);
   });
   assert.equal(menus.menuAllows("parking", "Shuttle Driver", "MSPAM", on({})), false);
-  assert.equal(menus.menuAllows("meetings", "Housekeeper", "MSPWE", on({})), false);
+  assert.equal(menus.menuAllows("meetings", "Housekeeper", "MSPWE", on({})), true);
+  assert.equal(menus.menuAllows("meetings", "Housekeeper", "MSPWE", on({ "MSPWE|meetings": false })), false);
   assert.equal(menus.menuAllows("parking", "Front Desk", "MSPWE", on({ "MSPWE|parking": false })), false);
   assert.equal(menus.menuAllows("gscores", "GM", "MSPMS", on({ "MSPMS|guest_scores": false })), false);
   assert.equal(menus.menuAllows("rooms", "Housekeeper", "MSPWE", on({})), true);
