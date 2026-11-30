@@ -96,3 +96,15 @@ test("briefing labels live occupancy separately from a forecast", () => {
   const forecastOnly = brief.sections({ occ: 68, occSource: "forecast" });
   assert.equal(forecastOnly.find((row) => row.id === "occ").en, "Occupancy forecast");
 });
+
+test("the work-order briefing tile is a keyboard-accessible jump to open work orders", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const src = fs.readFileSync(path.join(__dirname, "../daily-briefing.js"), "utf8");
+  assert.match(src, /function woWrap/);
+  assert.match(src, /hhqOpenIssues/);
+  assert.match(src, /db-wo-go/);
+  assert.match(src, /canJumpWo/);
+  assert.match(src, /aria-label/);
+  assert.match(src, /liveCanOpenTab\("wo"\)/);
+});

@@ -164,7 +164,7 @@ test("corporate rows are one short value per cell and a hotel page stays on that
   assert.match(html, /Golden Valley/);
   assert.match(html, /go\('fc'\)/);
   assert.match(html, /go\('rooms'\)/);
-  assert.match(html, /go\('wo'\)/);
+  assert.match(html, /hhqOpenIssues\(\{tab:'wo'\}\)/);
   assert.match(html, /go\('lcmd'\)/);
   assert.match(html, /go\('naudit'\)/);
   assert.match(html, /go\('gcomm'\)/);
@@ -187,6 +187,10 @@ test("corporate rows are one short value per cell and a hotel page stays on that
   assert.match(corp, /hhqOpenHotel\('MSPWE'\)/);
   assert.match(corp, /hhqOpenHotel\('MSPAM'\)/);
   assert.match(corp, /hhqOpenHotel\('MSPMS'\)/);
+  assert.match(corp, /hhqOpenIssues\(\{tab:'wo',hotel:'MSPWE'\}\)/);
+  assert.match(corp, /hhqOpenIssues\(\{tab:'wo',hotel:'MSPAM'\}\)/);
+  assert.match(corp, /hhqOpenIssues\(\{tab:'wo',hotel:'MSPMS'\}\)/);
+  assert.match(corp, /class="glance-wo-link"/);
   const back = glance.hotelHtml(snap, "en", { back: true });
   assert.match(back, /hhqPortfolio\(\)/);
   assert.match(back, /All hotels/);

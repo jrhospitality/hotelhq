@@ -132,3 +132,89 @@ test("live occupancy helper is used on the home KPIs and demo 68 is not treated 
   assert.match(html, /forecast occupancy/);
   assert.match(focus, /pickDisplayOccupancy/);
 });
+
+test("open-issues KPIs carry a work-order target and become buttons only when the role can open that screen", () => {
+  const snap = { arr: 42, dirty: 9, openWo: 4, rfi: 2, esc: 1, occ: 88, issues: 5, ready: 12, overduePm: 1, check: 40, runs: 3, openReq: 2, done: "3/8", progress: 1, dnd: 0 };
+  assert.equal(home.todayModel("GM", snap).items.find((item) => item.en === "Open issues").go, "wo");
+  assert.equal(home.todayModel("AGM", snap).items.find((item) => item.en === "Open issues").go, "wo");
+  assert.equal(home.todayModel("Front Desk", snap).items.find((item) => item.en === "Open WOs").go, "wo");
+  assert.equal(home.todayModel("Maintenance", snap).items.find((item) => item.en === "Open WOs").go, "wo");
+  assert.equal(home.todayModel("Housekeeping", snap).items.find((item) => item.en === "Dirty").go, undefined);
+  const woCard = home.dataCards({ openWo: "4" }).find((card) => card.id === "wo");
+  assert.equal(woCard.go, "wo");
+  const allow = (tab) => tab === "wo";
+  const deny = () => false;
+  const gm = home.kpiHtml(home.todayModel("GM", snap), allow);
+  assert.match(gm, /hhqOpenIssues\(\{tab:'wo'\}\)/);
+  assert.match(gm, /<button type="button" class="hhq-kpi-go"/);
+  assert.match(gm, /aria-label="Open issues"/);
+  assert.match(gm, />5<\/b><span>Open issues<\/span>/);
+  const blocked = home.kpiHtml(home.todayModel("GM", snap), deny);
+  assert.equal(blocked.includes("hhqOpenIssues"), false);
+  assert.match(blocked, /<div><b>5<\/b><span>Open issues<\/span><\/div>/);
+  const stat = home.statCardHtml(woCard, allow);
+  assert.match(stat, /hhqOpenIssues\(\{tab:'wo'\}\)/);
+  assert.equal(home.statCardHtml(woCard, deny).includes("hhqOpenIssues"), false);
+  const cell = home.compareCellHtml({ code: "MSPWE", wo: "3" }, { id: "wo" }, allow);
+  assert.match(cell, /hhqOpenIssues\(\{tab:'wo',hotel:'MSPWE'\}\)/);
+  assert.equal(home.compareCellHtml({ code: "MSPWE", wo: "3" }, { id: "wo" }, deny).includes("button"), false);
+});
+
+test("openIssues sets an open filter, stays on a hotel the role can see, and does not navigate without permission", () => {
+  assert.equal(home.canOpenTab("wo", { nav: ["home"], tiles: ["wo"] }), true);
+  assert.equal(home.canOpenTab("gi", { nav: ["home"], tiles: ["wo"] }), false);
+  assert.equal(home.canOpenTab("wo", { nav: [], tiles: [], signed: true }), false);
+  const calls = [];
+  const state = { hotel: "MSPAM", tab: "home" };
+  const denied = home.openIssues({ tab: "wo", hotel: "MSPWE" }, {
+    access: { nav: ["home"], tiles: ["gi"], signed: true },
+    state,
+    go: (tab) => calls.push(tab),
+    canHotel: () => true
+  });
+  assert.deepEqual(denied, { ok: false, tab: "wo" });
+  assert.deepEqual(calls, []);
+  assert.equal(state.wof, undefined);
+  const ok = home.openIssues({ tab: "wo", hotel: "MSPWE" }, {
+    access: { nav: ["home", "wo"], tiles: [], signed: true },
+    state,
+    go: (tab) => calls.push(tab),
+    canHotel: (code) => code === "MSPWE"
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.wof, "open");
+  assert.equal(ok.hotel, "MSPWE");
+  assert.deepEqual(calls, ["wo"]);
+  const gi = home.openIssues({ tab: "gi", dept: "mine" }, {
+    access: { nav: [], tiles: ["gi"], signed: true },
+    state: {},
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(gi.ok, true);
+  assert.equal(gi.giv, "mine");
+  const badDept = home.openIssues({ tab: "gi", dept: "nope" }, {
+    access: { tiles: ["gi"], signed: true },
+    state: {},
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(badDept.giv, undefined);
+  const skippedHotel = home.openIssues({ tab: "wo", hotel: "MSPMS" }, {
+    access: { tiles: ["wo"], signed: true },
+    state: { hotel: "MSPWE" },
+    go: () => {},
+    canHotel: () => false
+  });
+  assert.equal(skippedHotel.hotel, "MSPWE");
+});
+
+test("portfolio open-issues counts are a separate control from the hotel name", () => {
+  const row = home.portfolioRow("MSPWE", "Golden Valley", { occ: 88, issues: 4 });
+  row.brand = "MSPWE";
+  const html = home.hotelRowHtml(row, { canOpen: (tab) => tab === "wo" });
+  assert.match(html, /hhqOpenHotel\('MSPWE'\)/);
+  assert.match(html, /hhqOpenIssues\(\{tab:'wo',hotel:'MSPWE'\}\)/);
+  assert.match(html, /<button type="button" class="hhq-hotel-issues"/);
+  const locked = home.hotelRowHtml(row, { canOpen: () => false });
+  assert.equal(locked.includes("hhqOpenIssues"), false);
+  assert.match(locked, /<span><b>4<\/b><small>Open issues<\/small><\/span>/);
+});

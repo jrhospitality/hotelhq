@@ -9,6 +9,24 @@
     });
   }
 
+  function canJumpWo() {
+    try {
+      if (root.HHQHome && HHQHome.liveCanOpenTab) return HHQHome.liveCanOpenTab("wo");
+    } catch (e) {}
+    return false;
+  }
+  function woOnclick() {
+    try {
+      if (root.HHQHome && HHQHome.issuesOnclick) return root.HHQHome.issuesOnclick({ tab: "wo" });
+    } catch (e) {}
+    return "hhqOpenIssues({tab:'wo'})";
+  }
+  function woWrap(inner, klass, labelEn, labelEs) {
+    var label = L(labelEn || "Work orders", labelEs || "Órdenes de trabajo");
+    if (!canJumpWo()) return "<div class=\"" + klass + "\">" + inner + "</div>";
+    return "<button type=\"button\" class=\"" + klass + " db-wo-go\" onclick=\"" + woOnclick() + "\" aria-label=\"" + esc(label) + "\">" + inner + "</button>";
+  }
+
   function sections(input) {
     input = input || {};
     var out = [];
@@ -272,7 +290,8 @@
       if (block.id === "labor") return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.actual) + "h</p><p>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</p></section>";
       if (block.id === "wo") {
         var extra = block.overdue != null && block.overdue !== "0" ? "<p>" + esc(block.overdue) + " " + esc(L("overdue", "atrasadas")) + "</p>" : "";
-        return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.open) + "</p><p>" + esc(L("open", "abiertas")) + "</p>" + extra + "</section>";
+        var woInner = "<h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.open) + "</p><p>" + esc(L("open", "abiertas")) + "</p>" + extra;
+        return "<section class=\"card db-sec\">" + woWrap(woInner, "db-wo-inner", block.en, block.es) + "</section>";
       }
       return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3><ul>" + (block.items || []).map(function (line) {
         return "<li>" + esc(line) + "</li>";
@@ -330,7 +349,7 @@
     if (block.value) return "<div class=\"db-mini\"><b>" + esc(block.value) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
     if (block.rows) return "<div class=\"db-mini\"><b>" + esc(block.rows.map(function (row) { return row.value + " " + L(row.en, row.es); }).join(" · ")) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
     if (block.id === "labor") return "<div class=\"db-mini\"><b>" + esc(block.actual) + "h</b><span>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</span></div>";
-    if (block.id === "wo") return "<div class=\"db-mini\"><b>" + esc(block.open) + "</b><span>" + esc(L("open", "abiertas")) + (block.overdue && block.overdue !== "0" ? " · " + esc(block.overdue) + " " + esc(L("overdue", "atrasadas")) : "") + "</span></div>";
+    if (block.id === "wo") return woWrap("<b>" + esc(block.open) + "</b><span>" + esc(L("open", "abiertas")) + (block.overdue && block.overdue !== "0" ? " · " + esc(block.overdue) + " " + esc(L("overdue", "atrasadas")) : "") + "</span>", "db-mini", "Work orders", "Órdenes de trabajo");
     var first = (block.items || [])[0] || "";
     return "<div class=\"db-mini\"><b>" + esc(String(first).slice(0, 72)) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
   }
@@ -423,6 +442,6 @@
   root.HHQBrief.inlineHtml = inlineHtml;
 
   var css = document.createElement("style");
-  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed{grid-column:1/-1}}#uxHero.glance-on .hhq-brief:has(#dbMissed){display:block!important}#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-grid,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-hd,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-bar{display:none}";
+  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed{grid-column:1/-1}}#uxHero.glance-on .hhq-brief:has(#dbMissed){display:block!important}#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-grid,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-hd,#uxHero.glance-on .hhq-brief:has(#dbMissed) .hhq-brief-bar{display:none}";
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);

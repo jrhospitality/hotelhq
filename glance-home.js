@@ -350,7 +350,8 @@
     return "<span><b" + (quiet ? " class=\"glance-soft\"" : "") + ">" + esc(text) + "</b><small>" + esc(tx(lang, en, es)) + "</small></span>";
   }
   function tile(tone, klass, go, inner) {
-    return "<button type=\"button\" class=\"glance-tile glance-" + tone + (klass ? " " + klass : "") + "\" onclick=\"go('" + go + "')\">" + inner + "</button>";
+    var click = go === "wo" ? "hhqOpenIssues({tab:'wo'})" : "go('" + go + "')";
+    return "<button type=\"button\" class=\"glance-tile glance-" + tone + (klass ? " " + klass : "") + "\" onclick=\"" + click + "\">" + inner + "</button>";
   }
   function hotelHtml(snapshot, lang, opts) {
     snapshot = snapshot || {};
@@ -442,6 +443,9 @@
         esc(row.code) + "</b><small>" + esc(row.name) + "</small></button>";
       var cells = cols.map(function (col) {
         var item = row.cells[col.id] || { text: missing, tone: "none" };
+        if (col.id === "wo") {
+          return "<td class=\"glance-" + item.tone + "\"><button type=\"button\" class=\"glance-wo-link\" onclick=\"hhqOpenIssues({tab:'wo',hotel:'" + esc(row.code) + "'})\" aria-label=\"" + esc(tx(lang, "Open work orders", "Órdenes abiertas")) + "\">" + esc(item.text) + "</button></td>";
+        }
         return "<td class=\"glance-" + item.tone + "\">" + esc(item.text) + "</td>";
       }).join("");
       return "<tr>" + "<th>" + button + "</th>" + cells + "</tr>";
@@ -449,11 +453,14 @@
     var cards = (rows || []).map(function (row) {
       var pills = cols.map(function (col) {
         var item = row.cells[col.id] || { text: missing, tone: "none" };
+        if (col.id === "wo") {
+          return "<button type=\"button\" class=\"glance-pill glance-wo-link glance-" + item.tone + "\" onclick=\"hhqOpenIssues({tab:'wo',hotel:'" + esc(row.code) + "'})\"><small>" + esc(col.label) + "</small><b>" + esc(item.text) + "</b></button>";
+        }
         return "<span class=\"glance-pill glance-" + item.tone + "\"><small>" + esc(col.label) + "</small><b>" + esc(item.text) + "</b></span>";
       }).join("");
-      return "<button type=\"button\" class=\"glance-card\" onclick=\"hhqOpenHotel('" + esc(row.code) + "')\">" +
-        "<span class=\"glance-card-h\"><b>" + esc(row.code) + "</b><small>" + esc(row.name) + "</small><span class=\"glance-go\" aria-hidden=\"true\">›</span></span>" +
-        "<span class=\"glance-pills\">" + pills + "</span></button>";
+      return "<div class=\"glance-card\">" +
+        "<button type=\"button\" class=\"glance-card-h\" onclick=\"hhqOpenHotel('" + esc(row.code) + "')\"><b>" + esc(row.code) + "</b><small>" + esc(row.name) + "</small><span class=\"glance-go\" aria-hidden=\"true\">›</span></button>" +
+        "<span class=\"glance-pills\">" + pills + "</span></div>";
     }).join("");
     var empty = rows && rows.length ? "" : "<p class=\"glance-note\">" + esc(missing) + "</p>";
     return "<section id=\"glanceHome\" class=\"glance glance-portfolio\" data-glance=\"corporate\">" +
@@ -723,7 +730,10 @@
     ".glance-hotel-btn small{color:#55606f;font-weight:700;font-size:13px}",
     ".glance-cards{display:none;flex-direction:column;gap:8px}",
     ".glance-card{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;background:#fff;border:1px solid #e6e8ee;border-radius:14px;padding:12px}",
-    ".glance-card-h{display:flex;align-items:baseline;gap:8px}",
+    ".glance-card-h{display:flex;align-items:baseline;gap:8px;width:100%;border:0;background:transparent;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;min-height:44px}",
+    ".glance-card-h:focus-visible,.glance-wo-link:focus-visible{outline:2px solid #14365d;outline-offset:2px}",
+    "button.glance-wo-link,button.glance-pill{border:0;font:inherit;color:inherit;cursor:pointer;text-align:left}",
+    ".glance-table .glance-wo-link{background:transparent;min-height:44px;padding:0 4px;text-decoration:underline}",
     ".glance-card-h b{font-size:18px}",
     ".glance-card-h small{color:#55606f;font-weight:700;flex:1}",
     ".glance-pills{display:grid;grid-template-columns:1fr 1fr;gap:6px}",
