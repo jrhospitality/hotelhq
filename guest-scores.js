@@ -946,8 +946,14 @@ function fillScores(n, pct) {
     var role = dbRole();
     if (!role) return "";
     if (!guestScoresOn(ownHotel())) return "";
-    var data = bundle();
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    var F = root.FeedFreshness;
+    var hotel = ownHotel() || "";
+    if (F && F.isStaleFor && F.isStaleFor("guest_survey", hotel)) {
+      return '<div class="card gs" id="gsHome"><h3>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h3>" +
+        (F.noteFor ? F.noteFor("guest_survey", hotel, lang) : "") + "</div>";
+    }
+    var data = bundle();
     if (isLeader(role) && (!data.surveys || !data.surveys.length)) {
       var hotel = ownHotel() || (hotelsFor(role)[0] || "");
       return '<div class="card gs" id="gsHome"><h3>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h3><p class=\"gs-note\">" + esc(hotel) + "</p>" + departmentHtml(data.periods || [], role, hotel, lang) + '<button type="button" class="btn" onclick="go(\'gscores\')">' + esc(tx("Open department scores", "Abrir calificaciones")) + "</button></div>";
@@ -959,6 +965,13 @@ function fillScores(n, pct) {
 
   function page() {
     var role = dbRole();
+    var F = root.FeedFreshness;
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    var hotel = ownHotel() || "";
+    if (F && F.isStaleFor && F.isStaleFor("guest_survey", hotel)) {
+      return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" +
+        (F.noteFor ? F.noteFor("guest_survey", hotel, lang) : "") + "</div>";
+    }
     if (!isLeader(role)) {
       if (!metricsForRole(role).length) return '<div class="card gs"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2></div>";
       return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" + lineCard(bundle(), role) + "</div>";

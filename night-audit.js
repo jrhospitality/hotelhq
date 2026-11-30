@@ -1327,6 +1327,11 @@
     if (liveState === "loading" || liveState === "" || !liveReview) {
       return "<div class=\"na\" id=\"naRoot\"><h2>" + esc(tx(lang, "Night Audit", "Auditoría nocturna")) + "</h2>" + balance + "<p class=\"na-note\">" + esc(tx(lang, "Loading the HotelKey feed.", "Cargando el reporte HotelKey.")) + "</p></div>";
     }
+    var F = root.FeedFreshness;
+    if (F && F.isStaleFor && F.isStaleFor("night_audit", hotel)) {
+      return "<div class=\"na\" id=\"naRoot\"><h2>" + esc(tx(lang, "Night Audit", "Auditoría nocturna")) + "</h2>" +
+        (F.noteFor ? F.noteFor("night_audit", hotel, lang) : "") + balance + checkinHtml(liveReview, actor, view) + "</div>";
+    }
     var feed = livePack[hotel] || { connected: false, hotel: hotel };
     return balance + checkinHtml(liveReview, actor, view) + feedHtml(feed, lang, { hideItems: true, role: revenueViewerRole() });
   }
@@ -1336,6 +1341,12 @@
     if (!hotels.length) return "";
     if (liveState === "loading" || liveState === "" || !liveReview) {
       return "<section class=\"na-home\" id=\"naHome\"><h3>" + esc(tx(lang, "Night Audit", "Auditoría nocturna")) + "</h3><p class=\"na-note\">" + esc(tx(lang, "Loading the HotelKey feed.", "Cargando el reporte HotelKey.")) + "</p></section>";
+    }
+    var F = root.FeedFreshness;
+    var staleHotels = hotels.filter(function (code) { return F && F.isStaleFor && F.isStaleFor("night_audit", code); });
+    if (staleHotels.length === hotels.length && F && F.noteFor) {
+      return "<section class=\"na-home\" id=\"naHome\"><h3>" + esc(tx(lang, "Night Audit", "Auditoría nocturna")) + "</h3>" +
+        F.noteFor("night_audit", staleHotels[0], lang) + "</section>";
     }
     return homeCard(liveReview, actor, lang);
   }

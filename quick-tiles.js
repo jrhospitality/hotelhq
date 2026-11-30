@@ -280,8 +280,11 @@
       var data = {};
       try { data = (S.h && S.h[code]) || {}; } catch (e) { data = {}; }
       var fc = (data.fc && data.fc[0]) || {};
-      var occ = fc.occ != null && fc.occ !== "" ? String(fc.occ) + "%" : "";
-      var arr = fc.arr != null && fc.arr !== "" ? String(fc.arr) : "";
+      var F = root.FeedFreshness;
+      var live = F && F.occupancyOf ? F.occupancyOf(code) : null;
+      var occ = live && live.occ != null ? String(live.occ) + "%" : (fc.occ != null && fc.occ !== "" ? String(fc.occ) + "%" : "");
+      var arr = live && live.arrivals != null ? String(live.arrivals) : (fc.arr != null && fc.arr !== "" ? String(fc.arr) : "");
+      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code)) { occ = ""; arr = ""; }
       var open = Array.isArray(data.wo) ? String(data.wo.filter(function (w) { return w && w.s !== "Done"; }).length) : "";
       return { code: code, occ: occ, arr: arr, open: open };
     }).filter(function (row) { return row.occ || row.arr || row.open; });
@@ -298,7 +301,12 @@
       return "<tr>" + cells + "</tr>";
     }).join("");
     var table = rows.length ? "<table class=\"hhq-cmp\"><thead>" + head + "</thead><tbody>" + body + "</tbody></table>" : "<p>" + esc(lang === "es" ? "No hay cifras para comparar." : "No figures to compare.") + "</p>";
-    return "<div class=\"raw\" id=\"hcmpRoot\"><h2>" + esc(labelOf("hcmp", lang)) + "</h2>" + table + "</div>";
+    var notes = "";
+    var F = root.FeedFreshness;
+    if (F && F.noteFor) {
+      codes.forEach(function (code) { notes += F.noteFor("hotelkey_live", code, lang) || ""; });
+    }
+    return "<div class=\"raw\" id=\"hcmpRoot\"><h2>" + esc(labelOf("hcmp", lang)) + "</h2>" + notes + table + "</div>";
   }
   if (typeof M !== "undefined") M.hcmp = ["📊", "Hotel Comparison"];
   if (typeof V !== "undefined") V.hcmp = compareHtml;
