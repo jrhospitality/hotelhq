@@ -84,3 +84,20 @@ test("empty states are bilingual and do not invent a market number", () => {
   assert.match(sw, /\.\/decision-charts\.js/);
   assert.match(sw, /\.\/vendor\/chart\.umd\.min\.js/);
 });
+
+test("pace occupancy prefers the live HotelKey figure and labels last night's audit", () => {
+  const view = charts.paceOccupancyView({ today: 42.74, mtd: 58.7, ytd: 76.98 }, { occ: 47.86 });
+  assert.equal(view.todaySource, "live");
+  assert.equal(view.todayValue, 47.86);
+  assert.equal(view.lastNight, 42.74);
+  assert.equal(view.mtd, 58.7);
+  assert.equal(charts.fmtPct(view.todayValue), "47.9%");
+  assert.equal(charts.fmtPct(view.lastNight), "42.7%");
+  const auditOnly = charts.paceOccupancyView({ today: 42.74, mtd: 58.7, ytd: 76.98 }, null);
+  assert.equal(auditOnly.todaySource, "audit");
+  assert.equal(auditOnly.todayValue, 42.74);
+  const src = fs.readFileSync(path.join(__dirname, "../decision-charts.js"), "utf8");
+  assert.match(src, /Last night \(night audit\)/);
+  assert.match(src, /Anoche \(auditoría\)/);
+  assert.doesNotMatch(src, /Occupancy today/);
+});

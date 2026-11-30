@@ -132,3 +132,41 @@ test("the app loads the guard and the service worker lists the new file", () => 
     assert.match(fs.readFileSync(path.join(root, file), "utf8"), /FeedFreshness/);
   });
 });
+
+test("live occupancy keeps today's HotelKey row and ignores older null rows", () => {
+  const rows = [
+    { hotel_id: "MSPWE", business_date: "2026-11-30", occ_pct: "47.86", occupied: 56, total_rooms: 117, vacant: 61, ooo: 0, arrivals_expected: 28, departures_expected: 33, in_house: 28, observed_at: "2026-11-30T21:20:40Z" },
+    { hotel_id: "MSPWE", business_date: "2026-11-29", occ_pct: null, occupied: null, total_rooms: 117, observed_at: "2026-11-30T05:55:05Z" },
+    { hotel_id: "MSPWE", business_date: "2026-11-28", occ_pct: null, total_rooms: 117, observed_at: "2026-11-29T05:55:06Z" },
+    { hotel_id: "MSPAM", business_date: "2026-11-30", occ_pct: 61.2, occupied: 80, total_rooms: 131, observed_at: "2026-11-30T21:18:00Z" }
+  ];
+  const picked = freshness.pickLiveOccupancy(rows);
+  assert.equal(picked.MSPWE.occ, 47.86);
+  assert.equal(picked.MSPWE.occupied, 56);
+  assert.equal(picked.MSPWE.total, 117);
+  assert.equal(picked.MSPWE.businessDate, "2026-11-30");
+  assert.equal(picked.MSPAM.occ, 61.2);
+  const reversed = freshness.pickLiveOccupancy(rows.slice().reverse());
+  assert.equal(reversed.MSPWE.occ, 47.86);
+  freshness.resetLive();
+  freshness.applyOccupancyRows(rows.slice().reverse());
+  assert.equal(freshness._state().occupancy.MSPWE.occ, 47.86);
+  assert.equal(freshness._state().occupancy.MSPWE.occupied, 56);
+});
+
+test("occupancy percent format and live vs demo display picker", () => {
+  assert.equal(freshness.formatOccPct(47.86), "47.9%");
+  assert.equal(freshness.formatOccPct(42.74), "42.7%");
+  assert.equal(freshness.formatOccPct(50 / 117 * 100), "42.7%");
+  assert.equal(freshness.formatOccPct(68), "68%");
+  assert.equal(freshness.formatOccPct(88), "88%");
+  assert.equal(freshness.formatOccPct(null), null);
+  const live = { occ: 47.86, occupied: 56, total: 117, arrivals: 28 };
+  const demo = { occ: 68, arr: 42 };
+  assert.equal(freshness.pickDisplayOccupancy(live, demo, { demo: false }).source, "live");
+  assert.equal(freshness.pickDisplayOccupancy(live, demo, { demo: false }).occ, 47.86);
+  assert.equal(freshness.pickDisplayOccupancy({ occ: null }, demo, { demo: false }), null);
+  assert.equal(freshness.pickDisplayOccupancy(null, demo, { demo: true }).occ, 68);
+  assert.equal(freshness.pickDisplayOccupancy(null, demo, { demo: true }).source, "demo");
+  assert.equal(freshness.pickDisplayOccupancy(live, demo, { stale: true }), null);
+});

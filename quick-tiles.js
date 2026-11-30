@@ -282,9 +282,14 @@
       var fc = (data.fc && data.fc[0]) || {};
       var F = root.FeedFreshness;
       var live = F && F.occupancyOf ? F.occupancyOf(code) : null;
-      var occ = live && live.occ != null ? String(live.occ) + "%" : (fc.occ != null && fc.occ !== "" ? String(fc.occ) + "%" : "");
-      var arr = live && live.arrivals != null ? String(live.arrivals) : (fc.arr != null && fc.arr !== "" ? String(fc.arr) : "");
-      if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code)) { occ = ""; arr = ""; }
+      var picked = F && F.pickDisplayOccupancy
+        ? F.pickDisplayOccupancy(live, fc, {
+            stale: F.isStaleFor && F.isStaleFor("hotelkey_live", code),
+            demo: F.demoNow && F.demoNow()
+          })
+        : (live && live.occ != null ? live : null);
+      var occ = picked && picked.occ != null ? ((F && F.formatOccPct && F.formatOccPct(picked.occ)) || (String(picked.occ) + "%")) : "";
+      var arr = picked && picked.arrivals != null ? String(picked.arrivals) : "";
       var open = Array.isArray(data.wo) ? String(data.wo.filter(function (w) { return w && w.s !== "Done"; }).length) : "";
       return { code: code, occ: occ, arr: arr, open: open };
     }).filter(function (row) { return row.occ || row.arr || row.open; });

@@ -86,3 +86,13 @@ test("list function migration adds today's acknowledged rows without deleting no
   assert.doesNotMatch(sql, /delete from/i);
   assert.doesNotMatch(sql, /drop table/i);
 });
+
+test("briefing labels live occupancy separately from a forecast", () => {
+  const live = brief.sections({ occ: "47.9%", occSource: "live", forecast: "54.7%" });
+  assert.equal(live.find((row) => row.id === "occ").en, "Occupancy");
+  assert.equal(live.find((row) => row.id === "occ").value, "47.9%");
+  assert.equal(live.find((row) => row.id === "forecast").en, "Occupancy forecast");
+  assert.equal(live.find((row) => row.id === "forecast").value, "54.7%");
+  const forecastOnly = brief.sections({ occ: 68, occSource: "forecast" });
+  assert.equal(forecastOnly.find((row) => row.id === "occ").en, "Occupancy forecast");
+});

@@ -29,7 +29,10 @@
     else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes"), row(num(snap.check) + "%", "Checklist", "Lista")];
     else if (role === "House Person" || role === "Laundry Attendant" || role === "Breakfast Attendant") items = [row(num(snap.openReq), "Open requests", "Solicitudes"), row(num(snap.check) + "%", "Checklist", "Lista")];
-    else items = [row(snap.occ == null ? "—" : snap.occ + "%", "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos")];
+    else {
+      var occText = snap.occ == null ? "—" : (root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(snap.occ)) || (String(snap.occ) + "%");
+      items = [row(occText, "Occupancy", "Ocupación"), row(num(snap.dirty), "Dirty", "Sucios"), row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos")];
+    }
     return { noteEn: "", noteEs: "", items: items.slice(0, 4) };
   }
   function num(v) { return v == null || v === "" ? 0 : v; }
@@ -40,7 +43,7 @@
     return {
       hotel: code,
       name: name || code,
-      metric: occ ? String(snap.occ) + "%" : (snap.ready != null ? String(snap.ready) : "—"),
+      metric: occ ? ((root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(snap.occ)) || (String(snap.occ) + "%")) : (snap.ready != null ? String(snap.ready) : "—"),
       metricEn: occ ? "Occ" : "Rooms ready",
       metricEs: occ ? "Ocup." : "Cuartos listos",
       issues: snap.issues != null ? snap.issues : 0
@@ -252,12 +255,15 @@
     var esc = (bag.esc || []).filter(function (x) { return x.st !== "Resolved" && x.st !== "Acknowledged"; }).length;
     var F = root.FeedFreshness;
     var live = F && F.occupancyOf ? F.occupancyOf(hotel) : null;
-    var occ = live && live.occ != null ? live.occ : (bag.fc && bag.fc[0] ? bag.fc[0].occ : null);
-    var arr = live && live.arrivals != null ? live.arrivals : (bag.fc && bag.fc[0] ? bag.fc[0].arr : null);
-    if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel)) {
-      occ = null;
-      arr = null;
-    }
+    var picked = F && F.pickDisplayOccupancy
+      ? F.pickDisplayOccupancy(live, bag.fc && bag.fc[0], {
+          stale: F.isStaleFor && F.isStaleFor("hotelkey_live", hotel),
+          demo: F.demoNow && F.demoNow()
+        })
+      : (live && live.occ != null ? live : null);
+    var occ = picked && picked.occ != null ? picked.occ : null;
+    var arr = picked && picked.arrivals != null ? picked.arrivals : null;
+    if (occ != null && F && F.formatOccPct) occ = Number(picked.occ);
     return {
       openWo: openWo,
       dirty: rooms.filter(function (x) { return /D$/.test(x.s || ""); }).length,
@@ -515,10 +521,18 @@
     var first = fc[0] || {};
     var F = root.FeedFreshness;
     var live = F && F.occupancyOf ? F.occupancyOf(code) : null;
-    var occ = live && live.occ != null ? finite(live.occ) : (first.occ != null && first.occ !== "" ? finite(first.occ) : null);
+    var picked = F && F.pickDisplayOccupancy
+      ? F.pickDisplayOccupancy(live, first, {
+          stale: F.isStaleFor && F.isStaleFor("hotelkey_live", code),
+          demo: F.demoNow && F.demoNow()
+        })
+      : (live && finite(live.occ) != null ? live : null);
+    var occ = picked && finite(picked.occ) != null ? finite(picked.occ) : null;
     var adr = first.adr != null && first.adr !== "" ? finite(first.adr) : (bag.adr != null ? finite(bag.adr) : null);
     var revpar = first.revpar != null && first.revpar !== "" ? finite(first.revpar) : (bag.revpar != null ? finite(bag.revpar) : null);
-    var series = fc.map(function (row) { return row && row.occ != null ? finite(row.occ) : null; }).filter(function (n) { return n != null; });
+    var series = (picked && picked.source === "demo")
+      ? fc.map(function (row) { return row && row.occ != null ? finite(row.occ) : null; }).filter(function (n) { return n != null; })
+      : (occ != null ? [occ] : []);
     if (F && F.isStaleFor && F.isStaleFor("hotelkey_live", code)) {
       occ = null;
       series = [];
@@ -579,7 +593,7 @@
     var hotels = seenHotels();
     var facts = hotels.map(hotelFacts);
     var cards = dataCards({
-      occ: fmtPct(avgOf(facts.map(function (f) { return f.occ; }))),
+      occ: (root.FeedFreshness && FeedFreshness.formatOccPct && FeedFreshness.formatOccPct(avgOf(facts.map(function (f) { return f.occ; })))) || fmtPct(avgOf(facts.map(function (f) { return f.occ; }))),
       adr: money(avgOf(facts.map(function (f) { return f.adr; }))),
       revpar: money(avgOf(facts.map(function (f) { return f.revpar; }))),
       laborVar: fmtSignedHours((function () {
