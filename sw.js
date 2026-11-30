@@ -51,6 +51,7 @@ var STATIC = [
   "./daily-assign.js",
   "./shift-pick.js",
   "./drawer-count.js",
+  "./checklist-items.js",
   "./data/mspwe-fd-lists.js",
   "./mspwe-fd-lists.js",
   "./home-focus.js",

@@ -379,6 +379,7 @@
     staffCardHtml: staffCardHtml,
     logCardHtml: logCardHtml,
     homeHtml: homeHtml,
+    record: record,
     submit: submit,
     saveItem: saveItem,
     markReviewed: markReviewed
