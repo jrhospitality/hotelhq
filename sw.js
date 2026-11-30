@@ -77,6 +77,7 @@ var STATIC = [
   "./tools/he-labor.js",
   "./daily-labor.js",
   "./room-live.js",
+  "./hk-board.js",
   "./data/welcome-messages.js",
   "./data/local-recs.js",
   "./data/restaurants.js",
