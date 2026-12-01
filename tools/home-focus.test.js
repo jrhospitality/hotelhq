@@ -333,8 +333,15 @@ test("GM and AGM home order is briefing through labor, then the lower KPIs", () 
     assert.ok(found > at, mark);
     at = found;
   });
-  assert.match(focus, /!desk && !leader && window\.GuestRequests && GuestRequests\.homeHtml/);
+  assert.match(focus, /!desk && !leader && arrivalOnHome\(\) && window\.GuestRequests && GuestRequests\.homeHtml/);
+  assert.match(focus, /arrivalOnHome\(\) && window\.GuestRequests && GuestRequests\.homeHtml/);
   assert.match(focus, /GuestRequests\.homeHtml\(\)/);
+  ["Above Property", "JR Corporate", "above_property", "corporate"].forEach((role) => {
+    assert.equal(home.hidesReservationHome(role), true, role);
+  });
+  ["GM", "AGM", "Front Desk", "Night Audit"].forEach((role) => {
+    assert.equal(home.hidesReservationHome(role), false, role);
+  });
   assert.match(focus, /isGmAgmHome\(\)/);
   assert.match(focus, /leaderKpiModel\(model\)/);
 });
