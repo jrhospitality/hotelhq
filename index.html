@@ -544,7 +544,9 @@ async function dbSelect(table,opts){
   const cached=(bag[table]||[]).filter(r=>!opts.eq||Object.entries(opts.eq).every(([k,v])=>r[k]===v));
   if(!useRemote())return cached;
   try{
-    let q=sb.from(table).select("*").limit(opts.limit||1000);
+    let q=sb.from(table).select("*");
+    if(opts.order)q=q.order(opts.order,{ascending:false});
+    q=q.limit(opts.limit||1000);
     if(opts.eq)for(const [k,v] of Object.entries(opts.eq))if(v!=null)q=q.eq(k,v);
     const {data,error}=await q;
     if(error)throw error;
@@ -885,7 +887,7 @@ async function hydrate(){
         return {n:Number(r.room_number)||r.room_number,s:r.hk_status||r.fo_status||"VC",flow:FLOW_OK[r.status]?r.status:"",occ:r.hk_status==="OC"||r.hk_status==="OD"||r.fo_status==="OC"||r.fo_status==="OD",hk:who||"",pri:hit&&HK_PRI.includes(hit.priority)?hit.priority:"normal",sb_id:r.id,asg_id:hit?hit.id:null,t0:"",t1:"",x:"",mins:0,ts:0,cleanedAt:0};
       });
     }
-    const wos=await dbSelect("work_orders",{eq:{hotel_id:h}});
+    const wos=await dbSelect("work_orders",{eq:{hotel_id:h},order:"id"});
     if(wos.length){
       d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[]},ftPick(w)));
       await signPaths(d.wo);
@@ -893,7 +895,7 @@ async function hydrate(){
     if(window.HHQPhotos&&HHQPhotos.loadForHotel)await HHQPhotos.loadForHotel(h);
     const ins=await dbSelect("inspections",{eq:{hotel_id:h}});
     if(ins.length)d.insp=ins.map(x=>Object.assign({room:x.room_number,by:names[x.inspected_by]||"Staff",score:x.score,notes:x.notes||"",date:String(x.inspected_at||"").slice(0,10),failed:x.failed_items||[],sb_id:x.id},ftPick(x)));
-    const pms=await dbSelect("pm_tasks",{eq:{hotel_id:h},limit:5000});
+    const pms=await dbSelect("pm_tasks",{eq:{hotel_id:h},limit:5000,order:"id"});
     d._pmRows=pms;
     const notes=await dbSelect("shift_notes",{eq:{hotel_id:h}});
     if(notes.length)d.notes=notes.map(n=>Object.assign({sh:n.shift||"",by:names[n.created_by]||"Staff",t:n.body||"",at:hhmm(n.created_at),sb_id:n.id},ftPick(n)));
