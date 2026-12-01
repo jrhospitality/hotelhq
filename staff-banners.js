@@ -242,6 +242,41 @@
     if (ids.length) parts.push(L(ids.length === 1 ? "1 person" : ids.length + " people", ids.length === 1 ? "1 persona" : ids.length + " personas", lang));
     return parts.join(L(", ", ", ", lang));
   }
+  function exampleBanners(hotel, today) {
+    return [{
+      id: "ex-banner-1",
+      hotel: hotel,
+      message_en: "Team huddle in the back office at 3 PM today. (EXAMPLE)",
+      message_es: "Reunión del equipo en la oficina a las 3 PM hoy. (EJEMPLO)",
+      audience_all: true,
+      audience_roles: [],
+      audience_user_ids: [],
+      priority: "normal",
+      expires_on: today,
+      created_at: today + "T12:00:00-06:00",
+      created_by: "demo-gm"
+    }];
+  }
+  function rowsForView(opts) {
+    opts = opts || {};
+    var hotel = opts.hotel || "";
+    function keep(row) { return !!(row && (!hotel || row.hotel === hotel)); }
+    if (!opts.demo) return (opts.live || []).filter(keep);
+    var stored = opts.stored || [];
+    if (stored.length) return stored.filter(keep);
+    return exampleBanners(hotel, opts.today || "");
+  }
+  function emptyHtml(lang) {
+    return "<p class=\"ban-empty\">" + esc(L("No team banners yet.", "Aún no hay avisos del equipo.", lang)) + "</p>";
+  }
+  function demoUi(cfg) {
+    if (cfg === undefined) {
+      try { if (typeof authMode !== "undefined" && authMode === "live") return false; } catch (e) {}
+      cfg = root.HOTELHQ_CONFIG || null;
+    }
+    if (cfg && String(cfg.mode) === "live") return false;
+    return true;
+  }
 
   var api = {
     HOTELS: HOTELS,
@@ -262,7 +297,11 @@
     draftValid: draftValid,
     audienceLabel: audienceLabel,
     normalizeRoles: normalizeRoles,
-    normalizeUserIds: normalizeUserIds
+    normalizeUserIds: normalizeUserIds,
+    rowsForView: rowsForView,
+    emptyHtml: emptyHtml,
+    demoUi: demoUi,
+    exampleBanners: exampleBanners
   };
   root.StaffBanners = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -277,14 +316,6 @@
   var fetchTimer = 0;
   var compose = { open: false, query: "", roles: [], people: [], all: false, priority: "normal" };
 
-  function demoUi(cfg) {
-    if (cfg === undefined) {
-      try { if (typeof authMode !== "undefined" && authMode === "live") return false; } catch (e) {}
-      cfg = root.HOTELHQ_CONFIG || null;
-    }
-    if (cfg && String(cfg.mode) === "live") return false;
-    return true;
-  }
   function actorNow() {
     var user = {};
     try { user = (typeof meUser === "function" && meUser()) || {}; } catch (e) { user = {}; }
@@ -317,33 +348,22 @@
   function saveDemo(bag) {
     try { localStorage.setItem(DEMO_KEY, JSON.stringify(bag)); } catch (e) {}
   }
-  function exampleBanners(hotel, today) {
-    return [{
-      id: "ex-banner-1",
-      hotel: hotel,
-      message_en: "Team huddle in the back office at 3 PM today. (EXAMPLE)",
-      message_es: "Reunión del equipo en la oficina a las 3 PM hoy. (EJEMPLO)",
-      audience_all: true,
-      audience_roles: [],
-      audience_user_ids: [],
-      priority: "normal",
-      expires_on: today,
-      created_at: today + "T12:00:00-06:00",
-      created_by: "demo-gm"
-    }];
-  }
   function currentModel(hotel) {
     hotel = hotel || actorNow().hotel;
+    var today = chicagoYmd();
     if (demoUi()) {
       var bag = demoBag();
-      var banners = (bag.banners && bag.banners.length) ? bag.banners : exampleBanners(hotel, chicagoYmd());
       return {
         hotel: hotel,
-        banners: banners.filter(function (row) { return row && row.hotel === hotel; }),
+        banners: rowsForView({ demo: true, stored: bag.banners || [], hotel: hotel, today: today }),
         acks: (bag.acks || []).filter(function (row) { return row && row.hotel === hotel; })
       };
     }
-    return { hotel: hotel, banners: liveBanners, acks: liveAcks };
+    return {
+      hotel: hotel,
+      banners: rowsForView({ demo: false, live: liveBanners, hotel: hotel, today: today }),
+      acks: (liveAcks || []).filter(function (row) { return row && row.hotel === hotel; })
+    };
   }
 
   function homeHtml() {
@@ -359,13 +379,13 @@
     }
     var cards = open.map(function (banner) {
       var urgent = banner.priority === "urgent";
-      return '<article class="sb-card' + (urgent ? " sb-urgent" : "") + '" data-id="' + esc(banner.id) + '">' +
-        (urgent ? '<p class="sb-kicker">' + esc(L("Urgent", "Urgente", lang)) + "</p>" : "") +
-        "<p>" + esc(messageFor(banner, lang)) + "</p>" +
+      return '<article class="ban-card' + (urgent ? " ban-urgent" : "") + '" data-id="' + esc(banner.id) + '">' +
+        (urgent ? '<p class="ban-kicker">' + esc(L("Urgent", "Urgente", lang)) + "</p>" : "") +
+        '<p class="ban-msg">' + esc(messageFor(banner, lang)) + "</p>" +
         '<button type="button" class="btn" data-id="' + esc(banner.id) + '" onclick="StaffBanners.acknowledge(this.getAttribute(\'data-id\'))">' +
         esc(L("Acknowledge", "Enterado", lang)) + "</button></article>";
     }).join("");
-    return '<section class="sb-home" id="hhqStaffBanners">' + cards + "</section>";
+    return '<section class="ban-home" id="hhqStaffBanners">' + cards + "</section>";
   }
 
   function pageHtml() {
@@ -390,9 +410,9 @@
     });
     var list = rows.length ? rows.map(function (banner) {
       return manageRowHtml(banner, staff, model.acks, lang);
-    }).join("") : "<p class=\"sb-empty\">" + esc(L("No team banners yet.", "Aún no hay avisos del equipo.", lang)) + "</p>";
+    }).join("") : emptyHtml(lang);
     return "<h2>" + esc(L("Team banners", "Avisos del equipo", lang)) + "</h2>" +
-      '<div class="card sb-page"><p class="sb-lead">' + esc(L("Post a banner that targeted staff must acknowledge. You can send it to all staff, chosen departments or roles, specific people, or a mix.", "Publica un aviso que el personal elegido debe confirmar. Puedes enviarlo a todo el personal, a departamentos o puestos, a personas concretas, o a una combinación.", lang)) + "</p>" +
+      '<div class="card ban-page"><p class="ban-lead">' + esc(L("Post a banner that targeted staff must acknowledge. You can send it to all staff, chosen departments or roles, specific people, or a mix.", "Publica un aviso que el personal elegido debe confirmar. Puedes enviarlo a todo el personal, a departamentos o puestos, a personas concretas, o a una combinación.", lang)) + "</p>" +
       (compose.open ? "" : '<button type="button" class="btn" onclick="StaffBanners.openCompose()">' + esc(L("New banner", "Nuevo aviso", lang)) + "</button>") +
       form + '<div id="sbList">' + list + "</div></div>";
   }
@@ -403,16 +423,16 @@
     (compose.people || []).forEach(function (id) { selected[id] = 1; });
     var rolesHtml = AUDIENCE_ROLES.map(function (row) {
       var on = (compose.roles || []).indexOf(row.id) >= 0;
-      return '<label class="sb-check"><input type="checkbox" data-role="' + esc(row.id) + '"' + (on ? " checked" : "") +
+      return '<label class="ban-check"><input type="checkbox" data-role="' + esc(row.id) + '"' + (on ? " checked" : "") +
         ' onchange="StaffBanners.toggleRole(this.getAttribute(\'data-role\'), this.checked)"> ' +
         esc(L(row.en, row.es, lang)) + "</label>";
     }).join("");
     var peopleHtml = people.map(function (person) {
       var id = personId(person);
-      return '<label class="sb-check"><input type="checkbox" data-uid="' + esc(id) + '"' + (selected[id] ? " checked" : "") +
+      return '<label class="ban-check"><input type="checkbox" data-uid="' + esc(id) + '"' + (selected[id] ? " checked" : "") +
         ' onchange="StaffBanners.togglePerson(this.getAttribute(\'data-uid\'), this.checked)"> ' +
         "<span>" + esc(displayName(person) || person.name || "") + "</span> <small>" + esc(person.role || "") + "</small></label>";
-    }).join("") || "<p class=\"sb-empty\">" + esc(L("No matching staff.", "No hay personal que coincida.", lang)) + "</p>";
+    }).join("") || "<p class=\"ban-empty\">" + esc(L("No matching staff.", "No hay personal que coincida.", lang)) + "</p>";
     var draft = {
       message_en: compose.message_en || "",
       message_es: compose.message_es || "",
@@ -423,29 +443,29 @@
     };
     var preview = audienceOf(staff, Object.assign({ hotel: hotel }, draft));
     var count = preview.length;
-    return '<form class="sb-form" onsubmit="StaffBanners.save(event)">' +
+    return '<form class="ban-form" onsubmit="StaffBanners.save(event)">' +
       "<label>" + esc(L("Message (English)", "Mensaje (inglés)", lang)) +
       '<textarea id="sbMsgEn" required maxlength="500" oninput="StaffBanners.remember()">' + esc(compose.message_en || "") + "</textarea></label>" +
       "<label>" + esc(L("Spanish (optional). English is shown if this is blank.", "Español (opcional). Si queda vacío, se muestra el inglés.", lang)) +
       '<textarea id="sbMsgEs" maxlength="500" oninput="StaffBanners.remember()">' + esc(compose.message_es || "") + "</textarea></label>" +
-      '<fieldset class="sb-pri"><legend>' + esc(L("Priority", "Prioridad", lang)) + "</legend>" +
-      '<label class="sb-check"><input type="radio" name="sbPri" value="normal"' + ((compose.priority || "normal") === "normal" ? " checked" : "") + ' onchange="StaffBanners.setPriority(\'normal\')"> ' + esc(L("Normal", "Normal", lang)) + "</label>" +
-      '<label class="sb-check"><input type="radio" name="sbPri" value="urgent"' + (compose.priority === "urgent" ? " checked" : "") + ' onchange="StaffBanners.setPriority(\'urgent\')"> ' + esc(L("Urgent", "Urgente", lang)) + "</label></fieldset>" +
+      '<fieldset class="ban-pri"><legend>' + esc(L("Priority", "Prioridad", lang)) + "</legend>" +
+      '<label class="ban-check"><input type="radio" name="sbPri" value="normal"' + ((compose.priority || "normal") === "normal" ? " checked" : "") + ' onchange="StaffBanners.setPriority(\'normal\')"> ' + esc(L("Normal", "Normal", lang)) + "</label>" +
+      '<label class="ban-check"><input type="radio" name="sbPri" value="urgent"' + (compose.priority === "urgent" ? " checked" : "") + ' onchange="StaffBanners.setPriority(\'urgent\')"> ' + esc(L("Urgent", "Urgente", lang)) + "</label></fieldset>" +
       "<label>" + esc(L("Expires (optional)", "Vence (opcional)", lang)) +
       '<input id="sbExp" type="date" value="' + esc(compose.expires_on || "") + '" oninput="StaffBanners.remember()"></label>' +
-      '<fieldset class="sb-aud"><legend>' + esc(L("Who should see this", "Quién debe verlo", lang)) + "</legend>" +
-      '<label class="sb-check sb-all"><input id="sbAll" type="checkbox"' + (compose.all ? " checked" : "") + ' onchange="StaffBanners.setAll(this.checked)"> ' +
+      '<fieldset class="ban-aud"><legend>' + esc(L("Who should see this", "Quién debe verlo", lang)) + "</legend>" +
+      '<label class="ban-check ban-all"><input id="sbAll" type="checkbox"' + (compose.all ? " checked" : "") + ' onchange="StaffBanners.setAll(this.checked)"> ' +
       esc(L("All staff at this hotel", "Todo el personal de este hotel", lang)) + "</label>" +
       "<p>" + esc(L("Departments or roles", "Departamentos o puestos", lang)) + "</p>" +
-      '<div class="sb-roles">' + rolesHtml + "</div>" +
+      '<div class="ban-roles">' + rolesHtml + "</div>" +
       "<p>" + esc(L("Specific people", "Personas concretas", lang)) + "</p>" +
       '<input id="sbSearch" type="search" value="' + esc(compose.query || "") + '" placeholder="' + esc(L("Search staff", "Buscar personal", lang)) +
       '" oninput="StaffBanners.setQuery(this.value)" aria-label="' + esc(L("Search staff", "Buscar personal", lang)) + '">' +
-      '<div class="sb-people" id="sbPeople">' + peopleHtml + "</div>" +
-      '<p class="sb-count">' + esc(L("This banner goes to ", "Este aviso llega a ", lang) + count + L(count === 1 ? " person." : " people.", count === 1 ? " persona." : " personas.", lang)) + "</p>" +
+      '<div class="ban-people" id="sbPeople">' + peopleHtml + "</div>" +
+      '<p class="ban-count">' + esc(L("This banner goes to ", "Este aviso llega a ", lang) + count + L(count === 1 ? " person." : " people.", count === 1 ? " persona." : " personas.", lang)) + "</p>" +
       "</fieldset>" +
-      '<p class="sb-err" id="sbErr"></p>' +
-      '<div class="sb-actions"><button type="submit" class="btn">' + esc(L("Post banner", "Publicar aviso", lang)) +
+      '<p class="ban-err" id="sbErr"></p>' +
+      '<div class="ban-actions"><button type="submit" class="btn">' + esc(L("Post banner", "Publicar aviso", lang)) +
       '</button><button type="button" class="btn2" onclick="StaffBanners.closeCompose()">' + esc(L("Cancel", "Cancelar", lang)) + "</button></div></form>";
   }
 
@@ -457,16 +477,16 @@
     }).join("");
     var actions = "";
     if (active) {
-      actions = '<div class="sb-actions"><button type="button" class="btn2" data-id="' + esc(banner.id) + '" onclick="StaffBanners.endBanner(this.getAttribute(\'data-id\'))">' +
+      actions = '<div class="ban-actions"><button type="button" class="btn2" data-id="' + esc(banner.id) + '" onclick="StaffBanners.endBanner(this.getAttribute(\'data-id\'))">' +
         esc(L("End", "Terminar", lang)) + '</button><button type="button" class="btn2" data-id="' + esc(banner.id) + '" onclick="StaffBanners.archiveBanner(this.getAttribute(\'data-id\'))">' +
         esc(L("Archive", "Archivar", lang)) + "</button></div>";
     } else {
-      actions = "<p class=\"sb-ended\">" + esc(L("Ended or archived", "Terminado o archivado", lang)) + "</p>";
+      actions = "<p class=\"ban-ended\">" + esc(L("Ended or archived", "Terminado o archivado", lang)) + "</p>";
     }
-    return '<article class="sb-row' + (banner.priority === "urgent" ? " sb-urgent" : "") + (active ? "" : " sb-done") + '">' +
-      (banner.priority === "urgent" ? '<p class="sb-kicker">' + esc(L("Urgent", "Urgente", lang)) + "</p>" : "") +
-      "<p>" + esc(messageFor(banner, lang)) + "</p>" +
-      "<p class=\"sb-meta\">" + esc(audienceLabel(banner, lang)) + " · " +
+    return '<article class="ban-row' + (banner.priority === "urgent" ? " ban-urgent" : "") + (active ? "" : " ban-done") + '">' +
+      (banner.priority === "urgent" ? '<p class="ban-kicker">' + esc(L("Urgent", "Urgente", lang)) + "</p>" : "") +
+      '<p class="ban-msg">' + esc(messageFor(banner, lang)) + "</p>" +
+      "<p class=\"ban-meta\">" + esc(audienceLabel(banner, lang)) + " · " +
       esc(L(stats.acknowledged + " of " + stats.total + " acknowledged", stats.acknowledged + " de " + stats.total + " confirmados", lang)) + "</p>" +
       (pending ? "<details><summary>" + esc(L("Who has not acknowledged", "Quién no ha confirmado", lang)) + " (" + stats.pending.length + ")</summary><ul>" + pending + "</ul></details>" : "") +
       actions + "</article>";
@@ -488,13 +508,18 @@
     if (typeof document === "undefined") return;
     var current = document.getElementById("hhqStaffBanners");
     var html = homeHtml();
-    if (current && html) current.outerHTML = html;
-    else if (current && !html) current.remove();
-    else if (!current && html) {
-      var focus = document.getElementById("hhqFocus");
-      var top = focus && focus.firstChild;
-      if (top && top.insertAdjacentHTML) top.insertAdjacentHTML("afterbegin", html);
+    if (current && html) { current.outerHTML = html; return; }
+    if (current && !html) { current.remove(); return; }
+    if (!html) return;
+    var today = document.getElementById("hhqToday");
+    var audit = document.getElementById("naHome");
+    if (today && audit && today.parentNode && today.parentNode === audit.parentNode) {
+      var follows = audit.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (follows) { today.insertAdjacentHTML("afterbegin", html); return; }
     }
+    var focus = document.getElementById("hhqFocus");
+    var top = focus && focus.firstChild;
+    if (top && top.insertAdjacentHTML) top.insertAdjacentHTML("afterbegin", html);
   }
 
   api.homeHtml = homeHtml;
@@ -775,26 +800,34 @@
 
   var css = document.createElement("style");
   css.textContent = [
-    ".sb-home{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}",
-    ".sb-card,.sb-row{background:#fff;border:1px solid #e6e8ee;border-left:4px solid #0c3d5c;border-radius:12px;padding:12px 14px}",
-    ".sb-card p,.sb-row p{margin:0 0 8px;font-weight:700;color:#14202b}",
-    ".sb-card .btn{width:100%;min-height:48px}",
-    ".sb-urgent{border-left-color:#b42318;background:#fdecea}",
-    ".sb-kicker{color:#b42318;font-size:13px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;margin:0 0 4px}",
-    ".sb-page .sb-lead{margin:0 0 12px;font-weight:600;color:#3c4a59}",
-    ".sb-form{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:12px;border:1px solid #e6e8ee;border-radius:12px;background:#f8fafc}",
-    ".sb-form label,.sb-form fieldset{display:flex;flex-direction:column;gap:6px;font-weight:700}",
-    ".sb-form textarea,.sb-form input[type=date],.sb-form input[type=search]{width:100%;min-height:44px;border:1px solid #d5dde6;border-radius:10px;padding:8px 10px;font:inherit}",
-    ".sb-form textarea{min-height:88px}",
-    ".sb-check{display:flex;align-items:center;gap:8px;font-weight:650;margin:4px 0}",
-    ".sb-roles,.sb-people{display:flex;flex-direction:column;max-height:220px;overflow:auto;padding:6px 0}",
-    ".sb-count,.sb-meta,.sb-ended{color:#3c4a59;font-weight:650}",
-    ".sb-actions{display:flex;gap:8px;margin-top:8px}",
-    ".sb-actions button{flex:1}",
-    ".sb-err{color:#b42318;font-weight:700;min-height:1em}",
-    ".sb-row.sb-done{opacity:.8}",
-    ".sb-row ul{margin:6px 0 0;padding:0 0 0 18px}",
-    ".sb-empty{color:#5c6570}"
+    ".ban-home{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}",
+    ".ban-page,.ban-card,.ban-row,.ban-form{color:#1c2430;overflow:visible}",
+    ".ban-card,.ban-row{background:#fff;border:1px solid #e2e6ec;border-left:4px solid #0c3d5c;border-radius:14px;padding:16px}",
+    ".ban-msg{margin:0 0 8px;font-size:17px;line-height:1.5;font-weight:700;color:#1c2430;white-space:normal;overflow:visible;overflow-wrap:anywhere}",
+    "#app .ban-card .btn,#app .ban-page>.btn,#app .ban-actions .btn,#app .ban-actions .btn2{min-height:48px!important;font-size:17px}",
+    ".ban-card .btn{width:100%}",
+    ".ban-urgent{border-left-color:#b42318;background:#fdecea;color:#1c2430}",
+    ".ban-kicker{color:#b42318;font-size:13px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;margin:0 0 4px}",
+    ".ban-page .ban-lead{margin:0 0 12px;font-size:17px;line-height:1.5;font-weight:600;color:#1c2430;white-space:normal;overflow-wrap:anywhere}",
+    ".ban-form{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:12px;border:1px solid #e6e8ee;border-radius:12px;background:#f8fafc}",
+    ".ban-form label,.ban-form fieldset,.ban-form legend{display:flex;flex-direction:column;gap:6px;font-size:17px;font-weight:700;color:#1c2430}",
+    ".ban-form label.ban-check{flex-direction:row;align-items:center}",
+    "#app .ban-check input[type=checkbox],#app .ban-check input[type=radio]{width:22px;min-width:22px;height:22px;min-height:22px!important;flex:none;margin:0;display:inline-block}",
+    ".ban-check span{min-width:0}",
+    ".ban-form textarea,.ban-form input[type=date],.ban-form input[type=search]{width:100%;min-height:48px;border:1px solid #d5dde6;border-radius:10px;padding:8px 10px;font:inherit;font-size:17px;color:#1c2430;background:#fff}",
+    ".ban-form textarea{min-height:88px}",
+    ".ban-check{display:flex;align-items:center;gap:8px;min-height:48px;font-size:17px;font-weight:650;margin:0;color:#1c2430}",
+    ".ban-check small{font-size:15px;color:#3e4a59}",
+    ".ban-roles,.ban-people{display:flex;flex-direction:column;max-height:220px;overflow:auto;padding:6px 0}",
+    ".ban-count,.ban-meta,.ban-ended,.ban-empty{color:#3e4a59;font-size:17px;line-height:1.45;font-weight:650;white-space:normal;overflow-wrap:anywhere}",
+    ".ban-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}",
+    ".ban-actions button{flex:1 1 140px}",
+    ".ban-err{color:#b42318;font-size:17px;font-weight:700;min-height:1em}",
+    ".ban-row.ban-done{opacity:.85}",
+    ".ban-row ul,.ban-row li{margin:6px 0 0;padding:0;color:#1c2430;font-size:17px;line-height:1.45}",
+    ".ban-row ul{padding-left:18px}",
+    ".ban-row summary{font-size:17px;line-height:1.4;color:#1c2430;min-height:48px;display:flex;align-items:center}",
+    "@media (min-width:1024px){#app:has(.ban-page)>.pgbar.ux-sticky{position:static;top:auto}}"
   ].join("");
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);
