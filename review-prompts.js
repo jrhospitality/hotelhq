@@ -20,6 +20,8 @@
     "not working", "does not work", "did not work", "out of order", "no hot water",
     "air conditioning", "a/c", "no funciona", "no funciono", "sin agua caliente", "aire acondicionado"
   ];
+  var NOISE_WORDS = ["noise", "loud", "ruido", "ruidoso"];
+  var AMBIENT_WORDS = ["interstate", "highway", "freeway", "traffic", "street", "airport", "autopista", "carretera", "trafico", "aeropuerto"];
   var VAGUE_WORDS = ["problem", "issue", "maintenance", "problema", "mantenimiento"];
   var VAGUE_PHRASES = ["something wrong"];
   var WINDOW_DAYS = 7;
@@ -70,6 +72,19 @@
     if (hasAny(text, TICKET_WORDS)) return true;
     for (var i = 0; i < TICKET_PHRASES.length; i++) if (hasPhrase(text, TICKET_PHRASES[i])) return true;
     return false;
+  }
+  function otherDefect(text) {
+    var words = [];
+    for (var i = 0; i < TICKET_WORDS.length; i++) {
+      if (NOISE_WORDS.indexOf(TICKET_WORDS[i]) < 0) words.push(TICKET_WORDS[i]);
+    }
+    if (hasAny(text, words)) return true;
+    for (var p = 0; p < TICKET_PHRASES.length; p++) if (hasPhrase(text, TICKET_PHRASES[p])) return true;
+    return false;
+  }
+  function ambientNoiseOnly(text) {
+    if (!hasAny(text, AMBIENT_WORDS) || !hasAny(text, NOISE_WORDS)) return false;
+    return !otherDefect(text);
   }
   function vagueSignal(text) {
     if (hasAny(text, VAGUE_WORDS)) return true;
@@ -222,7 +237,8 @@
     var parts = scoreParts(survey);
     var low = isLow(parts);
     var high = isHigh(parts);
-    var specific = ticketSignal(comment + " " + tagText(survey));
+    var blob = comment + " " + tagText(survey);
+    var specific = ticketSignal(blob) && !ambientNoiseOnly(blob);
     var vague = !specific && vagueSignal(comment);
     var ticket = specific;
     var praiseWords = hasAny(comment, PRAISE_WORDS);

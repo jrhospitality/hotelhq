@@ -176,6 +176,28 @@ test("a high score with no defect and no praise name is not a card, and a vague 
   assert.equal(clear.followup, null);
 });
 
+test("ambient outside noise is not a ticket, and hotel noise still is", () => {
+  assert.equal(rp.suggest(survey({
+    scoreKind: "overall",
+    score: 4,
+    scale: 5,
+    comment: "The bed was comfortable. Highway noise was noticeable at night."
+  }), []), null);
+  var lowRoad = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 2,
+    scale: 5,
+    comment: "Airport traffic was loud all night. The rest of the room was ordinary."
+  }), []);
+  assert.equal(lowRoad.ticket, false);
+  assert.equal(lowRoad.followup, "apologize");
+  var guests = rp.suggest(survey({
+    comment: "Loud guests in the hall and a loud shower kept us up."
+  }), []);
+  assert.equal(guests.ticket, true);
+  assert.equal(guests.followup, "apologize");
+});
+
 test("only the last 7 Chicago days are suggested, from either stored date", () => {
   const now = "2026-12-01";
   const old = survey({ id: "9", date: "2026-07-01", comment: "The shower leaks.", createdAt: "2026-10-28T17:19:15Z" });
