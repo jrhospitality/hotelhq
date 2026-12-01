@@ -519,6 +519,7 @@ function mapDirectoryRow(r){
   if(r.avatar&&typeof r.avatar==="object")row.avatar=r.avatar;
   if(typeof r.preferred_name==="string")row.preferred_name=r.preferred_name.trim();
   if(Array.isArray(r.aliases))row.aliases=r.aliases.map(x=>String(x||"").trim()).filter(Boolean);
+  row.can_build_hk_board=r.can_build_hk_board===true;
   return row;
 }
 let directoryError="";
@@ -839,6 +840,7 @@ async function applySessionProfile(){
   let local=USERS.find(u=>u.user_id===uid||u.id===uid||u.id===row.id);
   if(!local){USERS.push(row);local=row}
   else Object.assign(local,{name:row.name,role:row.role,hotel:row.hotel,user_id:uid,he_employee_id:row.he_employee_id,active:row.active,language:(data.language==="en"||data.language==="es")?data.language:(local.language||""),pin_reset_required:data.pin_reset_required===true||local.pin_reset_required===true,pin:"",preferred_name:row.preferred_name||"",aliases:Array.isArray(row.aliases)?row.aliases:(local.aliases||[])});
+  local.can_build_hk_board=data.can_build_hk_board===true;
   if(data.show_more_expanded===true||data.show_more_expanded===false)local.show_more_expanded=data.show_more_expanded===true;
   if(Array.isArray(data.home_tiles)||data.home_tiles===null)local.home_tiles=data.home_tiles;
   if(data.avatar&&typeof data.avatar==="object"){local.avatar=data.avatar;if(window.HHQAv&&HHQAv.remember)HHQAv.remember(local.id,data.avatar)}
@@ -871,7 +873,8 @@ async function hydrate(){
     if(!have)USERS.push(row);
     else{if(row.name)have.name=row.name;have.preferred_name=row.preferred_name||"";if(Array.isArray(row.aliases))have.aliases=row.aliases}
   });
-  const names={};profiles.forEach(p=>{names[p.user_id]=p.name});
+  const names=window.HHQRooms&&HHQRooms.assigneeNames?HHQRooms.assigneeNames(profiles,USERS):{};
+  if(!window.HHQRooms||!HHQRooms.assigneeNames)profiles.forEach(p=>{if(p&&p.user_id&&p.name)names[p.user_id]=p.name});
   const keepHotel=id=>authRole()==="Above Property"||id===S.hotel;
   for(const h of HotelScope.hotelsToLoad(authRole(), S.hotel)){
     if(!S.h[h])continue;
@@ -1020,7 +1023,7 @@ function initialsHTML(n,sz){return `<span class=av aria-hidden="true" style="dis
 function leader(){return authRole()=="Above Property"||authRole()=="GM"||authRole()=="AGM"}
 function canSeeAllChecklists(){const r=authRole();return r==="GM"||r==="AGM"||r==="Above Property"}
 const M={home:["🏠","Home"],team:["👥","Team"],rooms:["🛏️","Rooms"],insp:["🔍","Inspect"],wo:["🔧","Work Orders"],pm:["🗓️","PMs"],equip:["🔩","Equipment"],pmsch:["📆","PM Schedule"],notes:["📝","Shift Notes"],check:["✅","Checklists"],walk:["🚶","Prop Walk"],inv:["📦","Inventory"],order:["🛒","Ordering"],labor:["⏱️","Labor"],fc:["📈","Forecast"],gmc:["📋","GM Checklists"],my:["👤","My Tasks"],myrooms:["🛏️","My Rooms"],lf:["🧳","Lost & Found"],esc:["🚩","Escalations"],rules:["⚙️","Assign Rules"],line:["📋","Station"],lreq:["📨","Houseperson help"],shut:["🚐","Shuttle"],sched:["📅","Schedule"],health:["📉","Room Health"],score:["🧹","Cleaning Scorecard"]};
-const NAV={GM:["home","sched","my","wo","labor"],"Front Desk":["home","sched","my","rooms","notes"],Housekeeping:["home","sched","myrooms","rooms","insp","esc"],"Housekeeper":["home","sched","myrooms","check"],Maintenance:["home","sched","my","wo","pm","equip","pmsch"],"Shuttle Driver":["home","sched","my","shut","line"],"House Person":["home","sched","my","line","check"],"Laundry Attendant":["home","sched","my","line","check"],"Breakfast Attendant":["home","sched","my","line","check"]};
+const NAV={GM:["home","rooms","sched","my","wo","labor"],"Front Desk":["home","sched","my","rooms","notes"],Housekeeping:["home","sched","myrooms","rooms","insp","esc"],"Housekeeper":["home","sched","myrooms","check"],Maintenance:["home","sched","my","wo","pm","equip","pmsch"],"Shuttle Driver":["home","sched","my","shut","line"],"House Person":["home","sched","my","line","check"],"Laundry Attendant":["home","sched","my","line","check"],"Breakfast Attendant":["home","sched","my","line","check"]};
 const TILES={"Shuttle Driver":["sched","my","shut","line"],"House Person":["sched","my","line","check"],"Laundry Attendant":["sched","my","line","check"],"Breakfast Attendant":["sched","my","line","check"],GM:["team","health","score","sched","my","rules","lreq","shut","gmc","rooms","insp","wo","pm","equip","pmsch","notes","check","walk","inv","order","labor","fc"],"Front Desk":["sched","my","shut","lreq","rooms","notes","check","wo","fc"],Housekeeping:["health","score","sched","my","myrooms","rooms","insp","esc","lf","labor","inv","order","check","lreq"],"Housekeeper":["sched","myrooms","check"],Maintenance:["health","score","sched","my","wo","pm","equip","pmsch","walk","check","inv","order"]};
 const KEY="jrportal_v7";let MEM={},STORE_OK=true;
 function sget(k){try{return window.localStorage.getItem(k)}catch(e){STORE_OK=false;return MEM[k]||null}}
@@ -1971,7 +1974,7 @@ function roomBoardPage(){
   const cur=S.board==="all"||FLOW_OK[S.board]?S.board||"all":"all";
   const list=d.rooms.filter(r=>cur==="all"||roomFlow(r)===cur).slice().sort((a,b)=>{const rk=r=>{const f=roomFlow(r);return f==="dirty"?0:f==="progress"?1:f==="ready"?2:3};return cur==="all"?rk(a)-rk(b)||a.n-b.n:a.n-b.n});
   const chip=(id,label,n)=>`<button type="button" class="${cur===id?"on":""}" onclick="setBoard('${id}')"><span>${label}</span> <b class="raw">${n}</b></button>`;
-  const tools=(S.role==="Housekeeping"||leader())?roomAssignCard():"";
+  const tools=((window.HHQHkBoard&&HHQHkBoard.canManage&&HHQHkBoard.canManage(authRole()))||S.role==="Housekeeping"||leader())?roomAssignCard():"";
   return `<h2>Room Board</h2><div class="card"><div class="wlseg" id="boardFilters">${chip("all","All rooms",d.rooms.length)}${FLOW_ORDER.map(f=>chip(f,flowLabel(f),counts[f]||0)).join("")}</div><p class="wlnote">Guest-ready rooms are highlighted.</p><div class="board" id="roomBoard">${list.map(boardCard).join("")||"No one on the board yet."}</div></div>${tools}`;
 }
 function boardCard(r){
