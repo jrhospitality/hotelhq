@@ -1,9 +1,9 @@
-/* Suggestions on the GM/AGM Daily Briefing from stored guest survey comments.
-   Rules only. No network model, no guessed room, no guessed staff name.
-   A suggestion does not create a ticket, post points, or contact a guest.
-   Open guest issues only starts the form that is already in the app.
-   Unacknowledged suggestions stay. Acknowledged ones fold like missed checklists.
-   Above Property does not get this list. Demo samples are not suggestions. */
+/* Suggestions on the GM or AGM view from stored guest comments.
+   Reads guest_surveys (ITR) and guest_reviews (overall score on its own scale).
+   Only comments from the last 7 Chicago days. Rules only. No guessed room,
+   no guessed staff name, no ticket, no points, and no guest contact.
+   Acknowledge appears only after the acknowledgement function exists.
+   Demo samples are not suggestions. */
 (function (root) {
   "use strict";
 
@@ -20,6 +20,9 @@
     "not working", "does not work", "did not work", "out of order", "no hot water",
     "air conditioning", "a/c", "no funciona", "no funciono", "sin agua caliente", "aire acondicionado"
   ];
+  var VAGUE_WORDS = ["problem", "issue", "maintenance", "problema", "mantenimiento"];
+  var VAGUE_PHRASES = ["something wrong"];
+  var WINDOW_DAYS = 7;
   var PRAISE_WORDS = [
     "thank", "thanks", "thanked", "great", "excellent", "wonderful", "amazing", "helpful",
     "friendly", "kind", "best", "loved", "appreciated", "outstanding", "fantastic", "gracious",
@@ -67,18 +70,83 @@
     for (var i = 0; i < TICKET_PHRASES.length; i++) if (hasPhrase(text, TICKET_PHRASES[i])) return true;
     return false;
   }
+  function vagueSignal(text) {
+    if (hasAny(text, VAGUE_WORDS)) return true;
+    for (var i = 0; i < VAGUE_PHRASES.length; i++) if (hasPhrase(text, VAGUE_PHRASES[i])) return true;
+    return false;
+  }
+  function tagText(survey) {
+    var tags = survey && (survey.tags || survey.issueTags || survey.issue_tags);
+    if (!Array.isArray(tags)) return "";
+    return tags.map(function (tag) { return String(tag || ""); }).join(" ");
+  }
+  function num(value) {
+    if (value == null || value === "") return null;
+    var n = Number(value);
+    return isFinite(n) ? n : null;
+  }
+  function scoreParts(survey) {
+    if (!survey) return { kind: "", score: null, scale: null };
+    if (survey.scoreKind === "overall" || survey.overallScore != null || survey.overall_score != null) {
+      return {
+        kind: "overall",
+        score: num(survey.score != null ? survey.score : (survey.overallScore != null ? survey.overallScore : survey.overall_score)),
+        scale: num(survey.scale != null ? survey.scale : (survey.overallScale != null ? survey.overallScale : survey.overall_scale))
+      };
+    }
+    if (survey.scoreKind === "itr" || survey.itr != null) {
+      var itr = num(survey.itr != null ? survey.itr : survey.score);
+      return { kind: "itr", score: itr, scale: itr == null ? null : 10 };
+    }
+    return { kind: "", score: null, scale: null };
+  }
+  function isLow(parts) {
+    if (!parts || parts.score == null || parts.scale == null) return false;
+    if (parts.kind === "itr") return parts.scale === 10 && parts.score >= 0 && parts.score <= 6;
+    if (parts.kind === "overall" && parts.scale === 10) return parts.score >= 0 && parts.score <= 6;
+    if (parts.kind === "overall" && parts.scale === 5) return parts.score >= 0 && parts.score <= 2;
+    return false;
+  }
+  function scoreLabel(parts) {
+    if (!parts || parts.score == null || parts.scale == null) return "";
+    if (parts.kind === "itr" && parts.scale === 10) return "ITR " + parts.score + " of 10";
+    if (parts.kind === "overall") return String(parts.score) + " of " + String(parts.scale);
+    return "";
+  }
+  function chicagoDay(value) {
+    if (value == null || value === "") return "";
+    var raw = String(value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    var date = new Date(raw);
+    if (isNaN(date.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(date);
+    } catch (e) { return ""; }
+  }
+  function addDays(iso, days) {
+    var p = String(iso || "").split("-").map(Number);
+    var d = new Date(Date.UTC(p[0], (p[1] || 1) - 1, p[2] || 1));
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+  function windowStart(now) {
+    return addDays(chicagoDay(now || new Date()), -(WINDOW_DAYS - 1));
+  }
+  function inWindow(survey, now) {
+    if (!survey) return false;
+    var start = windowStart(now);
+    var end = chicagoDay(now || new Date());
+    function inside(day) { return !!day && day >= start && day <= end; }
+    return inside(chicagoDay(survey.date || survey.reviewDate || survey.surveyDate)) || inside(chicagoDay(survey.createdAt || survey.created_at));
+  }
   function roomOf(survey) {
     var room = String(survey && survey.room != null ? survey.room : "").trim();
     if (!room || room.length > 12 || ROOM_SKIP[fold(room)]) return "";
     if (!/\d/.test(room)) return "";
     if (!/^[A-Za-z0-9-]{1,12}$/.test(room)) return "";
     return room;
-  }
-  function scoreOf(survey) {
-    if (!survey || survey.itr == null || survey.itr === "") return null;
-    var n = Number(survey.itr);
-    if (!isFinite(n) || n < 0 || n > 10) return null;
-    return n;
   }
   function nameIn(text, name) {
     var clean = String(name || "").trim();
@@ -133,14 +201,20 @@
     var comment = commentOf(survey);
     if (!comment) return null;
     var room = roomOf(survey);
-    var score = scoreOf(survey);
-    var low = score != null && score <= 6;
-    var ticket = ticketSignal(comment);
+    var parts = scoreParts(survey);
+    var low = isLow(parts);
+    var specific = ticketSignal(comment + " " + tagText(survey));
+    var vague = !specific && vagueSignal(comment);
+    var ticket = specific || vague;
     var praiseWords = hasAny(comment, PRAISE_WORDS);
-    var complaint = hasAny(comment, COMPLAINT_WORDS) || low;
+    var complaintWords = hasAny(comment, COMPLAINT_WORDS);
     var named = praiseMatches(comment, staff, survey.hotel);
-    var praise = (!complaint && praiseWords) ? named : [];
-    var followup = (ticket || complaint) ? "apologize" : "more";
+    var issue = complaintWords || low || specific;
+    var praise = (!issue && praiseWords) ? named : [];
+    var followup = null;
+    if (complaintWords || low || specific) followup = "apologize";
+    else if (vague || (!praiseWords && !ticket)) followup = "more";
+    if (!ticket && !praise.length && !followup) return null;
     var en = [];
     var es = [];
     var undecided = [];
@@ -156,27 +230,28 @@
         es: "El número de habitación no está guardado, así que no se puede llenar."
       });
     } else if (low) {
-      en.push("The score is low, but the comment does not say what to ticket, so no ticket is suggested.");
-      es.push("La calificación es baja, pero el comentario no dice qué ticket abrir, así que no se sugiere un ticket.");
+      en.push("The score is low on its own scale, but the comment does not say what to ticket, so no ticket is suggested.");
+      es.push("La calificación es baja en su propia escala, pero el comentario no dice qué ticket abrir, así que no se sugiere un ticket.");
       undecided.push({
         code: "ticket-kind",
         en: "A low score does not say whether the follow-up is maintenance or something else.",
         es: "Una calificación baja no dice si el seguimiento es de mantenimiento u otra cosa."
       });
     }
+    if (vague && ticket) {
+      en.push("The comment does not name a specific problem.");
+      es.push("El comentario no nombra un problema concreto.");
+      undecided.push({
+        code: "specific",
+        en: "A ticket may be needed, but the comment is not specific.",
+        es: "Puede hacer falta un ticket, pero el comentario no es concreto."
+      });
+    }
     if (praise.length) {
       var names = joinNames(praise);
       en.push("Praise " + names + " only if you decide they earned it. Points are not posted from here.");
       es.push("Elogia a " + names + " solo si decides que lo merecen. Desde aquí no se publican puntos.");
-    } else if (praiseWords && !complaint) {
-      en.push("The comment sounds positive, but no staff name from this hotel is written in it, so nobody is suggested for praise.");
-      es.push("El comentario suena positivo, pero no incluye el nombre de nadie de este hotel, así que no se sugiere un elogio.");
-      undecided.push({
-        code: "praise-name",
-        en: "No staff name from this hotel is in the comment.",
-        es: "El comentario no trae el nombre de nadie de este hotel."
-      });
-    } else if (named.length) {
+    } else if (named.length && issue) {
       en.push("The comment names " + joinNames(named) + ". Points are not suggested.");
       es.push("El comentario nombra a " + joinNames(named) + ". No se sugieren puntos.");
       undecided.push({
@@ -185,27 +260,36 @@
         es: "Hay un nombre del personal en el comentario, y no se sugieren puntos."
       });
     }
+    if (parts.kind !== "itr" && parts.kind !== "overall" && parts.score != null) {
+      undecided.push({
+        code: "scale",
+        en: "The score has no scale, so it is not treated as low.",
+        es: "La calificación no tiene escala, así que no se toma como baja."
+      });
+    }
     if (followup === "apologize") {
       en.push("Follow up with the guest to apologize. This screen does not contact the guest.");
       es.push("Da seguimiento al huésped para disculparte. Esta pantalla no contacta al huésped.");
-    } else if (praise.length) {
-      en.push("Follow up with the guest if you need more detail. An apology is not suggested. This screen does not contact the guest.");
-      es.push("Da seguimiento al huésped si necesitas más detalle. No se sugiere una disculpa. Esta pantalla no contacta al huésped.");
-    } else {
+    } else if (followup === "more") {
       en.push("Follow up with the guest to get more information. This screen does not contact the guest.");
       es.push("Da seguimiento al huésped para pedir más información. Esta pantalla no contacta al huésped.");
     }
+    if (!en.length) return null;
     var line = suggestion({ en: en, es: es });
     return {
       id: String(survey.id),
+      sourceTable: survey.sourceTable || "",
+      sourceId: survey.sourceId != null ? Number(survey.sourceId) : null,
       hotel: survey.hotel,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(String(survey.date || "")) ? String(survey.date) : "",
+      date: chicagoDay(survey.date || survey.reviewDate || survey.surveyDate),
       source: sourceOf(survey.source),
       room: room,
       roomKnown: !!room,
-      itr: score,
+      scoreKind: parts.kind,
+      scoreLabel: scoreLabel(parts),
       comment: comment,
       ticket: ticket,
+      specific: specific,
       praise: praise,
       followup: followup,
       suggestionEn: line.en,
@@ -219,9 +303,10 @@
     if (!/^[A-Za-z0-9 .+-]+$/.test(text)) return "";
     return text;
   }
-  function promptsFor(surveys, staff, hotel) {
+  function promptsFor(surveys, staff, hotel, now) {
     return (surveys || []).map(function (survey) {
       if (hotel && survey && survey.hotel !== hotel) return null;
+      if (!inWindow(survey, now)) return null;
       return suggest(survey, staff);
     }).filter(Boolean).sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -261,12 +346,14 @@
     if (row.praise.length) {
       lines.push(tx(lang, "Praise: " + joinNames(row.praise) + ". Points stay unposted until a GM or AGM approves them somewhere that already does that.", "Elogio: " + joinNames(row.praise) + ". Los puntos siguen sin publicarse hasta que un GM o AGM los apruebe donde eso ya existe."));
     }
-    lines.push(row.followup === "apologize"
-      ? tx(lang, "Follow up: apologize. This does not message the guest.", "Seguimiento: discúlpate. Esto no envía un mensaje al huésped.")
-      : tx(lang, "Follow up: get more information. This does not message the guest.", "Seguimiento: pide más información. Esto no envía un mensaje al huésped."));
+    if (row.followup === "apologize") {
+      lines.push(tx(lang, "Follow up: apologize. This does not message the guest.", "Seguimiento: discúlpate. Esto no envía un mensaje al huésped."));
+    } else if (row.followup === "more") {
+      lines.push(tx(lang, "Follow up: get more information. This does not message the guest.", "Seguimiento: pide más información. Esto no envía un mensaje al huésped."));
+    }
     return lines;
   }
-  function cardInner(row, lang, withButtons) {
+  function cardInner(row, lang, withButtons, ackReady) {
     var suggestionText = lang === "es" ? row.suggestionEs : row.suggestionEn;
     var meta = [];
     if (row.date) meta.push(row.date);
@@ -274,7 +361,7 @@
     meta.push(row.roomKnown
       ? tx(lang, "Room " + row.room, "Habitación " + row.room)
       : tx(lang, "No room stored", "Sin habitación guardada"));
-    if (row.itr != null) meta.push("ITR " + row.itr);
+    if (row.scoreLabel) meta.push(row.scoreLabel);
     var limits = (row.undecided || []).map(function (item) {
       return "<li>" + esc(lang === "es" ? item.es : item.en) + "</li>";
     }).join("");
@@ -284,10 +371,15 @@
         ? "<button type=\"button\" class=\"btn\" data-id=\"" + esc(row.id) + "\" onclick=\"HHQReview.openIssue(this.getAttribute('data-id'))\">" +
           esc(tx(lang, "Open guest issues", "Abrir quejas de huéspedes")) + "</button>"
         : "";
-      buttons = "<div class=\"rp-acts\">" + open +
-        "<button type=\"button\" class=\"btn2\" data-id=\"" + esc(row.id) + "\" onclick=\"HHQReview.ack(this.getAttribute('data-id'))\">" +
-        esc(tx(lang, "Acknowledge", "Enterado")) + "</button></div>" +
-        "<p class=\"rp-stay\">" + esc(tx(lang, "This stays until you acknowledge it.", "Sigue aquí hasta que lo marques como enterado.")) + "</p>";
+      var ack = ackReady
+        ? "<button type=\"button\" class=\"btn2\" data-id=\"" + esc(row.id) + "\" onclick=\"HHQReview.ack(this.getAttribute('data-id'))\">" +
+          esc(tx(lang, "Acknowledge", "Enterado")) + "</button>"
+        : "";
+      var stay = ackReady
+        ? tx(lang, "This stays until you acknowledge it.", "Sigue aquí hasta que lo marques como enterado.")
+        : tx(lang, "This is from the last 7 days. It leaves this list after those 7 days.", "Esto es de los últimos 7 días. Sale de la lista al pasar esos 7 días.");
+      buttons = (open || ack ? "<div class=\"rp-acts\">" + open + ack + "</div>" : "") +
+        "<p class=\"rp-stay\">" + esc(stay) + "</p>";
     }
     return "<p class=\"rp-meta\">" + esc(meta.join(" · ")) + "</p>" +
       "<p class=\"rp-quote\">“" + esc(row.comment) + "”</p>" +
@@ -296,13 +388,13 @@
       (limits ? "<p class=\"rp-limit\">" + esc(tx(lang, "Cannot decide", "No se puede decidir")) + "</p><ul class=\"rp-list\">" + limits + "</ul>" : "") +
       buttons;
   }
-  function renderHtml(rows, lang, acks) {
+  function renderHtml(rows, lang, acks, ackReady) {
     lang = lang === "es" ? "es" : "en";
-    var split = splitRows(rows, acks);
+    var split = splitRows(rows, ackReady ? acks : {});
     if (!split.open.length && !split.done.length) return "";
     var lib = foldLib();
     var open = split.open.map(function (row) {
-      return "<article class=\"rp-card\" id=\"rp-" + esc(row.id) + "\">" + cardInner(row, lang, true) + "</article>";
+      return "<article class=\"rp-card\" id=\"rp-" + esc(row.id) + "\">" + cardInner(row, lang, true, !!ackReady) + "</article>";
     }).join("");
     var done = "";
     if (split.done.length && lib && lib.compactRow && lib.group) {
@@ -321,31 +413,47 @@
       }).join(""), split.done.length, lang);
     }
     return "<section class=\"card db-sec\" id=\"dbReviews\"><h3>" + esc(tx(lang, "Guest reviews", "Comentarios de huéspedes")) + "</h3>" +
-      "<p class=\"rp-note\">" + esc(tx(lang, "Suggestions from stored comments. Nothing here creates a ticket, posts points, or contacts a guest.", "Sugerencias a partir de comentarios guardados. Aquí no se crea un ticket, no se publican puntos y no se contacta al huésped.")) + "</p>" +
+      "<p class=\"rp-note\">" + esc(tx(lang, "Suggestions from comments in the last 7 days. Nothing here creates a ticket, posts points, or contacts a guest.", "Sugerencias de comentarios de los últimos 7 días. Aquí no se crea un ticket, no se publican puntos y no se contacta al huésped.")) + "</p>" +
       open + done + "</section>";
+  }
+  function canSee(model, hotel) {
+    if (!model || model.origin !== "live" || model.portfolio) return false;
+    var viewed = model.role;
+    if (viewed !== "GM" && viewed !== "AGM") return false;
+    var signed = model.signedRole || viewed;
+    var target = hotel || model.hotel;
+    if (!target || HOTELS.indexOf(target) < 0) return false;
+    if (model.hotel && model.hotel !== target) return false;
+    if (signed === "GM" || signed === "AGM") {
+      var own = model.ownHotel || model.hotel;
+      return own === target;
+    }
+    return signed === "Above Property" || signed === "JR Corporate";
   }
   function homeHtml(hotel, model) {
     if (model === undefined) model = liveModel(hotel);
-    if (!model) return "";
-    if (model.role !== "GM" && model.role !== "AGM") return "";
-    if (model.origin !== "live") return "";
-    if (hotel && model.hotel && model.hotel !== hotel) return "";
-    var rows = promptsFor(model.surveys, model.staff, hotel || model.hotel);
+    if (!canSee(model, hotel)) return "";
+    var rows = promptsFor(model.surveys, model.staff, hotel || model.hotel, model.now);
     lastRows = rows;
-    return renderHtml(rows, model.lang, model.acks);
+    return renderHtml(rows, model.lang, model.acks, model.ackReady);
   }
 
   var api = {
     HOTELS: HOTELS,
+    WINDOW_DAYS: WINDOW_DAYS,
     suggest: suggest,
     promptsFor: promptsFor,
+    inWindow: inWindow,
+    scoreParts: scoreParts,
+    isLow: isLow,
     renderHtml: renderHtml,
     homeHtml: homeHtml,
+    canSee: canSee,
     roomOf: roomOf,
     splitRows: splitRows
   };
   var lastRows = [];
-  var ackCache = { hotel: "", map: null, loading: false };
+  var feed = { hotel: "", rows: null, loading: false, ackReady: false, acks: {} };
   root.ReviewPrompts = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
@@ -353,11 +461,44 @@
   function langNow() {
     try { return (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en"; } catch (e) { return "en"; }
   }
-  function roleNow() {
-    try { return typeof authRole === "function" ? authRole() : ""; } catch (e) { return ""; }
+  function normRole(role) {
+    if (role === "gm") return "GM";
+    if (role === "agm") return "AGM";
+    if (role === "above_property" || role === "JR Corporate") return "Above Property";
+    return role || "";
+  }
+  function previewOn() {
+    try { return !!(root.HHQPreview && HHQPreview.active && HHQPreview.active()); } catch (e) { return false; }
+  }
+  function signedRole() {
+    try {
+      if (previewOn() && HHQPreview.viewer) return normRole(HHQPreview.viewer().role);
+    } catch (e) {}
+    try { return normRole(typeof authRole === "function" ? authRole() : ""); } catch (e2) { return ""; }
+  }
+  function viewedRole() {
+    try {
+      if (previewOn() && HHQPreview.subject) return normRole(HHQPreview.subject().role);
+    } catch (e) {}
+    try { return normRole(typeof S !== "undefined" ? S.role : ""); } catch (e2) { return ""; }
+  }
+  function viewedHotel() {
+    try {
+      if (previewOn() && HHQPreview.subject && HHQPreview.subject().hotel) return HHQPreview.subject().hotel;
+    } catch (e) {}
+    try { return (typeof S !== "undefined" && S.hotel) || ""; } catch (e2) { return ""; }
+  }
+  function portfolioHome() {
+    var role = signedRole();
+    if (role !== "Above Property") return false;
+    if (previewOn()) return false;
+    try { return !S.hhqDrill; } catch (e) { return true; }
   }
   function ownHotel() {
+    var role = signedRole();
+    if (role !== "GM" && role !== "AGM") return "";
     try {
+      if (previewOn() && HHQPreview.subject) return HHQPreview.subject().hotel || "";
       var me = typeof meUser === "function" ? meUser() : null;
       return (me && me.hotel) || "";
     } catch (e) { return ""; }
@@ -385,45 +526,102 @@
   function remoteOn() {
     try { return typeof useRemote === "function" && useRemote() && !!sbClient(); } catch (e) { return false; }
   }
-  function ensureAcks(hotel) {
-    if (!remoteOn()) {
-      ackCache = { hotel: hotel, map: ackCache.hotel === hotel ? (ackCache.map || {}) : {}, loading: false };
-      return ackCache.map || {};
+  function liveOn() {
+    try { if (typeof authMode !== "undefined" && authMode === "live") return true; } catch (e) {}
+    try { if (root.HOTELHQ_CONFIG && String(root.HOTELHQ_CONFIG.mode) === "live") return true; } catch (e2) {}
+    return false;
+  }
+  function mapSurvey(row) {
+    return {
+      id: "s-" + row.id,
+      sourceTable: "guest_surveys",
+      sourceId: Number(row.id),
+      hotel: row.hotel,
+      date: String(row.survey_date || "").slice(0, 10),
+      createdAt: row.created_at || "",
+      room: row.room || "",
+      source: row.source || "",
+      comment: row.comment || "",
+      scoreKind: "itr",
+      itr: row.itr
+    };
+  }
+  function mapReview(row) {
+    return {
+      id: "r-" + row.id,
+      sourceTable: "guest_reviews",
+      sourceId: Number(row.id),
+      hotel: row.hotel_id,
+      date: String(row.review_date || "").slice(0, 10),
+      createdAt: row.created_at || "",
+      room: row.room_number || "",
+      source: row.source || "",
+      comment: row.review_text || "",
+      scoreKind: "overall",
+      score: row.overall_score,
+      scale: row.overall_scale,
+      tags: row.issue_tags || []
+    };
+  }
+  function ackKey(row) {
+    var source = row.source === "guest_reviews" ? "r-" : "s-";
+    return source + row.source_id;
+  }
+  function missingFn(error) {
+    var text = String((error && (error.message || error.code)) || "");
+    return /does not exist|PGRST202|42883|schema cache/i.test(text);
+  }
+  function ensureFeed(hotel) {
+    if (!liveOn() || !remoteOn() || !hotel) {
+      feed = { hotel: hotel || "", rows: [], loading: false, ackReady: false, acks: {} };
+      return feed;
     }
-    if (ackCache.hotel === hotel && (ackCache.map || ackCache.loading)) return ackCache.map || {};
-    ackCache = { hotel: hotel, map: {}, loading: true };
-    sbClient().rpc("list_guest_review_prompt_acks", { p_hotel: hotel }).then(function (res) {
-      if (ackCache.hotel !== hotel) return;
+    if (feed.hotel === hotel && (feed.rows || feed.loading)) return feed;
+    feed = { hotel: hotel, rows: [], loading: true, ackReady: false, acks: {} };
+    var start = windowStart(new Date());
+    var client = sbClient();
+    var surveys = client.from("guest_surveys").select("id,hotel,survey_date,room,source,itr,comment,created_at").eq("hotel", hotel).or("survey_date.gte." + start + ",created_at.gte." + start).limit(200);
+    var reviews = client.from("guest_reviews").select("id,hotel_id,room_number,source,review_date,overall_score,overall_scale,review_text,created_at,issue_tags").eq("hotel_id", hotel).or("review_date.gte." + start + ",created_at.gte." + start).limit(200);
+    var acks = client.rpc("list_guest_review_prompt_acks", { p_hotel: hotel });
+    Promise.all([surveys, reviews, acks]).then(function (res) {
+      if (feed.hotel !== hotel) return;
+      var sres = res[0] || {}, rres = res[1] || {}, ares = res[2] || {};
+      var rows = [];
+      if (!sres.error && sres.data) rows = rows.concat(sres.data.map(mapSurvey));
+      if (!rres.error && rres.data) rows = rows.concat(rres.data.map(mapReview));
       var map = {};
-      if (res && !res.error) {
-        (res.data || []).forEach(function (row) {
-          if (!row || row.survey_id == null) return;
-          map[String(row.survey_id)] = { by: row.acknowledged_name || "", at: row.acknowledged_at || "" };
+      var ready = !(ares && ares.error);
+      if (ready) {
+        (ares.data || []).forEach(function (row) {
+          if (!row || row.source_id == null) return;
+          map[ackKey(row)] = { by: row.acknowledged_name || "", at: row.acknowledged_at || "" };
         });
+      } else if (ares.error && !missingFn(ares.error) && !/Preview only/i.test(String(ares.error.message || ""))) {
+        ready = false;
       }
-      ackCache = { hotel: hotel, map: map, loading: false };
+      feed = { hotel: hotel, rows: rows, loading: false, ackReady: ready, acks: map };
       try { if (typeof render === "function") render(); } catch (e) {}
     }, function () {
-      if (ackCache.hotel !== hotel) return;
-      ackCache.loading = false;
+      if (feed.hotel !== hotel) return;
+      feed.loading = false;
+      feed.rows = feed.rows || [];
     });
-    return {};
+    return feed;
   }
   function liveModel(hotel) {
-    var role = roleNow();
-    if (role !== "GM" && role !== "AGM") return null;
-    var own = ownHotel();
-    if (!own || own !== hotel) return null;
-    var bundle = null;
-    try { bundle = root.GuestScores && GuestScores.currentBundle && GuestScores.currentBundle(); } catch (e) { bundle = null; }
-    if (!bundle || bundle.origin !== "live") return null;
+    if (!liveOn()) return null;
+    var state = ensureFeed(hotel);
     return {
-      role: role,
+      role: viewedRole(),
+      signedRole: signedRole(),
+      ownHotel: ownHotel(),
+      portfolio: portfolioHome(),
       origin: "live",
       hotel: hotel,
-      surveys: (bundle.surveys || []).filter(function (row) { return row && row.hotel === hotel; }),
+      surveys: state.rows || [],
       staff: staffFor(hotel),
-      acks: ensureAcks(hotel),
+      acks: state.acks || {},
+      ackReady: !!state.ackReady,
       lang: langNow()
     };
   }
@@ -434,6 +632,7 @@
 
   root.HHQReview = {
     openIssue: function (id) {
+      if (previewOn()) return;
       var row = null;
       lastRows.forEach(function (item) { if (String(item.id) === String(id)) row = item; });
       if (!row || !row.ticket) return;
@@ -444,22 +643,51 @@
       if (typeof go === "function") go("gi");
     },
     ack: function (id) {
-      if (!/^\d{1,18}$/.test(String(id || ""))) return;
-      var hotel = ownHotel();
+      if (previewOn() || !feed.ackReady) return;
+      var row = null;
+      lastRows.forEach(function (item) { if (String(item.id) === String(id)) row = item; });
+      if (!row || !row.sourceTable || !row.sourceId) return;
+      var hotel = viewedHotel();
       var client = sbClient();
       if (!remoteOn() || !client) return;
-      client.rpc("acknowledge_guest_review_prompt", { p_survey_id: Number(id) }).then(function (res) {
-        if (res && res.error) return;
+      client.rpc("acknowledge_guest_review_prompt", { p_source: row.sourceTable, p_source_id: row.sourceId }).then(function (res) {
+        if (!res || res.error) return;
         var who = "";
         try { who = (meUser() && meUser().name) || ""; } catch (e) { who = ""; }
-        if (ackCache.hotel === hotel) {
-          ackCache.map = ackCache.map || {};
-          ackCache.map[String(id)] = { by: who, at: new Date().toISOString() };
-        } else ackCache = { hotel: "", map: null, loading: false };
+        if (feed.hotel === hotel) {
+          feed.acks = feed.acks || {};
+          feed.acks[String(id)] = { by: who, at: new Date().toISOString() };
+        }
         try { if (typeof render === "function") render(); } catch (e2) {}
       }, function () {});
     }
   };
+
+  function paint() {
+    var existing = document.getElementById("dbReviews");
+    if (existing) return;
+    var tab = "";
+    try { tab = S.tab || ""; } catch (e) { tab = ""; }
+    if (tab !== "home") return;
+    var hotel = viewedHotel();
+    var html = "";
+    try { html = api.homeHtml(hotel) || ""; } catch (e2) { html = ""; }
+    if (!html) return;
+    var today = document.getElementById("hhqToday");
+    var top = document.getElementById("uxHero") || today;
+    if (!top) return;
+    if (today) today.insertAdjacentHTML("beforebegin", html);
+    else top.insertAdjacentHTML("afterbegin", html);
+  }
+  setTimeout(function () {
+    if (typeof render !== "function") return;
+    var prev = render;
+    root.render = function () {
+      var result = prev.apply(this, arguments);
+      try { paint(); } catch (e) {}
+      return result;
+    };
+  }, 0);
 
   var style = document.createElement("style");
   style.textContent = [

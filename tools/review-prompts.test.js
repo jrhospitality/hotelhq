@@ -57,20 +57,18 @@ test("praise requires a full staff name from that hotel and does not post points
   assert.equal(hit.praise.length, 1);
   assert.equal(hit.praise[0].name, "Sample Porter");
   assert.equal(hit.ticket, false);
-  assert.equal(hit.followup, "more");
+  assert.equal(hit.followup, null);
+  assert.doesNotMatch(hit.suggestionEn, /Follow up/);
   assert.match(hit.suggestionEn, /Points are not posted/);
   assert.match(hit.suggestionEs, /no se publican puntos/);
-  const miss = rp.suggest(survey({
+  assert.equal(rp.suggest(survey({
     itr: 10,
     comment: "The breakfast was wonderful."
-  }), [porter]);
-  assert.deepEqual(miss.praise, []);
-  assert.equal(miss.undecided.some((item) => item.code === "praise-name"), true);
-  const shortName = rp.suggest(survey({
+  }), [porter]), null);
+  assert.equal(rp.suggest(survey({
     itr: 10,
     comment: "Joy was wonderful."
-  }), [{ id: "s3", name: "Joy", hotel: "MSPWE" }]);
-  assert.deepEqual(shortName.praise, []);
+  }), [{ id: "s3", name: "Joy", hotel: "MSPWE" }]), null);
   const rude = rp.suggest(survey({
     comment: "Sample Porter was rude at the desk."
   }), [porter]);
@@ -86,15 +84,67 @@ test("a low score without a work-order clue does not invent a ticket", () => {
   }), [porter]);
   assert.equal(row.ticket, false);
   assert.equal(row.followup, "apologize");
+  assert.equal(row.scoreKind, "itr");
+  assert.equal(row.scoreLabel, "ITR 4 of 10");
   assert.match(row.suggestionEn, /no ticket is suggested/);
   assert.equal(row.undecided.some((item) => item.code === "ticket-kind"), true);
+});
+
+test("overall scores stay on their own scale and a missing scale is not a low ITR", () => {
+  const perfect = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 5,
+    scale: 5,
+    comment: "Sample Porter was wonderful."
+  }), [porter]);
+  assert.equal(perfect.followup, null);
+  assert.equal(perfect.scoreLabel, "5 of 5");
+  assert.equal(rp.isLow(rp.scoreParts(survey({ scoreKind: "overall", score: 5, scale: 5 }))), false);
+  const poor = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 2,
+    scale: 5,
+    comment: "The stay was ordinary."
+  }), []);
+  assert.equal(poor.followup, "apologize");
+  assert.equal(poor.scoreLabel, "2 of 5");
+  assert.doesNotMatch(poor.scoreLabel, /ITR/);
+  const ten = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 5,
+    scale: 10,
+    comment: "The stay was ordinary."
+  }), []);
+  assert.equal(ten.followup, "apologize");
+  assert.equal(ten.scoreLabel, "5 of 10");
+  const bare = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 2,
+    scale: null,
+    comment: "The stay was ordinary."
+  }), []);
+  assert.equal(bare.followup, "more");
+  assert.equal(rp.isLow(rp.scoreParts(survey({ scoreKind: "overall", score: 2, scale: null }))), false);
+});
+
+test("only the last 7 Chicago days are suggested, from either stored date", () => {
+  const now = "2026-12-01";
+  const old = survey({ id: "9", date: "2026-07-01", comment: "The shower leaks.", createdAt: "2026-10-28T17:19:15Z" });
+  const recent = survey({ id: "8", date: "2026-11-30", comment: "The shower leaks." });
+  const arrived = survey({ id: "7", date: "2026-11-01", createdAt: "2026-11-30T18:39:05Z", comment: "The shower leaks." });
+  assert.deepEqual(rp.promptsFor([old, recent, arrived], [], "MSPWE", now).map((row) => row.id), ["8", "7"]);
+  assert.equal(rp.promptsFor([old], [], "MSPMS", now).length, 0);
 });
 
 test("the briefing block is empty unless the viewer is a GM or AGM and the surveys are live", () => {
   const live = {
     role: "GM",
+    signedRole: "GM",
+    ownHotel: "MSPWE",
     origin: "live",
     hotel: "MSPWE",
+    now: "2026-12-01",
+    ackReady: true,
     surveys: [survey({ comment: "The wifi was not working." })],
     staff: [porter],
     acks: {},
@@ -108,8 +158,12 @@ test("the briefing block is empty unless the viewer is a GM or AGM and the surve
   assert.match(html, /The wifi was not working/);
   assert.doesNotMatch(html, /mailto:|gsWo|confirm_mention|openai|quore/i);
   assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { origin: "example" })), "");
-  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "Above Property" })), "");
-  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "AGM", surveys: [] })), "");
+  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { ackReady: false })).includes("Acknowledge"), false);
+  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "Above Property", signedRole: "Above Property", portfolio: true })), "");
+  assert.match(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "GM", signedRole: "Above Property", portfolio: false, ownHotel: "" })), /id="dbReviews"/);
+  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "Front Desk", signedRole: "Above Property", portfolio: false })), "");
+  assert.equal(rp.homeHtml("MSPAM", Object.assign({}, live, { hotel: "MSPWE" })), "");
+  assert.equal(rp.homeHtml("MSPWE", Object.assign({}, live, { role: "AGM", signedRole: "AGM", surveys: [] })), "");
   const es = rp.homeHtml("MSPWE", Object.assign({}, live, { lang: "es" }));
   assert.match(es, /Siguiente paso sugerido/);
   assert.match(es, /Abrir quejas de huéspedes/);
@@ -117,15 +171,16 @@ test("the briefing block is empty unless the viewer is a GM or AGM and the surve
 });
 
 test("acknowledged suggestions fold for today and older ones leave the list", () => {
-  const rows = rp.promptsFor([survey({ id: "7", comment: "The toilet is broken." })], [], "MSPWE");
+  const rows = rp.promptsFor([survey({ id: "7", comment: "The toilet is broken." })], [], "MSPWE", "2026-12-01");
   const today = new Date(new Date(fold.chicagoDayStartIso()).getTime() + 60 * 60 * 1000).toISOString();
-  const open = rp.renderHtml(rows, "en", {});
+  const open = rp.renderHtml(rows, "en", {}, true);
   assert.match(open, /Acknowledge/);
   assert.doesNotMatch(open, /hhq-ack-group/);
-  const done = rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: today } });
+  const done = rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: today } }, true);
   assert.match(done, /hhq-ack-group/);
   assert.match(done, /Acknowledged by Avery Cole \(EX\)/);
-  assert.equal(rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: "2020-01-01T15:00:00Z" } }), "");
+  assert.equal(rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: "2020-01-01T15:00:00Z" } }, true), "");
+  assert.match(rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: today } }, false), /The toilet is broken/);
 });
 
 test("the page wires the suggestion into the briefing and does not add a second inbox", () => {
@@ -149,7 +204,10 @@ test("acknowledgements are GM and AGM only and do not copy the comment", () => {
   assert.match(sql, /'gm', 'agm'/);
   assert.match(sql, /acknowledge_guest_review_prompt/);
   assert.match(sql, /list_guest_review_prompt_acks/);
-  assert.match(sql, /on conflict \(survey_id\) do nothing/);
+  assert.match(sql, /on conflict \(source, source_id\) do nothing/);
+  assert.match(sql, /guest_reviews/);
+  assert.match(sql, /guest_surveys/);
+  assert.match(sql, /acknowledge_guest_review_prompt\(text, bigint\)/);
   assert.doesNotMatch(sql, /delete from|drop table/i);
   assert.doesNotMatch(sql, /body_en|guest_name|comment_text/i);
   assert.match(sql, /The comment text is not copied here/);
