@@ -319,7 +319,22 @@
     return key === "Front Desk" || key === "Night Audit" || key === "Night Auditor" || key === "night_audit";
   }
   function fdHomeOrder() {
-    return ["local_tips", "sales_leads", "guest_requests", "new_request"];
+    return ["guest_request", "guest_issues", "sales_lead", "local_tips", "guest_requests"];
+  }
+  function fdGuestRequestHtml() {
+    return '<section class="card hhq-fd-go" id="hhqFdGuest"><button type="button" class="btn" style="width:100%" onclick="hhqFdGuest()">' +
+      esc(L("Guest request", "Solicitud de huésped")) + "</button></section>";
+  }
+  function fdIssuesHtml() {
+    return '<section class="card hhq-fd-go" id="hhqFdIssues"><button type="button" class="btn" style="width:100%" onclick="go(\'gi\')">' +
+      esc(L("Guest issues", "Quejas de huéspedes")) + "</button></section>";
+  }
+  function fdSalesLeadHtml() {
+    return '<section class="card hhq-fd-go" id="hhqFdSales"><button type="button" class="btn" id="slCapture" style="width:100%" onclick="if(window.slOpen)slOpen()">' +
+      esc(L("Sales Lead", "Prospecto de ventas")) + "</button></section>";
+  }
+  function fdActionsHtml() {
+    return fdGuestRequestHtml() + fdIssuesHtml() + fdSalesLeadHtml();
   }
   function isShuttleStatus(el) {
     if (!el || el.nodeType !== 1) return false;
@@ -592,6 +607,10 @@
     isPtsSurface: isPtsSurface,
     fdTipsHtml: fdTipsHtml,
     fdNewRequestHtml: fdNewRequestHtml,
+    fdGuestRequestHtml: fdGuestRequestHtml,
+    fdIssuesHtml: fdIssuesHtml,
+    fdSalesLeadHtml: fdSalesLeadHtml,
+    fdActionsHtml: fdActionsHtml,
     gmHomeOrder: gmHomeOrder,
     leaderKpiModel: leaderKpiModel,
     oooCardHtml: oooCardHtml,
@@ -920,6 +939,11 @@
   }
   var scoreMemo = null;
   var leadMemo = null;
+  function liveApp() {
+    try { if (typeof authMode !== "undefined" && authMode === "live") return true; } catch (e) {}
+    try { if (root.HOTELHQ_CONFIG && String(root.HOTELHQ_CONFIG.mode) === "live") return true; } catch (e2) {}
+    return false;
+  }
   function scoreBundle() {
     var day = new Date().toISOString().slice(0, 10);
     if (scoreMemo && scoreMemo.day === day) return scoreMemo.data;
@@ -971,7 +995,7 @@
     var openWo = bag.wo ? bag.wo.filter(function (w) { return w && w.s !== "Done"; }).length : null;
     var score = null;
     var goal = null;
-    if (featureOn(code, "guest_scores")) {
+    if (featureOn(code, "guest_scores") && !liveApp()) {
       var packed = scoreBundle();
       if (packed && root.GuestScores && GuestScores.summarize) {
         var today = scoreMemo.day;
@@ -987,7 +1011,7 @@
     }
     var leads = null;
     var hours = null;
-    if (featureOn(code, "sales_leads")) {
+    if (featureOn(code, "sales_leads") && !liveApp()) {
       var leadsData = leadBundle();
       if (leadsData) {
         var rolled = SalesLeads.rollup(leadsData.leads, [code]);
@@ -995,6 +1019,17 @@
         if (row) {
           leads = row.total;
           hours = row.avgHours;
+        }
+      }
+    } else if (featureOn(code, "sales_leads") && root.SalesLeads && SalesLeads.currentState && SalesLeads.rollup) {
+      var stored = null;
+      try { stored = SalesLeads.currentState(); } catch (eLead) { stored = null; }
+      if (stored && stored.origin === "supabase") {
+        var liveRolled = SalesLeads.rollup(stored.leads, [code]);
+        var liveRow = liveRolled && liveRolled[0];
+        if (liveRow) {
+          leads = liveRow.total;
+          hours = liveRow.avgHours;
         }
       }
     }
@@ -1400,10 +1435,21 @@
           else todayBox.insertAdjacentHTML("afterbegin", reqHtml);
         }
       }
+      if (desk) {
+        var actions = document.createElement("div");
+        actions.id = "hhqFdActions";
+        actions.className = "hhq-fd-shortcuts";
+        actions.innerHTML = fdActionsHtml();
+        var todayFirst = top.querySelector("#hhqToday");
+        if (todayFirst) todayFirst.insertAdjacentElement("afterend", actions);
+        else top.insertBefore(actions, top.firstChild);
+      }
       if (desk && window.HHQFdBrief && HHQFdBrief.homeHtml) {
         var briefHtml = HHQFdBrief.homeHtml();
+        var actionBox = top.querySelector("#hhqFdActions");
         var todayBox = top.querySelector("#hhqToday");
-        if (briefHtml && todayBox) todayBox.insertAdjacentHTML("afterend", briefHtml);
+        if (briefHtml && actionBox) actionBox.insertAdjacentHTML("afterend", briefHtml);
+        else if (briefHtml && todayBox) todayBox.insertAdjacentHTML("afterend", briefHtml);
         else if (briefHtml) top.insertAdjacentHTML("afterbegin", briefHtml);
         try { if (HHQFdBrief.refresh) HHQFdBrief.refresh(); } catch (eBrief) {}
       }
@@ -1412,12 +1458,10 @@
         cluster.id = "hhqFdShortcuts";
         cluster.className = "hhq-fd-shortcuts";
         cluster.insertAdjacentHTML("beforeend", fdTipsHtml());
-        cluster.insertAdjacentHTML("beforeend", '<div id="hhqFdLeads"></div>');
         if (arrivalOnHome() && window.GuestRequests && GuestRequests.homeHtml) {
           var deskReq = GuestRequests.homeHtml();
           if (deskReq) cluster.insertAdjacentHTML("beforeend", deskReq);
         }
-        cluster.insertAdjacentHTML("beforeend", fdNewRequestHtml());
         top.appendChild(cluster);
       }
       if (leader) {
@@ -1496,10 +1540,7 @@
           return;
         }
         if (desk && isPtsSurface(el)) { el.remove(); return; }
-        if (desk && el.id === "slHome") {
-          var leadSlot = document.getElementById("hhqFdLeads");
-          if (leadSlot) { leadSlot.replaceWith(el); return; }
-        }
+        if (desk && (el.id === "slHome" || (el.getAttribute && /hhqOpenIssues\(\{tab:'gi'/.test(el.getAttribute("onclick") || "")))) { el.remove(); return; }
         if (isShuttleStatus(el)) {
           var clusterEl = document.getElementById("hhqFdShortcuts");
           if (desk && clusterEl) { top.insertBefore(el, clusterEl); return; }
@@ -1568,6 +1609,13 @@
       if (typeof save === "function") save();
       if (typeof render === "function") render();
     }
+  };
+  root.hhqFdGuest = function () {
+    try {
+      S.nrf = S.nrf || { kind: "guest_request", cat: "towels", room: "", note: "", pri: "med" };
+      S.nrf.kind = "guest_request";
+    } catch (e) {}
+    if (root.HQ && HQ.open) HQ.open();
   };
   root.hhqPortfolio = function () {
     if (!can("see.allHotels")) return;

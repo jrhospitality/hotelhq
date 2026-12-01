@@ -966,7 +966,7 @@
     if (!shuttleRole || !poolHere) {
       return "<div class=\"raw sh\" id=\"shRoot\"><h2>" + esc(label("Shuttle", lang)) + "</h2><div class=\"card\"><p>" + esc(label("No shuttle at this property.", lang)) + "</p></div></div>";
     }
-    var banner = state.origin === "supabase" ? "" : "<p class=\"sh-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample rides for this demo. Not real guests.", lang)) + "</p>";
+    var banner = state.origin === "example" ? "<p class=\"sh-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample rides for this demo. Not real guests.", lang)) + "</p>" : "";
     var err = ui.error ? "<p class=\"bad\" id=\"shErr\">" + esc(label(ERRORS[ui.error] || "Could not save.", lang)) + "</p>" : "";
     var noticeKey = ui.notice === "booked" ? "Signed up." : ui.notice === "copied" ? "Code copied." : ui.notice === "shared" ? "Guest message copied." : ui.notice === "settings" ? "Settings saved." : ui.notice === "reset" ? "Sample data reset." : ui.notice === "copyfail" ? "Could not copy." : "";
     var notice = noticeKey ? "<p class=\"sh-note\" id=\"shNotice\">" + esc(label(noticeKey, lang)) + "</p>" : "";
@@ -1234,6 +1234,14 @@
     HOTELS.forEach(function (h) { settings[h] = defaultSettings(h); });
     return { origin: "loading", features: defaultFeatures(), settings: settings, signups: [] };
   }
+  function liveApp() {
+    try { return typeof authMode !== "undefined" && authMode === "live"; } catch (e) { return false; }
+  }
+  function emptyLive() {
+    var state = emptyState();
+    state.origin = "empty";
+    return state;
+  }
   function mapSignup(row) {
     // The shared select grant exposes the sign-up columns. The migration copies
     // run_at into depart_at, hotel_id into hotel, and guest_name or room_number
@@ -1281,7 +1289,7 @@
       sb.from("shuttle_settings").select("hotel,tracking_code,slot_minutes,seat_capacity,open_minute,close_minute,track_url,pickup_order"),
       sb.from("shuttle_signups").select("id,hotel,destination,destination_note,depart_at,guest_label,label_kind,party_size,bags,notes,flight_time,status,status_at,boarded_at,noshow_at,done_at").order("depart_at", { ascending: true }).limit(400)
     ]).then(function (res) {
-      if (res.some(function (r) { return r.error; })) { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); render(); return; }
+      if (res.some(function (r) { return r.error; })) { if (liveApp()) { remoteState = "empty"; mem = emptyLive(); } else { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); } render(); return; }
       var features = defaultFeatures();
       (res[0].data || []).forEach(function (row) {
         features = features.filter(function (f) { return !(f.hotel === row.hotel && f.feature === row.feature); });
@@ -1309,7 +1317,7 @@
         }
       }
       render();
-    }, function () { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); render(); });
+    }, function () { if (liveApp()) { remoteState = "empty"; mem = emptyLive(); } else { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); } render(); });
   }
   function current() {
     if (remoteOn()) {
@@ -1318,7 +1326,7 @@
       return mem;
     }
     if (mem) return mem;
-    mem = readStore() || buildDemo(nowISO());
+    mem = liveApp() ? emptyLive() : (readStore() || buildDemo(nowISO()));
     return mem;
   }
   function commit(next, notice) {

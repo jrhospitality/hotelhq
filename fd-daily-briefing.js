@@ -402,8 +402,9 @@
     var Meetings = root.Meetings;
     if (!Meetings) return [];
     try {
-      var state = Meetings.currentState ? Meetings.currentState() : (Meetings.buildDemo ? Meetings.buildDemo(new Date().toISOString()) : null);
-      if (!state) return [];
+      var state = Meetings.currentState ? Meetings.currentState() : null;
+      if (!state && demoUi() && Meetings.buildDemo) state = Meetings.buildDemo(new Date().toISOString());
+      if (!state || (!demoUi() && state.origin === "example")) return [];
       var list = Meetings.liveBookings ? Meetings.liveBookings(state, hotel, day) : (Meetings.dayEvents ? Meetings.dayEvents(state, hotel, day) : []);
       return list.map(function (b) {
         var room = "";
@@ -425,7 +426,7 @@
     if (!pool[hotel]) return [];
     try {
       var state = null;
-      if (!demoUi() && liveShuttle.length) return liveShuttle.slice();
+      if (!demoUi()) return liveShuttle.slice();
       state = Shuttle.buildDemo ? Shuttle.buildDemo(new Date().toISOString()) : null;
       if (!state) return [];
       return Shuttle.runsFor(state, day).map(function (run, i) {

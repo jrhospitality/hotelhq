@@ -716,11 +716,18 @@
       applyRemote(res[0].data, res[1].error ? [] : res[1].data, res[2].error ? null : res[2].data);
     }, failRemote);
   }
+  function appLive() {
+    try { return typeof authMode !== "undefined" && authMode === "live"; } catch (e) { return false; }
+  }
   function current() {
     if (remoteOn()) {
       if (!mem || mem.origin === "example") mem = null;
       ensureRemote();
       if (!mem) mem = { origin: "loading", routes: blankRoutes(), leads: [] };
+      return mem;
+    }
+    if (appLive()) {
+      mem = { origin: "empty", routes: blankRoutes(), leads: [] };
       return mem;
     }
     if (mem && mem.origin === "example") return mem;

@@ -1465,7 +1465,7 @@
     }
     var model = pageModel(state, actor, now, hotel, ui);
     var screen = ui.screen || "board";
-    var banner = state.origin === "supabase" ? "" : "<p class=\"pk-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample vehicles for this demo. Not real plates or guests.", lang)) + "</p>";
+    var banner = state.origin === "example" ? "<p class=\"pk-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample vehicles for this demo. Not real plates or guests.", lang)) + "</p>" : "";
     var hotels = model.hotels.length > 1 ? "<div class=\"pk-hotels\">" + model.hotels.map(function (h) {
       return "<button type=\"button\" class=\"" + (h === hotel ? "on" : "") + "\" onclick=\"pkHotel('" + h + "')\">" + esc(h) + "</button>";
     }).join("") + "</div>" : "";
@@ -1752,7 +1752,7 @@
     if (!state || state.origin === "loading" || !canLog(actor.role)) return "";
     var rows = homeSummary(state, actor, now, lang);
     if (!rows.length) return "";
-    var sample = state.origin === "supabase" ? "" : "<p class=\"pk-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample vehicles for this demo. Not real plates or guests.", lang)) + "</p>";
+    var sample = state.origin === "example" ? "<p class=\"pk-note\"><span class=\"ex\">" + esc(label("EXAMPLE", lang)) + "</span> " + esc(label("Sample vehicles for this demo. Not real plates or guests.", lang)) + "</p>" : "";
     var leader = normRole(actor.role) === "Above Property";
     var inner;
     if (leader) {
@@ -1879,6 +1879,14 @@
     HOTELS.forEach(function (h) { settings[h] = defaultSettings(h); });
     return { origin: "loading", settings: settings, zones: [], stalls: [], ranges: [], visits: [], bookings: [] };
   }
+  function liveApp() {
+    try { return typeof authMode !== "undefined" && authMode === "live"; } catch (e) { return false; }
+  }
+  function emptyLive() {
+    var state = emptyState();
+    state.origin = "empty";
+    return state;
+  }
   function ensureRemote() {
     if (!remoteOn() || remoteState === "loading" || remoteState === "ready" || remoteState === "demo") return;
     remoteState = "loading";
@@ -1889,10 +1897,10 @@
       sb.from("parking_stall_ranges").select("id,hotel,stall_id,room_lo,room_hi,floor,wing,rank,active"),
       sb.from("parking_visits").select("id,hotel,plate,plate_state,make,model,color,stall_id,room,checked_in_at,expected_out_at,checked_out_at,permit,paid,rate_note,long_term,unknown,vehicle_type,pf_confirm,pf_days,pf_dropoff,pf_pickup_at,pf_flight,pf_extra_note,note").order("checked_in_at", { ascending: false }).limit(500)
     ]).then(function (res) {
-      if (res.some(function (r) { return r.error; })) { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); render(); return; }
+      if (res.some(function (r) { return r.error; })) { if (liveApp()) { remoteState = "empty"; mem = emptyLive(); } else { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); } render(); return; }
       var stalls = (res[2].data || []).map(mapStall);
       var visits = (res[4].data || []).map(mapVisit);
-      if (!stalls.length && !visits.length) { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); render(); return; }
+      if (!stalls.length && !visits.length) { if (liveApp()) { remoteState = "empty"; mem = emptyLive(); } else { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); } render(); return; }
       var settings = {};
       HOTELS.forEach(function (h) { settings[h] = defaultSettings(h); });
       (res[0].data || []).forEach(function (row) { settings[row.hotel] = mapSettings(row); });
@@ -1921,7 +1929,7 @@
         }, function () {});
       }
       render();
-    }, function () { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); render(); });
+    }, function () { if (liveApp()) { remoteState = "empty"; mem = emptyLive(); } else { remoteState = "demo"; mem = readStore() || buildDemo(nowISO()); } render(); });
   }
   function current() {
     if (remoteOn()) {
@@ -1929,7 +1937,7 @@
       if (!mem) mem = emptyState();
       return mem;
     }
-    if (!mem) mem = readStore() || buildDemo(nowISO());
+    if (!mem) mem = liveApp() ? emptyLive() : (readStore() || buildDemo(nowISO()));
     if (mem && mem.origin !== "loading") {
       var settled = settleBookings(mem, nowISO());
       if (settled.changed) {
