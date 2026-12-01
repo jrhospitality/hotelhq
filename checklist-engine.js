@@ -42,6 +42,65 @@
     if (!isFinite(n)) return fallback;
     return Math.min(b, Math.max(a, n));
   }
+  function walkPeriod(today) {
+    var day = String(today || "").slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+  }
+  function pickTodayWalk(rows, today) {
+    var day = walkPeriod(today);
+    if (!day) return null;
+    var list = rows || [];
+    var i, row;
+    for (i = 0; i < list.length; i++) {
+      row = list[i];
+      if (row && String(row.walk_date || "").slice(0, 10) === day) return row;
+    }
+    return null;
+  }
+  function areaMap(results) {
+    var areas = results && results.areas;
+    if (!areas || typeof areas !== "object" || Array.isArray(areas)) return null;
+    if (!Object.keys(areas).length) return null;
+    return areas;
+  }
+  function resetWalkItems(items) {
+    if (!Array.isArray(items)) return items == null ? null : items;
+    return items.map(function (row) {
+      if (!Array.isArray(row)) return row;
+      return [row[0], 0, ""];
+    });
+  }
+  function applyWalkDay(state, rows, today) {
+    state = state || {};
+    var day = walkPeriod(today);
+    var row = pickTodayWalk(rows, day);
+    var results = row && row.results && typeof row.results === "object" ? row.results : null;
+    var items = results && Array.isArray(results.items) ? results.items : null;
+    if (row && row.id) {
+      return {
+        sbWalkId: row.id,
+        sbWalkDate: day,
+        walk: items || state.walk || null,
+        areas: areaMap(results)
+      };
+    }
+    var carried = String(state.sbWalkDate || "").slice(0, 10) !== day;
+    return {
+      sbWalkId: null,
+      sbWalkDate: carried ? "" : String(state.sbWalkDate || ""),
+      walk: carried ? resetWalkItems(state.walk) : (state.walk || null),
+      areas: null
+    };
+  }
+  function walkSavePlan(state, today) {
+    var day = walkPeriod(today);
+    var same = !!(state && state.id && day && String(state.date || "").slice(0, 10) === day);
+    return {
+      action: same ? "update" : "insert",
+      id: same ? state.id : null,
+      walk_date: same ? null : day
+    };
+  }
   function winterProgress(state, hotel, today) {
     var empty = { pct: 0, done: 0, na: 0, open: 28, total: 28, assign: "", due: "", year: 0, optional: false };
     if (!state || !state.years) return empty;
@@ -76,7 +135,11 @@
     tally: tally,
     validTemplate: validTemplate,
     seasonDates: seasonDates,
-    winterProgress: winterProgress
+    winterProgress: winterProgress,
+    walkPeriod: walkPeriod,
+    pickTodayWalk: pickTodayWalk,
+    applyWalkDay: applyWalkDay,
+    walkSavePlan: walkSavePlan
   };
   root.CheckEngine = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -92,7 +155,7 @@
   function todayKey() { return typeof ld === "function" ? ld() : new Date().toISOString().slice(0, 10); }
   function periodFor(kind, room) {
     if (kind === "seasonal") return String(new Date().getFullYear());
-    if (kind === "walk" && typeof pk === "function") return pk("Weekly");
+    if (kind === "walk") return walkPeriod(todayKey()) || todayKey();
     if (kind === "room_inspection" || kind === "deep_clean") return String(room || S.ckRoom || "");
     return todayKey();
   }
@@ -144,7 +207,7 @@
   function walkTally() {
     var items = [];
     try {
-      var w = ((D().wk || {})[pk("Weekly")]) || {};
+      var w = ((D().wk || {})[walkPeriod(typeof ld === "function" ? ld() : todayKey()) || todayKey()]) || {};
       var areas = typeof walkAreas === "function" ? walkAreas() : QUORE.walk;
       Object.values(areas).forEach(function (list) {
         list.forEach(function (x) {
@@ -202,7 +265,7 @@
     html += card(H(B("Daily", "Diaria")), H(B("Resets on its schedule. Done, N/A, notes, and photos sit on each line.", "Se reinicia según su calendario. Hecho, N/A, notas y fotos van en cada línea.")), dailyTally(), "go('check')");
     if (S.role === "GM" || (typeof tilesFor === "function" && tilesFor(S.role).indexOf("gmc") >= 0)) html += card(H(B("GM checklists", "Listas del GM")), H(B("Daily, weekly, and monthly.", "Diaria, semanal y mensual.")), gmTally(), "go('gmc')");
     html += card("❄️ " + H(B("Winter", "Invierno")), assign + " · " + due + (w.optional ? " · " + H(B("Optional", "Opcional")) : "") + " · " + H(String(w.year || "")), w, "go('winter')");
-    html += card(H(B("Property walk", "Recorrido")), H(B("Weekly areas. An issue still opens a work order.", "Áreas de la semana. Un problema sigue abriendo una orden.")), walkTally(), "go('walk')");
+    html += card(H(B("Property walk", "Recorrido")), H(B("Today's areas. An issue still opens a work order.", "Áreas de hoy. Un problema sigue abriendo una orden.")), walkTally(), "go('walk')");
     html += card(H(B("Room inspection", "Inspección")), H(B("Guestroom and area inspections stay on the inspect screen.", "Las inspecciones siguen en la pantalla de inspección.")), inspTally(), "go('insp')");
     html += card(H(B("Deep clean", "Limpieza profunda")), H(B("Cycle, assign, start, and done stay on this list.", "El ciclo, la asignación, el inicio y el hecho siguen aquí.")), deepTally(), "go('dc')");
     customs().forEach(function (tpl) {
@@ -465,7 +528,13 @@
     if (typeof V === "undefined" || typeof V[id] !== "function") return;
     var fn = V[id];
     V[id] = function () {
-      return '<button type="button" class="btn2 ck-back" onclick="go(\'ckhub\')">‹ ' + H(B("All checklists", "Todas las listas")) + "</button>" + fn();
+      var back = "";
+      try {
+        if (typeof canSeeAllChecklists !== "function" || canSeeAllChecklists()) {
+          back = '<button type="button" class="btn2 ck-back" onclick="go(\'ckhub\')">‹ ' + H(B("All checklists", "Todas las listas")) + "</button>";
+        }
+      } catch (e) {}
+      return back + fn();
     };
   });
   ["dcAsg", "dcSt", "dcDone", "dcCycle"].forEach(function (name) {

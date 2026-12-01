@@ -59,9 +59,8 @@ test("live checklists copy input types and render interactive entries", () => {
 test("the Checklists page that lists every template is limited to GM, AGM, and Corporate", () => {
   const src = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   assert.match(src, /function canSeeAllChecklists\(\)/);
-  assert.match(src, /t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists\(\)/);
-  assert.match(src, /!canSeeAllChecklists\(\)\)t=t.filter\(x=>x!="check"\)/);
-  assert.match(src, /!canSeeAllChecklists\(\)\)n=n.filter\(x=>x!="check"\)/);
+  assert.match(src, /t==="check"\|\|t==="ckhub"/);
+  assert.match(src, /x!=="check"&&x!=="ckhub"/);
   const listsSrc = fs.readFileSync(path.join(__dirname, "../mspwe-fd-lists.js"), "utf8");
   assert.match(listsSrc, /homeCardsHtml/);
   assert.match(listsSrc, /No checklist is assigned for today/);
