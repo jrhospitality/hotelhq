@@ -3110,6 +3110,11 @@ function hePublished(wk){
   return positions.length>0&&positions.every(p=>!!(S.pub||{})[schedScope(p)+"|"+wk]);
 }
 function hePlan(pos,di){
+  if(S.hotel==="MSPWE"&&window.HHQLaborPlan&&HHQLaborPlan.scheduleHours){
+    const got=HHQLaborPlan.scheduleHours("MSPWE",pos,ymd(weekDates(S.wk||0)[di]));
+    if(got&&got.calculated)return got.hours;
+    return null;
+  }
   const row=(laborPlan.hours[heBucket(pos)]||{})[pos];
   return row?Number(row[di])||0:0;
 }
@@ -3415,11 +3420,14 @@ function heBuilder(pager, days, wk){
   const dayDates=days.map(ymd);
   const overDays=[];
   const heads=cols.map(i=>{
-    const plan=positions.reduce((a,p)=>a+hePlan(p,i),0);
+    const plans=positions.map(p=>hePlan(p,i));
+    const plan=plans.some(n=>n==null)?null:plans.reduce((a,n)=>a+n,0);
     const sched=heDaySched(positions, dayDates[i]);
-    const over=sched-plan>0.05;
+    const over=plan!=null&&sched-plan>0.05;
     if(over) overDays.push(i);
-    return `<div class="heday"><span class="raw">${escH(dowShort(i)+" "+days[i].getDate())}</span><span class="pv ${over?"loss":"win"}"><span class="raw">${escH(fmtH(sched)+"/"+fmtH(plan))}</span></span></div>`;
+    const planTxt=plan==null?"—":fmtH(plan);
+    const tone=plan==null?"":(over?"loss":"win");
+    return `<div class="heday"><span class="raw">${escH(dowShort(i)+" "+days[i].getDate())}</span><span class="pv ${tone}"><span class="raw">${escH(fmtH(sched)+"/"+planTxt)}</span></span></div>`;
   }).join("");
   let body="";
   positions.forEach(pos=>{
@@ -5908,6 +5916,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="shift-home.js"></script>
 <script src="fd-daily-briefing.js"></script>
 <script src="labor-standards.js"></script>
+<script src="labor-plan.js"></script>
 <script src="ihg-inspect.js"></script>
 <script src="expected-done.js"></script>
 <script src="avatars.js"></script>
