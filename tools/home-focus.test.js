@@ -74,7 +74,7 @@ test("empty cards hide and the sales-lead rollup stays under More", () => {
   assert.equal(home.slotFor("slRollup"), "more");
   assert.equal(home.slotFor("slHome"), "more");
   assert.equal(home.slotFor("wn-card"), "more");
-  assert.equal(home.slotFor("gsHome"), "more");
+  assert.equal(home.slotFor("gsHome"), "scores");
   assert.equal(home.slotFor("pkHome"), "more");
   assert.equal(home.slotFor("hhqToday"), "today");
   assert.equal(home.slotFor("hhqUrgent"), "urgent");

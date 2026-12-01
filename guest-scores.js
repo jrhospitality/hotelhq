@@ -314,6 +314,15 @@ function fillScores(n, pct) {
   }
   var FLOOR = 80;
   var PERIOD_KINDS = ["mtd", "t3", "t12"];
+  /* Tracking window already stored on a snapshot row.
+     IHG and Hilton use a trailing or rolling period when that row exists.
+     Marriott uses a wave when that row exists.
+     Do not compute a wave, a trailing window, or a Medallia rolling-6 period. */
+  var TRACKING_BY_BRAND = {
+    IHG: ["trailing", "rolling", "t6"],
+    Hilton: ["trailing", "rolling", "t6"],
+    Marriott: ["wave"]
+  };
   var DEPTS = [
     {
       id: "front_desk", en: "Front Desk", es: "Recepción",
@@ -462,8 +471,25 @@ function fillScores(n, pct) {
       goal: row.goal == null || row.goal === "" ? null : Number(row.goal),
       priorYear: prior == null || prior === "" ? null : Number(prior),
       region: row.region == null || row.region === "" ? null : Number(row.region),
-      brand: row.brand == null || row.brand === "" ? null : Number(row.brand)
+      brand: row.brand == null || row.brand === "" ? null : Number(row.brand),
+      createdAt: String(row.createdAt || row.created_at || "")
     };
+  }
+  function latestFacts(rows) {
+    var best = {};
+    (rows || []).forEach(function (row) {
+      var next = normFact(row);
+      var key = [next.hotel, next.source, next.metric, next.periodKind, next.periodStart, next.calcMethod].join("|");
+      var prev = best[key];
+      if (!prev || String(next.asOf) > String(prev.asOf) || (String(next.asOf) === String(prev.asOf) && String(next.createdAt) > String(prev.createdAt))) {
+        best[key] = next;
+      }
+    });
+    return Object.keys(best).map(function (key) { return best[key]; });
+  }
+  function trackingKindsFor(brand) {
+    var list = TRACKING_BY_BRAND[brand];
+    return list ? list.slice() : ["trailing", "rolling", "t6"];
   }
   function pickFacts(facts, hotel) {
     var rows = [];
@@ -480,7 +506,7 @@ function fillScores(n, pct) {
     var found = null;
     rows.forEach(function (row) {
       if (row.metric !== metric || row.periodKind !== kind || row.calcMethod !== method) return;
-      if (!found || String(row.asOf) > String(found.asOf)) found = row;
+      if (!found || String(row.asOf) > String(found.asOf) || (String(row.asOf) === String(found.asOf) && String(row.createdAt || "") > String(found.createdAt || ""))) found = row;
     });
     return found;
   }
@@ -514,12 +540,167 @@ function fillScores(n, pct) {
     var met = Math.round(Number(value) * 10) / 10 + 1e-9 >= Math.round(Number(goal) * 10) / 10;
     return (met ? gsTx(lang, "Met goal", "Cumple la meta") : gsTx(lang, "Short of goal", "Bajo la meta")) + floorNote;
   }
+  function displayKinds(rows) {
+    var kinds = PERIOD_KINDS.slice();
+    var extra = {};
+    (rows || []).forEach(function (row) {
+      var kind = row && row.periodKind;
+      if (!kind || PERIOD_KINDS.indexOf(kind) >= 0) return;
+      if (kind === "wave" || kind === "trailing" || kind === "rolling" || kind === "t6") extra[kind] = 1;
+    });
+    ["trailing", "rolling", "t6", "wave"].forEach(function (kind) {
+      if (extra[kind]) kinds.push(kind);
+    });
+    return kinds;
+  }
+  function periodMetricLabel(id, lang) {
+    var found = null;
+    DEPTS.forEach(function (dept) {
+      (dept.metrics || []).forEach(function (metric) {
+        if (metric.id === id) found = metric;
+      });
+    });
+    if (found) return lang === "es" ? found.es : found.en;
+    var meta = metricById(id);
+    return lang === "es" ? meta.es : meta.en;
+  }
+  function trackingLabel(kind, lang) {
+    if (kind === "wave") return gsTx(lang, "Wave", "Ola");
+    if (kind === "trailing") return gsTx(lang, "Trailing period", "Período móvil");
+    if (kind === "rolling" || kind === "t6") return gsTx(lang, "Rolling period", "Período móvil");
+    return gsTx(lang, "Tracking period", "Período de seguimiento");
+  }
+  function kindLabel(kind, lang) {
+    if (kind === "wave" || kind === "trailing" || kind === "rolling" || kind === "t6") return trackingLabel(kind, lang);
+    return String(kind || "").toUpperCase();
+  }
+  function visibleMetricIds(role) {
+    if (isLeader(role)) return null;
+    var ids = {};
+    deptsFor(role).forEach(function (dept) {
+      (dept.metrics || []).forEach(function (metric) { ids[metric.id] = 1; });
+    });
+    return ids;
+  }
+  function spotlightMetric(role, hotel, facts) {
+    var allow = visibleMetricIds(role);
+    function ok(id) { return !allow || !!allow[id]; }
+    function stored(id) {
+      var kinds = trackingKindsFor(BRAND[hotel]);
+      return (facts || []).some(function (row) {
+        return row.metric === id && (row.periodKind === "mtd" || kinds.indexOf(row.periodKind) >= 0);
+      });
+    }
+    var prefer = ["itr", "overall_experience"];
+    for (var i = 0; i < prefer.length; i++) {
+      if (ok(prefer[i]) && stored(prefer[i])) return prefer[i];
+    }
+    var found = "";
+    deptsFor(isLeader(role) ? "gm" : role).forEach(function (dept) {
+      (dept.metrics || []).forEach(function (metric) {
+        if (found || !ok(metric.id) || !stored(metric.id)) return;
+        found = metric.id;
+      });
+    });
+    return found;
+  }
+  function spotlightModel(rows, role, hotel, lang) {
+    lang = lang === "es" ? "es" : "en";
+    var facts = latestFacts(rows).filter(function (row) { return row.hotel === hotel; });
+    var metric = spotlightMetric(role, hotel, facts);
+    var sample = facts.length > 0 && facts.every(function (row) { return !row.source || row.source === "example"; });
+    if (!metric) return { hotel: hotel, brand: BRAND[hotel] || "", metric: "", empty: true, sample: sample, blocks: [] };
+    var kinds = trackingKindsFor(BRAND[hotel]);
+    var methods = [];
+    facts.forEach(function (row) {
+      if (row.metric !== metric) return;
+      if (row.periodKind !== "mtd" && kinds.indexOf(row.periodKind) < 0) return;
+      if (row.calcMethod && methods.indexOf(row.calcMethod) < 0) methods.push(row.calcMethod);
+    });
+    methods.sort(function (a, b) {
+      if (a === b) return 0;
+      if (a === "topbox_8_10") return -1;
+      if (b === "topbox_8_10") return 1;
+      return a < b ? -1 : 1;
+    });
+    var blocks = methods.map(function (method) {
+      var mtd = factFor(facts, metric, "mtd", method);
+      var tracking = null;
+      kinds.forEach(function (kind) {
+        if (tracking) return;
+        var hit = factFor(facts, metric, kind, method);
+        if (hit) tracking = hit;
+      });
+      return { method: method, mtd: mtd, tracking: tracking, trackingMissing: !!mtd && !tracking };
+    }).filter(function (block) { return block.mtd || block.tracking; });
+    return {
+      hotel: hotel,
+      brand: BRAND[hotel] || "",
+      metric: metric,
+      empty: !blocks.length,
+      sample: sample,
+      blocks: blocks
+    };
+  }
+  function spotFigure(row, label, lang, missingCopy) {
+    if (!row) {
+      return '<span class="gs-spot-fig gs-spot-missing"><span class="gs-spot-miss">' + escGs(missingCopy) + "</span></span>";
+    }
+    var blank = row.value == null || !Number.isFinite(Number(row.value));
+    var value = blank ? "—" : fmtPct(row.value);
+    var sub = blank ? gsTx(lang, "No score yet", "Sin calificación") : "";
+    var dates = fmtSpan(row.periodStart, row.periodEnd, lang);
+    var count = row.n == null || row.n === "" ? "" : "n=" + row.n;
+    var meta = [dates && dates !== "—" ? dates : "", count].filter(Boolean).join(" · ");
+    return '<span class="gs-spot-fig"><b>' + escGs(value) + "</b><span>" + escGs(label) + "</span>" +
+      (sub ? "<small>" + escGs(sub) + "</small>" : "") +
+      (meta ? "<small>" + escGs(meta) + "</small>" : "") + "</span>";
+  }
+  function spotlightHtml(model, lang, opts) {
+    lang = lang === "es" ? "es" : "en";
+    model = model || {};
+    opts = opts || {};
+    var hotel = model.hotel || "";
+    var click = "gsOpenDetail('" + escGs(hotel) + "')";
+    var title = gsTx(lang, "Guest scores", "Calificaciones de huéspedes");
+    var open = gsTx(lang, "Open guest scores", "Abrir calificaciones");
+    var head = '<span class="gs-spot-kicker">' + escGs(title + (hotel ? " · " + hotel : "")) + "</span>";
+    if (model.loading) {
+      return '<button type="button" class="gs-spot" id="gsHome" onclick="' + click + '">' + head +
+        '<span class="gs-spot-note">' + escGs(gsTx(lang, "Reading guest scores.", "Leyendo calificaciones.")) + "</span></button>";
+    }
+    var sample = model.sample
+      ? '<span class="gs-spot-note"><span class="ex">EXAMPLE</span> ' + escGs(gsTx(lang, "Sample scores for this demo. No real guests.", "Calificaciones de ejemplo. No hay huéspedes reales.")) + "</span>"
+      : "";
+    if (model.empty || !model.blocks || !model.blocks.length) {
+      return '<button type="button" class="gs-spot" id="gsHome" onclick="' + click + '" aria-label="' + escGs(title + ", " + open) + '">' +
+        head + sample +
+        '<span class="gs-spot-note">' + escGs(gsTx(lang, "No guest scores are loaded for this hotel.", "No hay calificaciones cargadas para este hotel.")) + "</span>" +
+        '<span class="gs-spot-go">' + escGs(open) + " ›</span></button>";
+    }
+    var blocks = model.blocks.map(function (block) {
+      var mtdLabel = gsTx(lang, "Month to date", "Mes a la fecha");
+      var trackLabel = block.tracking ? trackingLabel(block.tracking.periodKind, lang) : gsTx(lang, "Tracking period", "Período de seguimiento");
+      var mtdCell = spotFigure(block.mtd, mtdLabel, lang, gsTx(lang, "Month to date is not loaded.", "El mes a la fecha no está cargado."));
+      var trackCell = block.tracking
+        ? spotFigure(block.tracking, trackLabel, lang, "")
+        : '<span class="gs-spot-fig gs-spot-missing"><span class="gs-spot-miss">' + escGs(gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.")) + "</span></span>";
+      return '<span class="gs-spot-method">' + escGs(methodLabel(block.method, lang)) + '</span><span class="gs-spot-grid">' + mtdCell + trackCell + "</span>";
+    }).join("");
+    var fresh = opts.note ? '<span class="gs-spot-fresh">' + escGs(opts.note) + "</span>" : "";
+    return '<button type="button" class="gs-spot" id="gsHome" onclick="' + click + '" aria-label="' + escGs(title + ", " + open) + '">' +
+      head + sample +
+      '<span class="gs-spot-metric">' + escGs(periodMetricLabel(model.metric, lang)) + "</span>" +
+      blocks + fresh +
+      '<span class="gs-spot-go">' + escGs(open) + " ›</span></button>";
+  }
   function departmentHtml(facts, role, hotel, lang) {
     lang = lang === "es" ? "es" : "en";
     if (HOTELS.indexOf(hotel) < 0) return "";
     var depts = deptsFor(role);
     if (!depts.length) return "";
     var picked = pickFacts(facts, hotel);
+    var kinds = displayKinds(picked.rows);
     var methods = ["topbox_8_10"];
     picked.rows.forEach(function (row) {
       if (row.calcMethod && methods.indexOf(row.calcMethod) < 0) methods.push(row.calcMethod);
@@ -534,6 +715,15 @@ function fillScores(n, pct) {
       "Medallia top-box is the share of 8–10 scores. HotelHQ top-box is the share of 9–10 scores. They stay in separate tables. My Region and Brand stay blank until the extract includes them. Prior year is same period year ago. The minimum floor is 80, separate from the internal goal and from IHG official targets.",
       "La caja alta de Medallia es la parte de notas 8–10. La caja alta de HotelHQ es la parte de notas 9–10. Van en tablas separadas. Mi región y la marca quedan en blanco hasta que el extracto las traiga. El año anterior es el mismo período del año pasado. El piso mínimo es 80, aparte de la meta interna y de las metas oficiales de IHG."
     )) + "</p>";
+    var trackNote = "";
+    if (picked.origin !== "empty") {
+      var wanted = trackingKindsFor(BRAND[hotel]);
+      var hasTrack = picked.rows.some(function (row) { return wanted.indexOf(row.periodKind) >= 0; });
+      var hasMtd = picked.rows.some(function (row) { return row.periodKind === "mtd"; });
+      if (hasMtd && !hasTrack) {
+        trackNote = "<p class=\"gs-note\">" + escGs(gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.")) + "</p>";
+      }
+    }
     var blocks = depts.map(function (dept) {
       if (dept.inspections && !dept.metrics.length) {
         return "<section class=\"gs-dept\"><h3>" + escGs(lang === "es" ? dept.es : dept.en) + "</h3><p class=\"gs-note\">" + escGs(gsTx(lang,
@@ -543,14 +733,15 @@ function fillScores(n, pct) {
       }
       var tables = methods.map(function (method) {
         var any = dept.metrics.some(function (metric) {
-          return PERIOD_KINDS.some(function (kind) { return !!factFor(picked.rows, metric.id, kind, method); });
+          return kinds.some(function (kind) { return !!factFor(picked.rows, metric.id, kind, method); });
         });
         if (method !== "topbox_8_10" && !any) return "";
         var body = dept.metrics.map(function (metric) {
-          var has = PERIOD_KINDS.some(function (kind) { return !!factFor(picked.rows, metric.id, kind, method); });
+          var has = kinds.some(function (kind) { return !!factFor(picked.rows, metric.id, kind, method); });
           if (method !== "topbox_8_10" && !has) return "";
-          return PERIOD_KINDS.map(function (kind) {
+          return kinds.map(function (kind) {
             var fact = factFor(picked.rows, metric.id, kind, method);
+            if (PERIOD_KINDS.indexOf(kind) < 0 && !fact) return "";
             var today = fact && fact.asOf ? fact.asOf : new Date().toISOString().slice(0, 10);
             var win = fact && fact.periodStart ? { start: fact.periodStart, end: fact.periodEnd } : periodWindow(today, kind);
             var value = fact ? fact.value : null;
@@ -560,7 +751,7 @@ function fillScores(n, pct) {
             var brand = fact ? fmtPct(fact.brand) : "—";
             var cls = "";
             if (value != null && metric.goal != null) cls = Number(value) + 1e-9 >= Number(metric.goal) ? "gs-met" : "gs-miss";
-            return "<tr class=\"" + cls + "\"><td>" + escGs(lang === "es" ? metric.es : metric.en) + "</td><td>" + escGs(kind.toUpperCase()) + "</td><td>" +
+            return "<tr class=\"" + cls + "\"><td>" + escGs(lang === "es" ? metric.es : metric.en) + "</td><td>" + escGs(kindLabel(kind, lang)) + "</td><td>" +
               escGs(fmtSpan(win.start, win.end, lang)) + "</td><td>" + escGs(fmtPct(value)) + "</td><td>" + escGs(n) + "</td><td>" +
               escGs(fmtGoalText(metric.goal, lang)) + "</td><td>" + FLOOR + "</td><td>" + escGs(prior) + "</td><td>" + escGs(region) + "</td><td>" + escGs(brand) + "</td><td>" +
               escGs(scoreResult(value, metric.goal, lang)) + "</td></tr>";
@@ -577,7 +768,7 @@ function fillScores(n, pct) {
       }).join("");
       return "<section class=\"gs-dept\"><h3>" + escGs(lang === "es" ? dept.es : dept.en) + "</h3>" + tables + "</section>";
     }).join("");
-    return "<div class=\"gs-depts\" id=\"gsDepts\">" + banner + note + blocks + "</div>";
+    return "<div class=\"gs-depts\" id=\"gsDepts\">" + banner + note + trackNote + blocks + "</div>";
   }
 
   function buildDemo(today) {
@@ -682,7 +873,11 @@ function fillScores(n, pct) {
     examplePeriods: examplePeriods,
     deptsFor: deptsFor,
     pickFacts: pickFacts,
-    departmentHtml: departmentHtml
+    departmentHtml: departmentHtml,
+    latestFacts: latestFacts,
+    trackingKindsFor: trackingKindsFor,
+    spotlightModel: spotlightModel,
+    spotlightHtml: spotlightHtml
   };
   root.GuestScores = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -789,7 +984,8 @@ function fillScores(n, pct) {
       value: r.value == null ? null : Number(r.value), n: r.n == null ? null : Number(r.n),
       calcMethod: r.calc_method, goal: r.goal == null ? null : Number(r.goal),
       priorYear: r.prior_year == null ? null : Number(r.prior_year),
-      region: r.region == null ? null : Number(r.region), brand: r.brand == null ? null : Number(r.brand)
+      region: r.region == null ? null : Number(r.region), brand: r.brand == null ? null : Number(r.brand),
+      createdAt: r.created_at || ""
     };
   }
   function ensureLive() {
@@ -811,14 +1007,20 @@ function fillScores(n, pct) {
     var periods = sb.from("guest_score_period_facts").select("hotel,source,metric,period_kind,period_start,period_end,as_of,value,n,calc_method,goal,prior_year,region,brand").limit(2000);
     if (hotels.length === 1) periods = periods.eq("hotel", hotels[0]);
     else if (hotels.length) periods = periods.in("hotel", hotels);
-    Promise.all([scores, goals, periods]).then(function (res) {
-      var sres = res[0] || {}, gres = res[1] || {}, pres = res[2] || {};
+    /* Stored snapshots only. Do not request a Medallia rolling-6 period. */
+    var snapshots = sb.from("guest_score_snapshots").select("hotel,source,metric,period_kind,period_start,period_end,as_of,value,n,calc_method,goal,prior_year,region,brand,created_at").order("as_of", { ascending: false }).order("created_at", { ascending: false }).limit(4000);
+    if (hotels.length === 1) snapshots = snapshots.eq("hotel", hotels[0]);
+    else if (hotels.length) snapshots = snapshots.in("hotel", hotels);
+    Promise.all([scores, goals, periods, snapshots]).then(function (res) {
+      var sres = res[0] || {}, gres = res[1] || {}, pres = res[2] || {}, snaps = res[3] || {};
       var surveys = [];
       if (!sres.error && sres.data && sres.data.length) surveys = leader ? sres.data.map(mapSurveyRow) : mapFacts(sres.data);
+      var periodRows = pres.error ? [] : (pres.data || []).map(mapPeriod);
+      var snapRows = snaps.error ? [] : (snaps.data || []).map(mapPeriod);
       live = {
         surveys: surveys,
         goals: gres.error ? {} : mapGoals(gres.data || []),
-        periods: pres.error ? [] : (pres.data || []).map(mapPeriod)
+        periods: latestFacts(periodRows.concat(snapRows))
       };
       liveState = "ready";
       try { render(); } catch (e) {}
@@ -927,56 +1129,67 @@ function fillScores(n, pct) {
     var surveyNote = list.length ? '<p class="gs-note">' + esc(tx("Top-box is 9–10 out of 10. The pale bar is the goal. Green met it. Red missed it.", "La caja alta es 9–10 de 10. La barra clara es la meta. Verde cumplió. Rojo no cumplió.")) + "</p>" : "";
     return '<div class="card gs" id="gsHome"><h3>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h3>" + sampleNote(data.origin) + '<p class="gs-note">' + esc(hotel + " · " + BRAND[hotel]) + " · " + esc(tx("Scores for your department at this hotel.", "Calificaciones de tu departamento en este hotel.")) + (list.length ? " · " + esc(waveTitle(data.today)) : "") + "</p>" + blocks + surveyNote + depts + "</div>";
   }
-  function leaderCard(data, role) {
-    var hotels = hotelsFor(role).filter(guestScoresOn);
-    if (!hotels.length) return "";
-    var bits = hotels.map(function (hotel) {
-      var sum = summarize(data.surveys, data.today, hotel, "itr", "topbox");
-      return '<button type="button" class="gs-jump" onclick="go(\'gscores\')"><b>' + esc(hotel + " · " + BRAND[hotel]) + "</b>" + kpi(sum) + "</button>";
-    }).join("");
-    return '<div class="card gs" id="gsHome"><div class="row"><h3 style="flex:1">' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + '</h3><button type="button" class="btn2" onclick="go(\'gscores\')">' + esc(tx("See all", "Ver todo")) + "</button></div>" + sampleNote(data.origin) + '<p class="gs-note">ITR · ' + esc(tx("top-box 9–10", "caja alta 9–10")) + " · " + esc(waveTitle(data.today)) + "</p>" + bits + "</div>";
-  }
   function guestScoresOn(hotel) {
     try {
       if (typeof HotelFeatures !== "undefined" && HotelFeatures.on) return HotelFeatures.on(hotel, "guest_scores") !== false;
     } catch (e) {}
     return true;
   }
+  function onPortfolio() {
+    if (normalize(dbRole()) !== "above_property") return false;
+    try { return !(typeof S !== "undefined" && S.hhqDrill); } catch (e) { return true; }
+  }
+  function viewedHotel(role) {
+    var allowed = hotelsFor(role);
+    var current = "";
+    try { current = (typeof S !== "undefined" && S.hotel) || ""; } catch (e) { current = ""; }
+    if (allowed.indexOf(current) >= 0) return current;
+    var own = ownHotel();
+    if (allowed.indexOf(own) >= 0) return own;
+    return allowed.length === 1 ? allowed[0] : (allowed[0] || "");
+  }
+  function scoreFreshness(rows, lang) {
+    var F = root.FeedFreshness;
+    if (!F || !F.statusOf || !F.staleNote) return "";
+    var stamp = "";
+    (rows || []).forEach(function (row) {
+      var next = row.createdAt || row.created_at || row.asOf || row.as_of || "";
+      if (next && String(next) > String(stamp)) stamp = String(next);
+    });
+    if (!stamp) return "";
+    var status = F.statusOf({ feed: "guest_survey", lastUpdated: stamp, mode: scoreLive() ? "live" : "demo" });
+    if (!status || status.state !== "stale") return "";
+    return F.staleNote(status.lastUpdated, lang).text;
+  }
   function homeCard() {
     var role = dbRole();
-    if (!role) return "";
-    if (!guestScoresOn(ownHotel())) return "";
+    if (!role || onPortfolio()) return "";
+    var hotel = viewedHotel(role);
+    if (!hotel || !guestScoresOn(hotel)) return "";
+    if (!isLeader(role) && !deptsFor(role).length && !(metricsForRole(role) || []).length) return "";
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
-    var F = root.FeedFreshness;
-    var hotel = ownHotel() || "";
-    if (F && F.isStaleFor && F.isStaleFor("guest_survey", hotel)) {
-      return '<div class="card gs" id="gsHome"><h3>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h3>" +
-        (F.noteFor ? F.noteFor("guest_survey", hotel, lang) : "") + "</div>";
-    }
     var data = bundle();
-    if (isLeader(role) && (!data.surveys || !data.surveys.length)) {
-      var hotel = ownHotel() || (hotelsFor(role)[0] || "");
-      return '<div class="card gs" id="gsHome"><h3>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h3><p class=\"gs-note\">" + esc(hotel) + "</p>" + departmentHtml(data.periods || [], role, hotel, lang) + '<button type="button" class="btn" onclick="go(\'gscores\')">' + esc(tx("Open department scores", "Abrir calificaciones")) + "</button></div>";
-    }
-    if (isLeader(role)) return leaderCard(data, role);
-    if (!metricsForRole(role).length) return "";
-    return lineCard(data, role);
+    if (data.origin === "loading") return spotlightHtml({ hotel: hotel, loading: true, empty: false, blocks: [] }, lang, {});
+    var rows = (data.periods || []).filter(function (row) { return row.hotel === hotel; });
+    var model = spotlightModel(rows, role, hotel, lang);
+    if (model.empty && !isLeader(role)) return "";
+    if (data.origin === "example" && !model.empty) model.sample = true;
+    return spotlightHtml(model, lang, { note: scoreFreshness(rows, lang) });
   }
 
   function page() {
     var role = dbRole();
-    var F = root.FeedFreshness;
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
-    var hotel = ownHotel() || "";
-    if (F && F.isStaleFor && F.isStaleFor("guest_survey", hotel)) {
-      return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" +
-        (F.noteFor ? F.noteFor("guest_survey", hotel, lang) : "") + "</div>";
+    var data = bundle();
+    function freshBanner(hotel) {
+      var text = scoreFreshness((data.periods || []).filter(function (row) { return row.hotel === hotel; }), lang);
+      return text ? '<p class="gs-spot-fresh">' + esc(text) + "</p>" : "";
     }
     if (!isLeader(role)) {
       if (!metricsForRole(role).length) return '<div class="card gs"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2></div>";
-      return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" + lineCard(bundle(), role) + "</div>";
+      var lineHotel = viewedHotel(role);
+      return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" + freshBanner(lineHotel) + lineCard(data, role) + "</div>";
     }
-    var data = bundle();
     var hotels = hotelsFor(role);
     var detail = (S.gsHotel && hotels.indexOf(S.gsHotel) >= 0) ? S.gsHotel : (hotels.indexOf(S.hotel) >= 0 ? S.hotel : hotels[0]);
     var surveys = project(data.surveys, role, hotels);
@@ -1009,6 +1222,7 @@ function fillScores(n, pct) {
     }).join("");
     var surveyOn = !!(data.surveys && data.surveys.length);
     return '<div class="gs" id="gsRoot"><h2>' + esc(tx("Guest scores", "Calificaciones de huéspedes")) + "</h2>" +
+      freshBanner(detail) +
       sampleNote(data.origin) +
       (surveyOn
         ? '<p class="gs-note">' + esc(tx("Top-box is the share of scores that are 9 or 10 out of 10. Google and TripAdvisor are star averages. ITR is the headline.", "La caja alta es la parte de notas de 9 o 10 sobre 10. Google y TripAdvisor son promedios de estrellas. ITR es la cifra principal.")) + " · " + esc(waveTitle(data.today)) + "</p>" +
@@ -1026,6 +1240,18 @@ function fillScores(n, pct) {
       departmentHtml(data.periods || [], role, detail, (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en") + "</div>";
   }
 
+  root.gsOpenDetail = function (hotel) {
+    if (HOTELS.indexOf(hotel) < 0) return;
+    var role = dbRole();
+    if (hotelsFor(role).indexOf(hotel) < 0) return;
+    if (!guestScoresOn(hotel)) return;
+    try {
+      S.gsHotel = hotel;
+      if (normalize(role) === "above_property") S.hotel = hotel;
+      if (typeof save === "function") save();
+    } catch (e) {}
+    if (typeof go === "function") go("gscores");
+  };
   root.gsPickHotel = function (hotel) {
     if (!isLeader(dbRole()) || HOTELS.indexOf(hotel) < 0) return;
     if (dbRole() !== "above_property" && hotel !== ownHotel()) return;
@@ -1130,7 +1356,22 @@ function fillScores(n, pct) {
     ".gs-low .btn,.gs-low .btn2{width:100%}",
     ".gs-dept{margin-top:12px}",
     ".gs-dept h3{margin:12px 0 4px}",
-    ".gs-dept h4{margin:8px 0 4px;font-size:14px}"
+    ".gs-dept h4{margin:8px 0 4px;font-size:14px}",
+    "button.gs-spot{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;margin:0 0 12px;padding:16px;text-align:left;background:#fff;color:#1c2430;border:2px solid #0c3d5c;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.08);cursor:pointer;font:inherit}",
+    "button.gs-spot:focus-visible{outline:3px solid #0c3d5c;outline-offset:3px}",
+    ".gs-spot-kicker{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#0c3d5c}",
+    ".gs-spot-metric{font-size:20px;font-weight:800;color:#1c2430;line-height:1.25}",
+    ".gs-spot-method{display:block;margin-top:4px;font-size:15px;font-weight:800;color:#0c3d5c}",
+    ".gs-spot-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}",
+    ".gs-spot-fig{display:flex;flex-direction:column;justify-content:center;min-height:108px;padding:12px;background:#fff;border:1px solid #d5dde6;border-left:6px solid #0c3d5c;border-radius:12px}",
+    ".gs-spot-fig b{font-size:40px;line-height:1;font-weight:800;color:#1c2430;letter-spacing:-.03em;font-variant-numeric:tabular-nums}",
+    ".gs-spot-fig span{display:block;margin-top:6px;font-size:16px;font-weight:800;color:#1c2430}",
+    ".gs-spot-fig small{display:block;margin-top:4px;font-size:14px;font-weight:650;color:#3e4a59;line-height:1.35}",
+    ".gs-spot-missing{background:#f4f7fb}",
+    ".gs-spot-miss{font-size:18px;font-weight:750;color:#1c2430;line-height:1.35}",
+    ".gs-spot-note,.gs-spot-fresh,.gs-spot-go{font-size:16px;font-weight:750;color:#1c2430;line-height:1.4}",
+    ".gs-spot-go{color:#0c3d5c}",
+    "p.gs-spot-fresh{margin:0 0 10px;font-size:16px;font-weight:750;color:#1c2430}"
   ].join("");
   document.head.appendChild(style);
   (function (spec) {
