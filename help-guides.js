@@ -458,8 +458,8 @@
           title: { en: "Build the housekeeping board", es: "Armar el tablero de ama de llaves" },
           keywords: ["board", "tablero", "rooms", "cuartos", "open", "abrir", "housekeeping"],
           body: {
-            en: "There is no separate board builder. The housekeeping board is the Room Board. The housekeeping lead, the GM, the AGM, and JR Corporate open Rooms. The heading is Room Board. The filters are All rooms, Dirty, In progress, Cleaned, Guest Ready, Reclean, and Out of order. Guest-ready rooms are highlighted. A housekeeper does not get the assignment tools. Their rooms stay on My Rooms.",
-            es: "No hay un constructor de tablero aparte. El tablero de ama de llaves es el tablero de cuartos. El líder de ama de llaves, el gerente, el subgerente y JR Corporativo abren Cuartos. El título es Room Board. Los filtros son All rooms, Dirty, In progress, Cleaned, Guest Ready, Reclean y Out of order. Los cuartos listos para el huésped van resaltados. La camarista no tiene las herramientas de asignación. Sus cuartos siguen en Mis cuartos."
+            en: "There is no separate board builder. The housekeeping board is the Room Board. The housekeeping lead, the GM, the AGM, and JR Corporate open Rooms. A housekeeper opens Rooms only when this hotel has granted that person board access. The grant does not change their role, and other housekeepers stay on My Rooms. The heading is Room Board. The filters are All rooms, Dirty, In progress, Cleaned, Guest Ready, Reclean, and Out of order. Guest-ready rooms are highlighted.",
+            es: "No hay un constructor de tablero aparte. El tablero de ama de llaves es el tablero de cuartos. El líder de ama de llaves, el gerente, el subgerente y JR Corporativo abren Cuartos. Una camarista abre Cuartos solo cuando este hotel le concedió acceso al tablero. Ese permiso no cambia su puesto, y las demás camaristas siguen en Mis cuartos. El título es Room Board. Los filtros son All rooms, Dirty, In progress, Cleaned, Guest Ready, Reclean y Out of order. Los cuartos listos para el huésped van resaltados."
           }
         },
         {
