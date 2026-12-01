@@ -228,6 +228,13 @@
     }
     return "";
   }
+  function hitHtml(listId, index, checked, inner) {
+    var boxId = "ck-" + listId + "-" + index;
+    return '<label class="ck-hit"><input type="checkbox" id="' + esc(boxId) + '"' +
+      (checked ? " checked" : "") +
+      ' onchange="ChecklistItems.toggle(' + listId + "," + index + ',this.checked)">' +
+      '<span class="ck-copy">' + inner + "</span></label>";
+  }
   function compactHtml(list, item, index, result, opts) {
     opts = opts || {};
     var lang = opts.lang || langNow();
@@ -239,13 +246,12 @@
     var who = whenLabel(res, lang);
     var bits = [val, who].filter(Boolean).join(" · ");
     var thumb = res.photo ? '<img class="ck-thumb" alt="" src="' + esc(res.photo) + '">' : "";
-    var aria = (es ? "Mostrar paso: " : "Show step: ") + label;
-    return '<button type="button" class="ck-row ck-compact" id="ck-' + listId + "-" + index + '-mini"' +
-      ' onclick="ChecklistItems.expand(' + listId + "," + index + ')" aria-expanded="false" aria-label="' + esc(aria) + '">' +
-      '<span class="ck-mark" aria-hidden="true">✓</span>' +
-      '<span class="ck-compact-main"><span class="ck-compact-label">' + esc(label) + "</span>" +
-      (bits ? "<small>" + esc(bits) + "</small>" : "") +
-      "</span>" + thumb + "</button>";
+    var inner = '<span class="ck-compact-main"><span class="ck-compact-label">' + esc(label) + "</span>" +
+      (bits ? "<small>" + esc(bits) + "</small>" : "") + "</span>";
+    var details = '<button type="button" class="ck-details" onclick="ChecklistItems.expand(' + listId + "," + index + ')">' +
+      esc(es ? "Detalles" : "Details") + "</button>";
+    return '<div class="ck-row ck-compact ck-done" id="ck-' + listId + "-" + index + '-mini">' +
+      hitHtml(listId, index, true, inner) + details + thumb + "</div>";
   }
 
   function rowHtml(list, item, index, result, opts) {
@@ -258,18 +264,19 @@
     var label = es ? (item.es || item.en || "") : (item.en || item.es || "");
     var hint = hintFor(item, lang);
     var invalid = res.done && !isComplete(item, res, list);
-    var cls = "li ck-row" + (invalid ? " ck-bad" : "") + (res.done && isComplete(item, res, list) ? " ck-done" : "");
-    var boxId = "ck-" + listId + "-" + index;
     var complete = res.done && isComplete(item, res, list);
     if (complete && !opts.expand && !isRowOpen(list, index, item, res)) return compactHtml(list, item, index, res, opts);
-    var html = '<label class="' + cls + '"><span class="ck-top"><input type="checkbox" id="' + esc(boxId) + '"' +
-      (res.done ? " checked" : "") +
-      ' onchange="ChecklistItems.toggle(' + listId + "," + index + ',this.checked)">' +
-      '<span class="ck-label">' + esc(label) + (hint && type !== "checkbox" ? "<small>" + esc(hint) + "</small>" : "") +
+    var cls = "ck-row" + (invalid ? " ck-bad" : "") + (complete ? " ck-done" : "");
+    var boxId = "ck-" + listId + "-" + index;
+    var copy = '<span class="ck-label">' + esc(label) +
+      (hint && type !== "checkbox" ? "<small>" + esc(hint) + "</small>" : "") +
       (whenLabel(res, lang) ? "<small>" + esc(whenLabel(res, lang)) + "</small>" : "") +
-      "</span>" +
-      (complete ? '<button type="button" class="ck-collapse" onclick="event.preventDefault();event.stopPropagation();ChecklistItems.expand(' + listId + "," + index + ')">' + esc(es ? "Ocultar" : "Hide") + "</button>" : "") +
       "</span>";
+    var hide = complete
+      ? '<button type="button" class="ck-collapse" onclick="ChecklistItems.expand(' + listId + "," + index + ')">' + esc(es ? "Ocultar" : "Hide") + "</button>"
+      : "";
+    var html = '<div class="' + cls + '"><div class="ck-line">' + hitHtml(listId, index, res.done, copy) + hide + "</div>";
+    var extra = "";
 
     if (type === "amount" || type === "number") {
       var val = res.value == null ? "" : (type === "amount" ? Number(res.value).toFixed(2) : String(res.value));
@@ -283,29 +290,30 @@
           if (variance) saved += (es ? " · Diferencia " : " · Variance ") + money(variance);
         }
       }
-      html += '<span class="ck-in"><input type="text" inputmode="' + mode + '" placeholder="' + esc(ph) +
+      extra += '<span class="ck-in"><input type="text" inputmode="' + mode + '" placeholder="' + esc(ph) +
         '" aria-label="' + esc(label) + '" id="' + esc(boxId + "-val") + '" value="' + esc(val) + '"' +
         (invalid ? ' aria-invalid="true"' : "") +
         ' onchange="ChecklistItems.setValue(' + listId + "," + index + ',this.value)">' +
         '<button type="button" class="btn2" onclick="ChecklistItems.setValue(' + listId + "," + index + ",document.getElementById('" + boxId + "-val').value)\">" +
         esc(es ? "Guardar" : "Save") + "</button></span>";
-      if (saved) html += "<small class=\"ck-saved\">" + esc(saved) + "</small>";
+      if (saved) extra += "<small class=\"ck-saved\">" + esc(saved) + "</small>";
     }
     if (type === "text") {
-      html += '<textarea class="ck-note" rows="2" placeholder="' + esc(hint) + '" aria-label="' + esc(label) +
+      extra += '<textarea class="ck-note" rows="2" placeholder="' + esc(hint) + '" aria-label="' + esc(label) +
         '" id="' + esc(boxId + "-text") + '"' + (invalid ? ' aria-invalid="true"' : "") +
         ' onchange="ChecklistItems.setText(' + listId + "," + index + ',this.value)">' + esc(res.text) + "</textarea>";
     }
     if (type === "photo" || needsPhoto(item, res) || item && item.photo) {
       var photoNeed = needsPhoto(item, res) && !frontDeskList(list);
-      html += '<label class="photo-pick ck-photo">' +
+      extra += '<label class="photo-pick ck-photo">' +
         '<span class="pp-tx">' + esc(photoNeed ? (es ? "Foto requerida" : "Photo required") : (es ? "Foto (opcional)" : "Photo (optional)")) +
         (res.photo ? "<small>" + esc(es ? "Foto guardada" : "Photo saved") + "</small>" : "") + "</span>" +
         '<input type="file" accept="image/*" capture="environment" onchange="ChecklistItems.setPhoto(' + listId + "," + index + ',this)">' +
         "</label>";
-      if (res.photo) html += '<img class="prev" alt="" src="' + esc(res.photo) + '">';
+      if (res.photo) extra += '<img class="prev" alt="" src="' + esc(res.photo) + '">';
     }
-    html += "</label>";
+    if (extra) html += '<div class="ck-extra">' + extra + "</div>";
+    html += "</div>";
     return html;
   }
 
@@ -317,8 +325,10 @@
     var counts = tally(list.items, results, list);
     var left = missing(list.items, results, list);
     var title = es ? (list.name_es || list.name_en || list.name) : (list.name_en || list.name);
-    var head = "<h3>" + esc(title) + "</h3><small>" +
-      esc(counts.done + "/" + counts.total + (es ? " hechas" : " done")) + "</small>";
+    var pct = counts.total ? Math.round(100 * counts.done / counts.total) : 0;
+    var head = "<h3>" + esc(title) + "</h3><small class=\"ck-progress\">" +
+      esc(counts.done + "/" + counts.total + (es ? " hechas" : " done")) + "</small>" +
+      '<span class="ck-meter" role="progressbar" aria-valuemin="0" aria-valuemax="' + counts.total + '" aria-valuenow="' + counts.done + '"><span style="width:' + pct + '%"></span></span>';
     if (counts.complete) {
       head += '<p class="ck-ok">' + esc(es ? "Lista completa. Cada paso tiene su marca o cifra." : "List complete. Every step has a check or a figure.") + "</p>";
     } else if (left.length) {
@@ -370,6 +380,7 @@
   }
   function bump(list, item, patch, results) {
     results = results || currentResults(list);
+    var wasComplete = runComplete(list, results);
     var key = itemKey(item);
     var cur = normalize(results[key] || results[item && item.en]);
     var viewer = viewerNow();
@@ -388,6 +399,7 @@
     }
     results[key] = next;
     persist(list, results);
+    celebrateTransition(list, wasComplete, runComplete(list, results));
     return next;
   }
   function redraw() {
@@ -409,7 +421,10 @@
 
   function toggle(listId, index, on) {
     var list = findList(listId);
-    if (!list) return;
+    if (!list || !mayToggle(list)) {
+      revertBox(listId, index, !on);
+      return;
+    }
     var item = (list.items || [])[index];
     if (!item) return;
     var results = currentResults(list);
@@ -422,7 +437,7 @@
   }
   function setValue(listId, index, value) {
     var list = findList(listId);
-    if (!list) return;
+    if (!list || !mayToggle(list)) return;
     var item = (list.items || [])[index];
     if (!item) return;
     var type = itemType(item);
@@ -440,7 +455,7 @@
   }
   function setText(listId, index, value) {
     var list = findList(listId);
-    if (!list) return;
+    if (!list || !mayToggle(list)) return;
     var item = (list.items || [])[index];
     if (!item) return;
     var text = String(value == null ? "" : value);
@@ -477,7 +492,7 @@
   }
   function setPhoto(listId, index, input) {
     var list = findList(listId);
-    if (!list || !input || !input.files || !input.files[0]) return;
+    if (!list || !mayToggle(list) || !input || !input.files || !input.files[0]) return;
     var item = (list.items || [])[index];
     if (!item) return;
     shrinkPhoto(input.files[0], function (url) {
@@ -486,6 +501,78 @@
       bump(list, item, { done: cur.done || needsPhoto(item, Object.assign({}, cur, { photo: url, value: cur.value })), photo: url });
       redraw();
     });
+  }
+  function mayToggle(list, viewer) {
+    if (!list) return false;
+    try {
+      var preview = root.HHQPreview;
+      if (preview && typeof preview.active === "function" && preview.active() && typeof preview.blocks === "function" && preview.blocks("checklist")) return false;
+    } catch (e) {}
+    var id = Number(list.id);
+    if (id !== 8 && id !== 9 && id !== 10) return true;
+    var FD = root.MspweFdLists;
+    viewer = viewer || viewerNow();
+    if (FD && typeof FD.canSeeAllChecklists === "function" && FD.canSeeAllChecklists(viewer)) return true;
+    if (FD && typeof FD.assignedId === "function") return id === Number(FD.assignedId(viewer));
+    return true;
+  }
+  function revertBox(listId, index, checked) {
+    if (typeof document === "undefined") return;
+    var box = document.getElementById("ck-" + Number(listId) + "-" + index);
+    if (box) box.checked = !!checked;
+  }
+  var played = {};
+  var celebrationCount = 0;
+  var lastCelebration = null;
+  function celebrateKey(list) {
+    return String(list && list.id != null ? list.id : "") + "|" + todayIso();
+  }
+  function celebrationCopy(lang) {
+    var es = lang === "es";
+    return {
+      title: es ? "Lista completa" : "Checklist complete",
+      note: es ? "Todos los pasos requeridos están listos." : "Every required step is done."
+    };
+  }
+  function celebrateTransition(list, wasComplete, nowComplete) {
+    var key = celebrateKey(list);
+    if (!nowComplete) {
+      delete played[key];
+      return false;
+    }
+    if (wasComplete || played[key]) return false;
+    played[key] = true;
+    celebrationCount += 1;
+    lastCelebration = { id: list && list.id, key: key };
+    playCelebration(list);
+    return true;
+  }
+  function resetCelebrations() {
+    played = {};
+    celebrationCount = 0;
+    lastCelebration = null;
+  }
+  function playCelebration(list) {
+    if (typeof document === "undefined" || !document.body) return;
+    var copy = celebrationCopy(langNow());
+    var old = document.getElementById("ckCelebrate");
+    if (old) old.remove();
+    var node = document.createElement("div");
+    node.id = "ckCelebrate";
+    node.className = "ck-celebrate";
+    node.setAttribute("role", "status");
+    node.setAttribute("aria-live", "polite");
+    var colors = ["#0d7a32", "#176270", "#f2b705", "#0c3d5c", "#7ec8d4", "#b7e4c7"];
+    var dots = "";
+    for (var i = 0; i < colors.length; i++) {
+      var left = 42 + (i % 3) * 8;
+      var top = 42 + (i % 2) * 6;
+      dots += '<span class="ck-dot" style="left:' + left + "%;top:" + top + "%;background:" + colors[i] + ";animation-delay:" + (i * 0.06) + 's"></span>';
+    }
+    node.innerHTML = '<div class="ck-celebrate-card"><span class="ck-celebrate-mark" aria-hidden="true">✓</span><p>' +
+      esc(copy.title) + "</p><small>" + esc(copy.note) + "</small></div>" + dots;
+    document.body.appendChild(node);
+    setTimeout(function () { if (node.parentNode) node.remove(); }, 2200);
   }
   function canComplete(list, results) {
     return tally(list && list.items, results || (list && list.results) || {}, list).complete;
@@ -537,6 +624,12 @@
     canComplete: canComplete,
     usesStrictComplete: usesStrictComplete,
     runComplete: runComplete,
+    mayToggle: mayToggle,
+    celebrateTransition: celebrateTransition,
+    resetCelebrations: resetCelebrations,
+    celebrationCopy: celebrationCopy,
+    lastCelebration: function () { return lastCelebration; },
+    celebrationCount: function () { return celebrationCount; },
     currentResults: currentResults,
     persist: persist
   };
@@ -544,7 +637,50 @@
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
   var css = document.createElement("style");
-  css.textContent = "#app.cols .ck-card,#app.cols [id^=\"mspweFdList-\"],.ck-card,.ck-card.f2,#app .card.ck-card,#app .card.ck-card.f2{column-span:all;display:flex!important;flex-direction:column;flex-wrap:nowrap;align-items:stretch;width:100%;max-width:100%;box-sizing:border-box;float:none;grid-column:1/-1}\n#app.cols .ck-card .ck-row,#app .ck-card .ck-row,label.li.ck-row{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;max-width:100%;margin:0;padding:10px 0;box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;-webkit-column-break-inside:avoid;text-align:left;border-top:1px solid #e6e8ee;border-bottom:0;min-height:0;float:none}\n#app .ck-card .ck-top{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:10px;width:100%;text-align:left}\n#app .ck-card .ck-top input[type=checkbox]{flex:none;margin:3px 0 0;width:18px;height:18px}\n#app .ck-card .ck-label{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-weight:650;font-size:16px;line-height:1.35;text-align:left;flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word}\n#app .ck-card .ck-label small{font-weight:500;color:#5c6570;font-size:13px}\n#app .ck-card .ck-collapse{flex:none;margin-left:auto;border:0;background:transparent;color:#5c6570;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0 0 0 8px}\n#app .ck-card .ck-in,#app .ck-card .ck-note,#app .ck-card .ck-photo,#app .ck-card .ck-saved,#app .ck-card .prev{width:calc(100% - 28px);max-width:calc(100% - 28px);margin-left:28px;box-sizing:border-box}\n#app .ck-card .ck-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px}\n#app .ck-card .ck-in input{flex:1 1 100%;width:100%;max-width:none;min-width:0;box-sizing:border-box;font-size:16px}\n#app .ck-card .ck-in .btn2{flex:none}\n#app .ck-card .ck-note{min-height:64px;font-size:16px}\n#app .ck-card .ck-photo{margin-top:0}\n#app .ck-card .prev{max-width:160px;height:auto}\n#app .ck-card .ck-flag{color:#9a3412;font-weight:800}\n#app .ck-card .ck-ok{color:#166534;font-weight:800}\n#app .ck-card .ck-bad{background:#fff7ed}\n#app .ck-card .ck-saved{color:#5c6570;font-weight:650}\n#app.cols .ck-card button.ck-row.ck-compact,#app .ck-card button.ck-row.ck-compact,button.ck-row.ck-compact{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px;padding:6px 0;min-height:36px;border:0;border-top:1px solid #e6e8ee;background:transparent;color:#5c6570;cursor:pointer;font:inherit;text-align:left}\n#app .ck-card .ck-mark{flex:none;width:auto;display:inline-block;color:#16794c;font-weight:800;font-size:15px;line-height:1}\n#app .ck-card .ck-compact-main{flex:1;min-width:0;width:auto;display:inline-flex;flex-direction:column;align-items:flex-start;gap:0}\n#app .ck-card .ck-compact-label{font-weight:650;font-size:13px;color:#5c6570;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#app .ck-card .ck-compact small{font-size:11px;font-weight:500;color:#7a8490;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#app .ck-card .ck-thumb{width:28px;height:28px;object-fit:cover;border-radius:4px;flex:none}";
+  css.textContent = [
+    "#app.cols .ck-card,#app.cols [id^=mspweFdList-],.ck-card,.ck-card.f2,#app .card.ck-card,#app .card.ck-card.f2{column-span:all;display:flex!important;flex-direction:column;flex-wrap:nowrap;align-items:stretch;width:100%;max-width:100%;box-sizing:border-box;float:none;grid-column:1/-1}",
+    "#app .ck-card>h3{font-size:22px;line-height:1.3;margin:0 0 4px}",
+    "#app .ck-card .ck-progress{display:block;font-size:15px;line-height:1.4;color:#3e4a59;font-weight:650}",
+    "#app .ck-card .ck-meter{display:block;height:8px;margin:8px 0 14px;border-radius:99px;background:#e6e8ee;overflow:hidden}",
+    "#app .ck-card .ck-meter>span{display:block;height:100%;background:#0d7a32;border-radius:99px}",
+    "#app .ck-card .ck-flag,#app .ck-card .ck-ok{font-size:16px;line-height:1.4;margin:0 0 12px}",
+    "#app.cols .ck-card .ck-row,#app .ck-card .ck-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;max-width:100%;margin:0 0 10px;padding:8px 12px;box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;-webkit-column-break-inside:avoid;text-align:left;background:#fff;border:1px solid #d5dbe3;border-radius:12px;min-height:0;float:none}",
+    "#app .ck-card .ck-row.ck-done,#app .ck-card .ck-compact{background:#f3faf6;border-color:#b7e4c7;box-shadow:inset 4px 0 0 #0d7a32}",
+    "#app .ck-card .ck-bad{background:#fff7ed;border-color:#fed7aa;box-shadow:inset 4px 0 0 #c2410c}",
+    "#app .ck-card .ck-line,#app .ck-card .ck-compact{display:flex;flex-direction:row;align-items:flex-start;gap:8px;width:100%}",
+    "#app .ck-card label.ck-hit{display:flex;flex-direction:row;align-items:flex-start;gap:14px;width:100%;min-height:48px;margin:0;padding:6px 2px;box-sizing:border-box;cursor:pointer;text-align:left;touch-action:manipulation}",
+    "#app .ck-card .ck-line label.ck-hit,#app .ck-card .ck-compact label.ck-hit{flex:1;width:auto;min-width:0}",
+    "#app .ck-card label.ck-hit input[type=checkbox]{flex:none;width:28px;height:28px;min-width:28px;min-height:28px;margin:1px 0 0;accent-color:#0d7a32}",
+    "#app .ck-card label.ck-hit:focus-within{outline:3px solid #0c3d5c;outline-offset:2px;border-radius:10px}",
+    "#app .ck-card .ck-copy{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:1;min-width:0}",
+    "#app .ck-card .ck-label,#app .ck-card .ck-compact-label{display:block;font-weight:650;font-size:17px;line-height:1.45;text-align:left;color:#1c2430;overflow-wrap:anywhere;word-break:break-word;white-space:normal}",
+    "#app .ck-card .ck-label small,#app .ck-card .ck-compact small{display:block;font-weight:550;color:#3e4a59;font-size:15px;line-height:1.4;white-space:normal}",
+    "#app .ck-card .ck-done .ck-label,#app .ck-card .ck-compact .ck-compact-label{font-weight:600}",
+    "#app .ck-card .ck-collapse,#app .ck-card .ck-details{flex:none;margin:8px 0 0 auto;border:0;background:transparent;color:#0c3d5c;font:inherit;font-size:15px;font-weight:750;cursor:pointer;padding:8px;min-height:44px}",
+    "#app .ck-card .ck-extra{display:flex;flex-direction:column;gap:8px;width:100%;padding:0 0 6px 42px;box-sizing:border-box}",
+    "#app .ck-card .ck-in,#app .ck-card .ck-note,#app .ck-card .ck-photo,#app .ck-card .ck-saved,#app .ck-card .prev{width:100%;max-width:none;margin-left:0;box-sizing:border-box}",
+    "#app .ck-card .ck-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
+    "#app .ck-card .ck-in input{flex:1 1 140px;width:100%;max-width:none;min-width:0;box-sizing:border-box;font-size:17px}",
+    "#app .ck-card .ck-in .btn2{flex:none}",
+    "#app .ck-card .ck-note{min-height:72px;font-size:17px}",
+    "#app .ck-card .ck-photo{margin-top:0}",
+    "#app .ck-card .prev{max-width:160px;height:auto}",
+    "#app .ck-card .ck-flag{color:#9a3412;font-weight:800}",
+    "#app .ck-card .ck-ok{color:#166534;font-weight:800}",
+    "#app .ck-card .ck-saved{color:#3e4a59;font-weight:650;font-size:15px}",
+    "#app .ck-card .ck-compact-main{flex:1;min-width:0;width:auto;display:flex;flex-direction:column;align-items:flex-start;gap:2px}",
+    "#app .ck-card .ck-thumb{width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none;margin-top:8px}",
+    ".ck-celebrate{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;pointer-events:none;animation:ckFade 2.1s ease forwards}",
+    ".ck-celebrate-card{background:#fff;border:1px solid #b7e4c7;border-radius:16px;box-shadow:0 10px 30px rgba(16,24,40,.12);padding:18px 22px;text-align:center;max-width:min(320px,calc(100% - 32px))}",
+    ".ck-celebrate-mark{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#e8f6ee;color:#0d7a32;font-size:32px;font-weight:800;animation:ckPop .45s ease}",
+    ".ck-celebrate-card p{margin:8px 0 0;font-size:20px;font-weight:750;color:#1c2430;line-height:1.3}",
+    ".ck-celebrate-card small{display:block;margin-top:4px;font-size:15px;color:#3e4a59}",
+    ".ck-dot{position:absolute;width:8px;height:8px;border-radius:50%;animation:ckRise 1s ease forwards}",
+    "@keyframes ckPop{0%{transform:scale(.7);opacity:0}40%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}",
+    "@keyframes ckRise{0%{transform:translateY(8px);opacity:0}20%{opacity:1}100%{transform:translateY(-46px);opacity:0}}",
+    "@keyframes ckFade{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}",
+    "@media (prefers-reduced-motion:reduce){.ck-celebrate,.ck-celebrate-mark,.ck-dot{animation:none}}"
+  ].join("\n");
   document.head.appendChild(css);
   try { if (typeof NOCOLS !== "undefined" && NOCOLS.indexOf("check") < 0) NOCOLS.push("check"); } catch (e) {}
 })(typeof window !== "undefined" ? window : globalThis);
