@@ -6,7 +6,10 @@
    hotel's GM and AGM (and Corporate) until one of them marks it reviewed.
    Nothing is emailed or pushed.
    Demo keeps counts on this device. Live writes public.cash_counts through
-   public.log_cash_count and public.review_cash_count. */
+   public.log_cash_count and public.review_cash_count.
+   These lines are the same cash checklist steps. They stay on a checklist
+   through 2026-12-31 and are left off checklists dated 2027-01-01 or later.
+   The cash count log stays, so earlier counts are still there. */
 (function (root) {
   "use strict";
 
@@ -14,20 +17,21 @@
   var EXPECTED = 300;
   var STORE = "hhq.cashCounts";
   var cashCache = { key: "", rows: null, loading: false };
+  var THROUGH = "2026-12-31";
   var ITEMS = {
     AM: [
-      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start" },
-      { n: 38, en: "End-of-shift drawer count", es: "Cuenta de caja al final del turno", type: "amount", expected: EXPECTED, count: "end" }
+      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start", through: THROUGH },
+      { n: 38, en: "End-of-shift drawer count", es: "Cuenta de caja al final del turno", type: "amount", expected: EXPECTED, count: "end", through: THROUGH }
     ],
     PM: [
-      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start" },
-      { n: 22, en: "End-of-shift drawer count (back to $300.00)", es: "Cuenta de caja al final del turno (de nuevo en $300.00)", type: "amount", expected: EXPECTED, count: "end" },
-      { n: 23, en: "Cash drop", es: "Depósito de efectivo", type: "amount", count: "drop" }
+      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start", through: THROUGH },
+      { n: 22, en: "End-of-shift drawer count (back to $300.00)", es: "Cuenta de caja al final del turno (de nuevo en $300.00)", type: "amount", expected: EXPECTED, count: "end", through: THROUGH },
+      { n: 23, en: "Cash drop", es: "Depósito de efectivo", type: "amount", count: "drop", through: THROUGH }
     ],
     "Night Audit": [
-      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start" },
-      { n: 3, en: "Cash drop (overages)", es: "Depósito de efectivo (sobrantes)", type: "amount", count: "drop" },
-      { n: 34, en: "End-of-shift drawer count (back to $300.00)", es: "Cuenta de caja al final del turno (de nuevo en $300.00)", type: "amount", expected: EXPECTED, count: "end" }
+      { n: 2, en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", type: "amount", expected: EXPECTED, count: "start", through: THROUGH },
+      { n: 3, en: "Cash drop (overages)", es: "Depósito de efectivo (sobrantes)", type: "amount", count: "drop", through: THROUGH },
+      { n: 34, en: "End-of-shift drawer count (back to $300.00)", es: "Cuenta de caja al final del turno (de nuevo en $300.00)", type: "amount", expected: EXPECTED, count: "end", through: THROUGH }
     ]
   };
 
@@ -126,8 +130,21 @@
       p_note: null
     };
   }
+  function onDate(item, date) {
+    var CI = root.ChecklistItems;
+    var day = String(date || todayIso()).slice(0, 10);
+    if (CI && CI.shownOn) return CI.shownOn(item, day);
+    var through = item && item.through ? String(item.through).slice(0, 10) : "";
+    if (!through) return true;
+    return day <= through;
+  }
+  function itemsFor(shift, date) {
+    return (ITEMS[shift] || []).filter(function (it) { return onDate(it, date || todayIso()); });
+  }
   function checklistRow(list, item, index) {
     if (!item || item.type !== "amount") return "";
+    var day = (list && (list.work_date || list.date)) || todayIso();
+    if (!onDate(item, day)) return "";
     var es = langNow() === "es";
     var label = es ? (item.es || item.en || "") : (item.en || item.es || "");
     var hint = item.count === "drop"
@@ -187,7 +204,9 @@
   }
   function staffCardHtml(viewer, shift, rows, lang, opts) {
     var es = lang === "es";
-    var items = ITEMS[shift] || [];
+    var day = (opts && opts.date) || todayIso();
+    var items = itemsFor(shift, day);
+    if (!items.length) return "";
     var mine = (rows || []).filter(function (r) { return r.user === viewer.id && r.date === todayIso() && r.shift === shift; });
     var lines = items.map(function (it) {
       var done = mine.filter(function (r) { return r.item_n === it.n; }).slice(-1)[0];
@@ -366,6 +385,9 @@
     HOTELS: HOTELS,
     EXPECTED: EXPECTED,
     ITEMS: ITEMS,
+    THROUGH: THROUGH,
+    onDate: onDate,
+    itemsFor: itemsFor,
     parseAmount: parseAmount,
     money: money,
     amountItems: amountItems,

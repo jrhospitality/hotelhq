@@ -138,17 +138,19 @@
     if (OLD_NAMES.indexOf(item.grp) >= 0) return false;
     return true;
   }
-  function cardHtml(list, lang) {
+  function cardHtml(list, lang, date) {
     if (!list) return "";
     var CI = root.ChecklistItems;
     if (CI && CI.listCardHtml) {
-      return CI.listCardHtml(list, lang || "en", CI.loadResults(list));
+      return CI.listCardHtml(list, lang || "en", CI.loadResults(list, date), date);
     }
     var es = lang === "es";
     var title = es ? list.name_es : list.name_en;
+    var day = date || (list && (list.work_date || list.date)) || "";
     var rows = (list.items || []).map(function (item, i) {
+      if (CI && CI.shownOn && day && !CI.shownOn(item, day)) return "";
       if (item && item.type === "amount" && root.DrawerCount && root.DrawerCount.checklistRow) {
-        return root.DrawerCount.checklistRow({ id: list.id, shift: list.shift }, item, i);
+        return root.DrawerCount.checklistRow({ id: list.id, shift: list.shift, date: day }, item, i);
       }
       return "<label class=\"li\"><span>" + esc(es ? item.es : item.en) + "</span></label>";
     }).join("");

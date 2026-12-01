@@ -909,7 +909,7 @@ async function hydrate(){
     if(tpls.length){
       d.sbLists=tpls.filter(t=>t.active!==false).map(t=>{
         const run=runs.find(r=>r.template_id===t.id&&String(r.run_date).slice(0,10)===today);
-        const items=(Array.isArray(t.items)?t.items:[]).map(item=>{if(typeof item==="string") return {en:item,es:item};if(item&&typeof item==="object"){const en=item.en||item.label||item.name||"";const es=item.es||item.label_es||item.name_es||en;const row={en,es};["type","count","n","required","photo","unit","unit_en","unit_es","hint_en","hint_es"].forEach(k=>{if(item[k]!=null)row[k]=item[k]});if(item.expected!=null)row.expected=item.expected;return row}return {en:String(item||""),es:String(item||"")}});
+        const items=(Array.isArray(t.items)?t.items:[]).map(item=>{if(typeof item==="string") return {en:item,es:item};if(item&&typeof item==="object"){const en=item.en||item.label||item.name||"";const es=item.es||item.label_es||item.name_es||en;const row={en,es};["type","count","n","required","photo","unit","unit_en","unit_es","hint_en","hint_es","through"].forEach(k=>{if(item[k]!=null)row[k]=item[k]});if(item.expected!=null)row.expected=item.expected;return row}return {en:String(item||""),es:String(item||"")}});
         return {id:t.id,run_id:run?run.id:null,name:t.name,name_es:t.name_es||"",department:t.department,shift:t.shift||"",items,results:(run&&run.results)||{},completed:!!(run&&run.completed),completed_at:run&&run.completed_at||"",completed_by:run&&run.completed_by||null};
       });
     }
@@ -996,7 +996,7 @@ function sbCheckCard(){
       return ChecklistItems.listCardHtml(l,lang,l.results||{});
     }
     const title=(LANG==="es"&&l.name_es)?l.name_es:l.name;
-    const rows=(l.items||[]).map((item,i)=>{if(item&&item.type==="amount"&&S.hotel==="MSPWE"&&window.DrawerCount&&DrawerCount.checklistRow)return DrawerCount.checklistRow(l,item,i);const key=enOf(item);const on=!!(l.results||{})[key];return `<label class="li"><input type="checkbox" ${on?"checked":""} onchange="sbToggle(${Number(l.id)},'${E(key)}',this.checked)">${escH(bi(item))}</label>`}).join("");
+    const rows=(l.items||[]).map((item,i)=>{if(window.ChecklistItems&&ChecklistItems.shownOn&&!ChecklistItems.shownOn(item,ld()))return "";if(item&&item.type==="amount"&&S.hotel==="MSPWE"&&window.DrawerCount&&DrawerCount.checklistRow)return DrawerCount.checklistRow(l,item,i);const key=enOf(item);const on=!!(l.results||{})[key];return `<label class="li"><input type="checkbox" ${on?"checked":""} onchange="sbToggle(${Number(l.id)},'${E(key)}',this.checked)">${escH(bi(item))}</label>`}).join("");
     return `<div class="card"><h3>${escH(title)} <span class="pill VC">Supabase</span></h3>${rows||("<small>"+t("No items on this template.")+"</small>")}</div>`;
   }).join("");
 }
@@ -1770,7 +1770,8 @@ function ST(){const d=D();if(!d.staff)d.staff=USERS.filter(u=>u.hotel==S.hotel).
 function onS(role,sh){const roles=role=="GM"?["GM","AGM"]:role=="Housekeeper"?["Housekeeper","Housekeeping"]:[role];const a=ST().filter(s=>roles.includes(s.role)&&s.days.includes(DOW)),b=sh?a.filter(s=>s.shift==sh):a;return b.length?b:a.length?a:ST().filter(s=>roles.includes(s.role))}
 function cw(){const u=meUser();return u?u.name:"(signed out)"}
 function INIT(d){if(d.init)return;d.init=1;const y=pk("Daily",-1);d.since={};["GM","Front Desk","Housekeeping","Maintenance"].forEach(k=>(d.check[k]||[]).forEach(c=>d.since[k+"|"+enOf(c[0])]=y));d.touched={[y]:1};d.done={};Object.keys(d.check).forEach(k=>d.check[k].slice(0,2).forEach(c=>d.done[y+"|"+k+"|"+enOf(c[0])]=true));d.pmRooms=[d.rooms[0].n];d.pmDay={[ld(-1)]:[{room:d.rooms[3].n,who:"Luis (EX)",done:false},{room:d.rooms[0].n,who:"Dev (EX)",done:true}]}}
-function ITEMS(){const d=D(),o=[],ov=QUORE.over[S.hotel]||[];QL().forEach(l=>l.items.forEach(x=>o.push({key:"Q|"+l.name+"|"+enOf(x),label:x,grp:l.name,per:l.per,def:l.role,shift:l.shift,src:1})));Object.keys(d.check).filter(k=>!ov.includes(k)).forEach(k=>d.check[k].forEach(c=>o.push({key:k+"|"+enOf(c[0]),label:c[0],grp:k+" daily",per:"Daily",def:k})));["Daily","Weekly","Monthly","Quarterly"].forEach(per=>G().items[per].forEach(x=>o.push({key:"GM-"+per+"|"+enOf(x),label:x,grp:"GM "+per,per:per,def:"GM"})));return o}
+function cashLineOn(label,day){if(window.ChecklistItems&&ChecklistItems.shownOn)return ChecklistItems.shownOn(label,day);return true}
+function ITEMS(){const d=D(),o=[],ov=QUORE.over[S.hotel]||[],day=ld();QL().forEach(l=>l.items.forEach(x=>{if(!cashLineOn(x,day))return;o.push({key:"Q|"+l.name+"|"+enOf(x),label:x,grp:l.name,per:l.per,def:l.role,shift:l.shift,src:1})}));Object.keys(d.check).filter(k=>!ov.includes(k)).forEach(k=>d.check[k].forEach(c=>{if(!cashLineOn(c[0],day))return;o.push({key:k+"|"+enOf(c[0]),label:c[0],grp:k+" daily",per:"Daily",def:k})}));["Daily","Weekly","Monthly","Quarterly"].forEach(per=>G().items[per].forEach(x=>{if(!cashLineOn(x,day))return;o.push({key:"GM-"+per+"|"+enOf(x),label:x,grp:"GM "+per,per:per,def:"GM"})}));return o}
 function rule(it){const r=(D().rules||{})[it.key]||{};return{role:r.role||it.def,shift:r.shift||it.shift||"",auto:r.auto!==false}}
 function setR(k,f,v){const d=D();k=decodeURIComponent(k);d.rules=d.rules||{};d.rules[k]=d.rules[k]||{};d.rules[k][f]=v;save();render()}
 function isD(k,per,o=0){return !!(D().done||{})[pk(per,o)+"|"+k]}
