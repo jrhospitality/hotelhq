@@ -233,7 +233,7 @@
   }
   function canSeeIssues(role) { return !!MANAGE_ROLES[role]; }
 
-  var liveState = { stamps: {}, occupancy: {}, loaded: false, loading: false };
+  var liveState = { stamps: {}, occupancy: {}, sameDay: {}, loaded: false, loading: false };
   var demoOverride = null;
   function demoNow() {
     if (typeof demoOverride === "boolean") return demoOverride;
@@ -299,6 +299,78 @@
     var n = Number(v);
     return isFinite(n) ? n : null;
   }
+  function extraBag(extra) {
+    if (extra == null || extra === "") return null;
+    if (typeof extra === "string") {
+      try { extra = JSON.parse(extra); } catch (e) { return null; }
+    }
+    if (typeof extra !== "object") return null;
+    return extra;
+  }
+  /* Front Desk booked-today box. Counts only, never revenue and never room nights. */
+  function bookedTodayFromExtra(extra) {
+    var bag = extraBag(extra);
+    if (!bag || bag.booked_today == null || bag.booked_today === "") return null;
+    var booked = finiteNum(bag.booked_today);
+    if (booked == null) return null;
+    return {
+      booked: booked,
+      forToday: finiteNum(bag.booked_today_for_cbd),
+      forFuture: finiteNum(bag.booked_today_for_future)
+    };
+  }
+  function chicagoNoon(ymd) {
+    var start = chicagoDayStart(ymd);
+    if (!start) return toDate(ymd);
+    return new Date(start.getTime() + 12 * HOUR);
+  }
+  function formatAuditDay(ymd, lang) {
+    var date = chicagoNoon(ymd);
+    if (!date) return "";
+    try {
+      return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", {
+        timeZone: TZ,
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      }).format(date);
+    } catch (e) {
+      return String(ymd || "").slice(0, 10);
+    }
+  }
+  function fromSameDayRow(row) {
+    if (!row) return null;
+    if (String(row.line_name || row.lineName || "") !== "Same Day Bookings") return null;
+    var section = String(row.section || "");
+    if (section && section !== "occupancy") return null;
+    var source = String(row.source || "");
+    if (source && source !== "hotelkey") return null;
+    var hotel = row.hotel || row.hotel_id;
+    if (!hotel) return null;
+    var date = String(row.audit_date || row.auditDate || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    var actual = finiteNum(row.actual_today != null ? row.actual_today : row.actual);
+    var mtd = finiteNum(row.mtd);
+    var ytd = finiteNum(row.ytd);
+    if (actual == null && mtd == null && ytd == null) return null;
+    return { hotel: hotel, auditDate: date, actual: actual, mtd: mtd, ytd: ytd };
+  }
+  function betterSameDay(next, have) {
+    if (!next) return false;
+    if (!have) return true;
+    if (next.auditDate !== have.auditDate) return next.auditDate > have.auditDate;
+    if ((next.actual != null) !== (have.actual != null)) return next.actual != null;
+    return false;
+  }
+  function pickSameDayLines(rows) {
+    var best = {};
+    (rows || []).forEach(function (row) {
+      var mapped = fromSameDayRow(row);
+      if (!mapped) return;
+      if (betterSameDay(mapped, best[mapped.hotel])) best[mapped.hotel] = mapped;
+    });
+    return best;
+  }
   function formatOccPct(n) {
     n = finiteNum(n);
     if (n == null) return null;
@@ -324,7 +396,8 @@
       departures: finiteNum(row.departures_expected != null ? row.departures_expected : row.departures),
       departuresRemaining: finiteNum(row.departures_remaining != null ? row.departures_remaining : row.departuresRemaining),
       inHouse: finiteNum(row.in_house != null ? row.in_house : row.inHouse),
-      observedAt: row.observed_at || row.observedAt || null
+      observedAt: row.observed_at || row.observedAt || null,
+      bookedToday: bookedTodayFromExtra(row.extra)
     };
   }
   function occupancyRowRank(row) {
@@ -406,6 +479,58 @@
   function occupancyOf(hotel) {
     if (demoNow()) return null;
     return liveState.occupancy[hotel] || null;
+  }
+  function sameDayOf(hotel) {
+    if (demoNow()) return null;
+    return (liveState.sameDay && liveState.sameDay[hotel]) || null;
+  }
+  function bookedTodayDisplay(hotel, lang, now) {
+    if (demoNow()) return null;
+    var live = occupancyOf(hotel);
+    var box = live && live.bookedToday;
+    if (!box || box.booked == null) return null;
+    if (isStaleFor("hotelkey_live", hotel, now)) {
+      var when = lastUpdatedFor("hotelkey_live", hotel) || live.observedAt;
+      return {
+        stale: true,
+        note: staleNote(when, lang === "es" ? "es" : "en").text,
+        noteEn: staleNote(when, "en").text,
+        noteEs: staleNote(when, "es").text
+      };
+    }
+    return { stale: false, booked: box.booked, forToday: box.forToday, forFuture: box.forFuture };
+  }
+  function sameDayDisplay(hotel, lang, now) {
+    if (demoNow()) return null;
+    var row = sameDayOf(hotel);
+    if (!row || !row.auditDate) return null;
+    var dateEn = formatAuditDay(row.auditDate, "en");
+    var dateEs = formatAuditDay(row.auditDate, "es");
+    var status = statusOf({ feed: "night_audit", dateOnly: row.auditDate, now: now });
+    if (status.state !== "fresh") {
+      var when = chicagoNoon(row.auditDate);
+      return {
+        hotel: row.hotel,
+        auditDate: row.auditDate,
+        stale: true,
+        dateEn: dateEn,
+        dateEs: dateEs,
+        note: staleNote(when, lang === "es" ? "es" : "en").text,
+        noteEn: staleNote(when, "en").text,
+        noteEs: staleNote(when, "es").text
+      };
+    }
+    if (row.actual == null) return null;
+    return {
+      hotel: row.hotel,
+      auditDate: row.auditDate,
+      stale: false,
+      actual: row.actual,
+      mtd: row.mtd,
+      ytd: row.ytd,
+      dateEn: dateEn,
+      dateEs: dateEs
+    };
   }
   function occupancyCaption(hotel, lang) {
     var fallback = null;
@@ -528,6 +653,13 @@
       liveState.occupancy[hotel] = picked[hotel];
     });
   }
+  function applySameDay(rows) {
+    if (!liveState.sameDay) liveState.sameDay = {};
+    var picked = pickSameDayLines(rows);
+    Object.keys(picked).forEach(function (hotel) {
+      liveState.sameDay[hotel] = picked[hotel];
+    });
+  }
   function loadLive() {
     if (demoNow()) {
       liveState.loaded = true;
@@ -548,20 +680,22 @@
     function settle(res) { return (res && !res.error && res.data) ? res.data : []; }
     liveState.loading = Promise.all([
       scoped(client.from("hotelkey_live_heartbeat").select("hotel_id,last_success_at,last_run_at,status"), "hotel_id").limit(20),
-      scoped(client.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,oos,adr,arrivals_expected,arrivals_remaining,departures_expected,departures_remaining,in_house,observed_at").order("business_date", { ascending: false }), "hotel_id").limit(60),
+      scoped(client.from("hotelkey_live_occupancy").select("hotel_id,business_date,occ_pct,occupied,total_rooms,vacant,ooo,oos,adr,arrivals_expected,arrivals_remaining,departures_expected,departures_remaining,in_house,observed_at,extra").order("business_date", { ascending: false }), "hotel_id").limit(60),
       scoped(client.from("night_audit_reports").select("hotel,audit_date,received_at").order("received_at", { ascending: false }), "hotel").limit(30),
       scoped(client.from("ar_ledger_totals").select("hotel,audit_date"), "hotel").limit(40),
       scoped(client.from("ar_closed_folios").select("hotel,audit_date"), "hotel").limit(40),
       scoped(client.from("labor_daily_days").select("hotel_id,work_date,loaded_at").order("loaded_at", { ascending: false }), "hotel_id").limit(40),
       client.from("guest_score_snapshots").select("hotel,as_of,created_at").order("created_at", { ascending: false }).limit(80),
       client.from("guest_score_period_facts").select("hotel,as_of").order("as_of", { ascending: false }).limit(80),
-      client.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40)
+      client.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40),
+      scoped(client.from("hotelkey_audit_lines").select("hotel,audit_date,section,line_name,actual_today,mtd,ytd,source").eq("section", "occupancy").eq("line_name", "Same Day Bookings").order("audit_date", { ascending: false }), "hotel").limit(40)
     ]).then(function (parts) {
       var beats = settle(parts[0]);
       beats.forEach(function (row) {
         setStamp(row.hotel_id, "hotelkey_live", liveStamp(row));
       });
       applyOccupancy(settle(parts[1]));
+      applySameDay(settle(parts[9]));
       mergeStamps("night_audit", latestOf(settle(parts[2]), "hotel", ["received_at", "audit_date"]));
       var folios = settle(parts[3]).concat(settle(parts[4]));
       mergeStamps("closed_folio", latestOf(folios, "hotel", ["audit_date"]));
@@ -698,18 +832,26 @@
     hasLiveFeed: hasLiveFeed,
     noLiveFeedText: noLiveFeedText,
     occupancyOf: occupancyOf,
+    sameDayOf: sameDayOf,
+    bookedTodayDisplay: bookedTodayDisplay,
+    sameDayDisplay: sameDayDisplay,
+    formatAuditDay: formatAuditDay,
     formatOccPct: formatOccPct,
     fromOccupancyRow: fromOccupancyRow,
+    bookedTodayFromExtra: bookedTodayFromExtra,
+    fromSameDayRow: fromSameDayRow,
+    pickSameDayLines: pickSameDayLines,
     pickLiveOccupancy: pickLiveOccupancy,
     pickDisplayOccupancy: pickDisplayOccupancy,
     occupancyCaption: occupancyCaption,
     occTodayText: occTodayText,
     applyOccupancyRows: applyOccupancy,
+    applySameDayRows: applySameDay,
     setStamp: setStamp,
     loadLive: loadLive,
     install: install,
     resetLive: function () {
-      liveState = { stamps: {}, occupancy: {}, loaded: false, loading: false };
+      liveState = { stamps: {}, occupancy: {}, sameDay: {}, loaded: false, loading: false };
       demoOverride = null;
     },
     _setDemoNow: function (value) {

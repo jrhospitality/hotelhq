@@ -211,3 +211,192 @@ test("occupancy caption keeps the last live percent when stale and never uses a 
     freshness.resetLive();
   }
 });
+
+test("booked today comes from the current occupancy extra and ignores revenue and older days", () => {
+  const dec1 = {
+    hotel_id: "MSPWE",
+    business_date: "2026-12-01",
+    occ_pct: "53.85",
+    adr: "95.25",
+    arrivals_expected: 18,
+    departures_expected: 26,
+    observed_at: "2026-12-01T18:18:24.932Z",
+    extra: {
+      booked_today: 19,
+      booked_today_for_cbd: 3,
+      booked_today_for_future: 16,
+      cancelled_today: 2,
+      forecast_adr: 95.58,
+      forecast_revenue: 6021.42
+    }
+  };
+  const mapped = freshness.fromOccupancyRow(dec1);
+  assert.equal(mapped.adr, 95.25);
+  assert.equal(mapped.bookedToday.booked, 19);
+  assert.equal(mapped.bookedToday.forToday, 3);
+  assert.equal(mapped.bookedToday.forFuture, 16);
+  assert.equal(mapped.bookedToday.cancelled, undefined);
+  assert.equal(JSON.stringify(mapped).includes("6021"), false);
+  assert.equal(JSON.stringify(mapped).includes("95.58"), false);
+  const picked = freshness.pickLiveOccupancy([
+    dec1,
+    {
+      hotel_id: "MSPWE",
+      business_date: "2026-11-30",
+      occ_pct: "62.39",
+      extra: { booked_today: 86, booked_today_for_cbd: 31, booked_today_for_future: 55 },
+      observed_at: "2026-12-01T05:10:41Z"
+    },
+    { hotel_id: "MSPAM", business_date: "2026-12-01", occ_pct: 70, adr: 110, extra: null, observed_at: "2026-12-01T18:00:00Z" },
+    { hotel_id: "MSPMS", business_date: "2026-12-01", occ_pct: 64, extra: {}, observed_at: "2026-12-01T18:00:00Z" }
+  ]);
+  assert.equal(picked.MSPWE.bookedToday.booked, 19);
+  assert.equal(picked.MSPWE.bookedToday.forToday, 3);
+  assert.equal(picked.MSPAM.bookedToday, null);
+  assert.equal(picked.MSPMS.bookedToday, null);
+  assert.equal(freshness.bookedTodayFromExtra({ forecast_adr: 95.58, forecast_revenue: 6021.42 }), null);
+});
+
+test("same day bookings keeps the latest closed audit line and drops last year", () => {
+  const lines = [
+    { hotel: "MSPWE", audit_date: "2026-11-29", section: "occupancy", line_name: "Same Day Bookings", actual_today: "13.00", mtd: "317.00", ytd: "3394.00", ly_mtd: "9", ly_ytd: "8", source: "hotelkey" },
+    { hotel: "MSPWE", audit_date: "2026-11-30", section: "occupancy", line_name: "Room Sold Without Comp House Use Rooms", actual_today: "74", mtd: "1", ytd: "1", source: "hotelkey" },
+    { hotel: "MSPWE", audit_date: "2026-11-30", section: "occupancy", line_name: "Same Day Bookings", actual_today: "27.00", mtd: "344.00", ytd: "3421.00", ly_mtd: "0.00", ly_ytd: "0.00", source: "hotelkey" },
+    { hotel: "MSPAM", audit_date: "2026-11-30", section: "occupancy", line_name: "Same Day Bookings", actual_today: "4", mtd: "4", ytd: "4", source: "other" }
+  ];
+  const picked = freshness.pickSameDayLines(lines);
+  assert.equal(picked.MSPWE.auditDate, "2026-11-30");
+  assert.equal(picked.MSPWE.actual, 27);
+  assert.equal(picked.MSPWE.mtd, 344);
+  assert.equal(picked.MSPWE.ytd, 3421);
+  assert.equal(picked.MSPWE.lyMtd, undefined);
+  assert.equal(picked.MSPWE.lyYtd, undefined);
+  assert.equal(JSON.stringify(picked.MSPWE).includes("ly"), false);
+  assert.equal(picked.MSPAM, undefined);
+  freshness.resetLive();
+  freshness._setDemoNow(false);
+  freshness.applySameDayRows(lines);
+  const freshNow = new Date("2026-12-01T18:21:00Z");
+  const staleNow = new Date("2026-12-02T19:00:00Z");
+  try {
+    const shown = freshness.sameDayDisplay("MSPWE", "en", freshNow);
+    assert.equal(shown.stale, false);
+    assert.equal(shown.actual, 27);
+    assert.equal(shown.mtd, 344);
+    assert.equal(shown.ytd, 3421);
+    assert.match(shown.dateEn, /Nov 30, 2026/);
+    assert.match(shown.dateEs, /30/);
+    assert.match(shown.dateEs, /nov/i);
+    const hidden = freshness.sameDayDisplay("MSPWE", "es", staleNow);
+    assert.equal(hidden.stale, true);
+    assert.equal(hidden.actual, undefined);
+    assert.equal(hidden.mtd, undefined);
+    assert.equal(hidden.ytd, undefined);
+    assert.match(hidden.noteEn, /Not current, last updated/);
+    assert.match(hidden.noteEn, /Nov 30, 2026/);
+    assert.match(hidden.noteEn, /CT/);
+    assert.match(hidden.noteEs, /No está actualizado/);
+    assert.equal(freshness.sameDayDisplay("MSPAM", "en", freshNow), null);
+    assert.equal(freshness.sameDayDisplay("MSPMS", "en", freshNow), null);
+  } finally {
+    freshness.resetLive();
+  }
+});
+
+test("a stale HotelKey heartbeat hides booked today instead of showing the last count", () => {
+  freshness.resetLive();
+  freshness._setDemoNow(false);
+  const observed = "2026-12-01T16:00:00Z";
+  freshness.setStamp("MSPWE", "hotelkey_live", observed);
+  freshness.applyOccupancyRows([{
+    hotel_id: "MSPWE",
+    business_date: "2026-12-01",
+    occ_pct: "53.85",
+    adr: "95.25",
+    observed_at: observed,
+    extra: { booked_today: 19, booked_today_for_cbd: 3, booked_today_for_future: 16, cancelled_today: 2 }
+  }]);
+  const now = new Date("2026-12-01T18:21:00Z");
+  try {
+    assert.equal(freshness.isStaleFor("hotelkey_live", "MSPWE", now), true);
+    const box = freshness.bookedTodayDisplay("MSPWE", "en", now);
+    assert.equal(box.stale, true);
+    assert.equal(box.booked, undefined);
+    assert.match(box.note, /Not current, last updated/);
+    assert.match(box.note, /CT/);
+    assert.doesNotMatch(box.note, /19/);
+    freshness.setStamp("MSPWE", "hotelkey_live", "2026-12-01T18:18:24Z");
+    const live = freshness.bookedTodayDisplay("MSPWE", "en", now);
+    assert.equal(live.stale, false);
+    assert.equal(live.booked, 19);
+    assert.equal(live.forToday, 3);
+    assert.equal(live.forFuture, 16);
+    assert.equal(freshness.bookedTodayDisplay("MSPAM", "en", now), null);
+  } finally {
+    freshness.resetLive();
+  }
+});
+
+test("loadLive selects occupancy extra and the same-day audit line, not reservation activity", async () => {
+  const js = fs.readFileSync(path.join(root, "feed-freshness.js"), "utf8");
+  assert.match(js, /hotelkey_live_occupancy"\)\.select\("[^"]*extra/);
+  assert.match(js, /hotelkey_audit_lines"\)\.select\("[^"]*actual_today,mtd,ytd,source/);
+  assert.match(js, /Same Day Bookings/);
+  assert.doesNotMatch(js, /ly_mtd|ly_ytd/);
+  assert.doesNotMatch(js, /hotelkey_live_reservation_activity/);
+  freshness.resetLive();
+  freshness._setDemoNow(false);
+  const selects = [];
+  function chain(table) {
+    const q = {
+      select(cols) { selects.push(table + ":" + cols); return q; },
+      order() { return q; },
+      eq() { return q; },
+      in() { return q; },
+      gte() { return q; },
+      lte() { return q; },
+      limit() {
+        if (table === "hotelkey_live_heartbeat") {
+          return Promise.resolve({ data: [{ hotel_id: "MSPWE", last_success_at: "2026-12-01T18:18:24Z", status: "ok" }], error: null });
+        }
+        if (table === "hotelkey_live_occupancy") {
+          return Promise.resolve({ data: [{
+            hotel_id: "MSPWE",
+            business_date: "2026-12-01",
+            occ_pct: "53.85",
+            adr: "95.25",
+            arrivals_expected: 18,
+            observed_at: "2026-12-01T18:18:24Z",
+            extra: { booked_today: 19, booked_today_for_cbd: 3, booked_today_for_future: 16, forecast_revenue: 6021.42 }
+          }], error: null });
+        }
+        if (table === "hotelkey_audit_lines") {
+          return Promise.resolve({ data: [
+            { hotel: "MSPWE", audit_date: "2026-11-29", section: "occupancy", line_name: "Same Day Bookings", actual_today: "13.00", mtd: "317.00", ytd: "3394.00", source: "hotelkey" },
+            { hotel: "MSPWE", audit_date: "2026-11-30", section: "occupancy", line_name: "Same Day Bookings", actual_today: "27.00", mtd: "344.00", ytd: "3421.00", source: "hotelkey" }
+          ], error: null });
+        }
+        return Promise.resolve({ data: [], error: null });
+      }
+    };
+    return q;
+  }
+  global.sb = { from(table) { return chain(table); } };
+  try {
+    await freshness.loadLive();
+    assert.ok(selects.some((row) => row.startsWith("hotelkey_live_occupancy:") && row.includes("extra")));
+    assert.ok(selects.some((row) => row.startsWith("hotelkey_audit_lines:") && row.includes("Same Day Bookings") === false && row.includes("actual_today") && !row.includes("ly_")));
+    assert.equal(selects.some((row) => row.indexOf("reservation_activity") >= 0), false);
+    assert.equal(freshness.occupancyOf("MSPWE").bookedToday.booked, 19);
+    assert.equal(freshness.occupancyOf("MSPWE").adr, 95.25);
+    const shown = freshness.sameDayDisplay("MSPWE", "en", new Date("2026-12-01T18:21:00Z"));
+    assert.equal(shown.actual, 27);
+    assert.equal(shown.auditDate, "2026-11-30");
+    assert.equal(freshness.bookedTodayDisplay("MSPWE", "en", new Date("2026-12-01T18:21:00Z")).booked, 19);
+    assert.equal(freshness.occupancyOf("MSPAM"), null);
+    assert.equal(freshness.sameDayOf("MSPMS"), null);
+  } finally {
+    delete global.sb;
+    freshness.resetLive();
+  }
+});
