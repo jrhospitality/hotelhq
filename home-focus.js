@@ -5,10 +5,12 @@
    any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
    other roles. The GM and AGM hotel home starts with the night audit check,
    then the Daily Briefing, today's checklists, out of order, guest issues,
-   chargebacks, and labor, then Today through AR. Above Property sees that
-   same hotel home when drilled into a hotel or previewing a GM or AGM.
-   The portfolio home does not get a hotel briefing. Nothing is removed from
-   its own screen. */
+   chargebacks, and labor, then Deep cleans and guestroom PM completion,
+   then Today through AR. Those two stay visible when the stored lists are
+   empty. The housekeeping lead home keeps Deep cleans visible the same way.
+   Above Property sees that same hotel home when drilled into a hotel or
+   previewing a GM or AGM. The portfolio home does not get a hotel briefing.
+   Nothing is removed from its own screen. */
 (function (root) {
   "use strict";
 
@@ -214,6 +216,7 @@
   function cardIsEmpty(card) {
     card = card || {};
     if (card.keep) return false;
+    if (card.id === "hhqDeep" || card.id === "hhqPm") return false;
     var rows = Number(card.rows) || 0;
     if (rows > 0) return false;
     if (card.badge === 0 && (card.id === "opsList" || card.id === "alerts" || card.id === "reminders")) return true;
@@ -573,6 +576,144 @@
       "<span class=\"hhq-go\" aria-hidden=\"true\">›</span></div>";
   }
 
+  function isoDay(value) {
+    var day = String(value || "").slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+  }
+  function shiftDay(iso, n) {
+    var p = String(iso).split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2], 12, 0, 0, 0);
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function daySpan(a, b) {
+    var pa = String(a).split("-");
+    var pb = String(b).split("-");
+    var da = new Date(+pa[0], +pa[1] - 1, +pa[2], 12, 0, 0, 0);
+    var db = new Date(+pb[0], +pb[1] - 1, +pb[2], 12, 0, 0, 0);
+    return Math.round((da - db) / 864e5);
+  }
+  function applyDeepCleanRows(state, roomRows, eventRows) {
+    state = state || {};
+    var rooms = {};
+    var cycle = Number(state.cycle) || 90;
+    (roomRows || []).forEach(function (row) {
+      if (!row || row.room == null || String(row.room) === "") return;
+      var days = Number(row.cycle_days);
+      if (days >= 7 && days <= 365) cycle = days;
+      rooms[String(row.room)] = {
+        last: isoDay(row.last_done),
+        st: "",
+        who: row.assignee_label ? String(row.assignee_label) : ""
+      };
+    });
+    var latest = {};
+    var hist = [];
+    (eventRows || []).forEach(function (ev) {
+      if (!ev || ev.room == null || !rooms[String(ev.room)]) return;
+      var key = String(ev.room);
+      var at = String(ev.at || "");
+      if (!latest[key] || at >= latest[key].at) latest[key] = { at: at, event: ev.event };
+      if (ev.event === "done" && isoDay(ev.at)) hist.push({ n: key, d: isoDay(ev.at), by: "" });
+    });
+    Object.keys(latest).forEach(function (room) {
+      var kind = latest[room].event;
+      if (kind === "start") rooms[room].st = "prog";
+      else if (kind === "assign") rooms[room].st = "asg";
+    });
+    state.cycle = cycle;
+    state.rooms = rooms;
+    state.hist = hist;
+    state.ex = 0;
+    state.loaded = true;
+    return state;
+  }
+  function deepCleanForHome(state, live) {
+    state = state || {};
+    if (live && state.ex) return { loaded: false, rooms: {}, hist: [], cycle: state.cycle || 90, ex: 0 };
+    return state;
+  }
+  function deepCleanModel(state, today) {
+    state = state || {};
+    var rooms = state.rooms || {};
+    var names = Object.keys(rooms);
+    var todayIso = isoDay(today);
+    var cycle = Number(state.cycle) || 90;
+    if (!names.length) {
+      return {
+        empty: true,
+        loaded: state.loaded === true,
+        example: false,
+        rooms: 0,
+        overdue: 0,
+        undated: 0,
+        soon: 0,
+        inCycle: 0,
+        cycle: state.cycle || null
+      };
+    }
+    var overdue = 0;
+    var undated = 0;
+    var soon = 0;
+    var inCycle = 0;
+    names.forEach(function (name) {
+      var last = isoDay(rooms[name] && rooms[name].last);
+      if (!last || !todayIso) { undated += 1; return; }
+      var left = daySpan(shiftDay(last, cycle), todayIso);
+      if (left < 0) overdue += 1;
+      else {
+        inCycle += 1;
+        if (left <= 14) soon += 1;
+      }
+    });
+    return {
+      empty: false,
+      loaded: true,
+      example: !!state.ex,
+      rooms: names.length,
+      overdue: overdue,
+      undated: undated,
+      soon: soon,
+      inCycle: inCycle,
+      cycle: cycle
+    };
+  }
+  function deepCleanCardHtml(model) {
+    model = model || { empty: true, loaded: false };
+    var title = L("Deep cleans", "Limpiezas profundas");
+    var body;
+    if (model.empty) {
+      body = model.loaded
+        ? L("No deep-clean rooms on file.", "No hay cuartos de limpieza profunda registrados.")
+        : L("Deep cleans are not loaded.", "Las limpiezas profundas no están cargadas.");
+    } else if (model.undated && model.undated === model.rooms) {
+      body = model.rooms + " " + L("rooms on file. No last-done dates stored.", "cuartos registrados. No hay fechas de última limpieza.");
+    } else {
+      var bits = [];
+      if (model.example) bits.push(L("EXAMPLE", "EJEMPLO"));
+      bits.push(model.overdue + " " + L("overdue", "atrasadas"));
+      bits.push(model.inCycle + " " + L("in cycle", "en ciclo"));
+      if (model.undated) bits.push(model.undated + " " + L("without a last-done date", "sin fecha de última limpieza"));
+      body = bits.join(" · ");
+    }
+    return '<section class="card hhq-stay" id="hhqDeep"><h3>' + esc(title) + "</h3><p>" + esc(body) + '</p><button type="button" class="btn2" onclick="go(\'dc\')">' + esc(L("Open deep cleans", "Abrir limpiezas profundas")) + "</button></section>";
+  }
+  function pmCompletionCardHtml(model) {
+    model = model || { empty: true, programs: [] };
+    var title = L("PM completion", "Avance de PM");
+    var sub = L("Guestrooms this quarter", "Habitaciones este trimestre");
+    var programs = (model.programs || []).filter(function (row) { return row && row.total != null && row.done != null; });
+    var body = "<p>" + esc(L("No guestroom PM tasks stored for this quarter.", "No hay tareas de PM de habitaciones guardadas este trimestre.")) + "</p>";
+    if (!model.empty && programs.length) {
+      body = programs.map(function (row) {
+        var pace = row.pace === "behind" ? L("Behind", "Atrasado") : (row.pace === "on_pace" ? L("On pace", "Al día") : "");
+        var name = L(row.title_en || "Guestrooms", row.title_es || "Habitaciones");
+        return "<p><b>" + esc(row.done + "/" + row.total) + "</b> " + esc(name) + (pace ? " · " + esc(pace) : "") + "</p>";
+      }).join("");
+    }
+    return '<section class="card hhq-stay" id="hhqPm"><h3>' + esc(title) + '</h3><p><small>' + esc(sub) + "</small></p>" + body + '<button type="button" class="btn2" onclick="go(\'pm\')">' + esc(L("Open preventive maintenance", "Abrir mantenimiento preventivo")) + "</button></section>";
+  }
+
   var api = {
     todayModel: todayModel,
     kpiHtml: kpiHtml,
@@ -613,7 +754,12 @@
     kpiHtml: kpiHtml,
     statCardHtml: statCardHtml,
     compareCellHtml: compareCellHtml,
-    hotelRowHtml: hotelRowHtml
+    hotelRowHtml: hotelRowHtml,
+    applyDeepCleanRows: applyDeepCleanRows,
+    deepCleanForHome: deepCleanForHome,
+    deepCleanModel: deepCleanModel,
+    deepCleanCardHtml: deepCleanCardHtml,
+    pmCompletionCardHtml: pmCompletionCardHtml
   };
   root.HHQHome = api;
   root.hhqOpenIssues = function (opts, env) { return openIssues(opts, env); };
@@ -789,6 +935,7 @@
   function isQuiet(el) {
     if (!el || el.nodeType !== 1) return true;
     if (el.id === "hhqFocus" || el.id === "uxHero" || el.id === "hhqToday") return false;
+    if (el.id === "hhqDeep" || el.id === "hhqPm") return false;
     if (el.classList && el.classList.contains("ux-sec")) return true;
     var badge = el.querySelector(".badge");
     var badgeN = badge ? parseInt(badge.textContent, 10) : null;
@@ -1276,6 +1423,51 @@
       example: !!(demo && rows.length && rows.every(function (row) { return row && row.ex; }))
     };
   }
+  function liveTodayIso() {
+    try {
+      if (typeof ld === "function") {
+        var day = String(ld() || "");
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+      }
+    } catch (e) {}
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function liveDeepClean() {
+    var state = { loaded: false, rooms: {}, cycle: 90, ex: 0 };
+    try {
+      if (root.QPX && typeof QPX.dcState === "function") state = QPX.dcState() || state;
+      else if (typeof dcState === "function") state = dcState() || state;
+    } catch (e) {}
+    var live = false;
+    try { live = typeof useRemote === "function" && !!useRemote(); } catch (e2) {}
+    return deepCleanModel(deepCleanForHome(state, live), liveTodayIso());
+  }
+  function livePmCompletion() {
+    var empty = { empty: true, programs: [] };
+    if (!(root.HHQRoomPm && HHQRoomPm.guestroomCompletion) || typeof D !== "function") return empty;
+    var bag;
+    try { bag = D() || {}; } catch (e) { return empty; }
+    var rooms = [];
+    if (bag.roomNumbers && bag.roomNumbers.length) rooms = bag.roomNumbers.map(String);
+    else rooms = (bag.rooms || []).map(function (r) { return r && r.n != null ? String(r.n) : ""; }).filter(Boolean);
+    try {
+      return HHQRoomPm.guestroomCompletion({
+        asOf: liveTodayIso(),
+        rooms: rooms,
+        schedules: bag.pmSched || [],
+        tasks: bag.pmTaskSlim || []
+      }) || empty;
+    } catch (e3) { return empty; }
+  }
+  function placeHkDeep(top) {
+    if (!top || !top.insertAdjacentHTML) return;
+    var role = "";
+    try { role = S.role || ""; } catch (e) { role = ""; }
+    if (role !== "Housekeeping") return;
+    var html = deepCleanCardHtml(liveDeepClean());
+    if (html) top.insertAdjacentHTML("beforeend", html);
+  }
   function placeGmBrief(top) {
     if (!top || !top.insertAdjacentHTML || !isGmAgmHome()) return;
     var auditOpts = null;
@@ -1295,8 +1487,10 @@
     var gi = guestIssueCardHtml(guestIssueCounts());
     var cb = (window.Chargebacks && Chargebacks.homeHtml) ? (Chargebacks.homeHtml() || "") : "";
     var labor = (window.DailyLabor && DailyLabor.homeHtml) ? (DailyLabor.homeHtml() || "") : "";
+    var deep = deepCleanCardHtml(liveDeepClean());
+    var pm = pmCompletionCardHtml(livePmCompletion());
     // Night audit stays above Today. The scores card is inserted under the Today KPIs.
-    var above = audit + brief + checks + ooo + gi + cb + labor;
+    var above = audit + brief + checks + ooo + gi + cb + labor + deep + pm;
     var todayBox = top.querySelector ? top.querySelector("#hhqToday") : null;
     if (above) {
       if (todayBox) todayBox.insertAdjacentHTML("beforebegin", above);
@@ -1427,6 +1621,7 @@
         placeCapture(top);
         if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
       } else {
+        placeHkDeep(top);
         if (window.DailyAssign && DailyAssign.homeHtml) top.insertAdjacentHTML("beforeend", DailyAssign.homeHtml());
         if (typeof canSeeAllChecklists === "function" && !canSeeAllChecklists() && window.MspweFdLists && MspweFdLists.homeCardsHtml) {
           var ownLists = MspweFdLists.homeCardsHtml();
@@ -1530,6 +1725,7 @@
             return;
           }
         }
+        if (el.id === "hhqDeep" || el.id === "hhqPm") { top.appendChild(el); return; }
         if (isQuiet(el)) { el.remove(); return; }
         body.appendChild(wrap(el));
       });
@@ -1551,6 +1747,12 @@
           if (el.id === "naHome") { el.remove(); return; }
           el.querySelector("#naHome").remove();
           if (!el.parentNode) return;
+        }
+        if (el.id === "hhqDeep" || el.id === "hhqPm") {
+          var homeTop = document.getElementById("uxHero") || document.getElementById("hhqFocus");
+          if (homeTop) homeTop.appendChild(el);
+          else body.appendChild(el);
+          return;
         }
         if (isQuiet(el)) el.remove();
         else body.appendChild(wrap(el));
@@ -1639,6 +1841,10 @@
     ".hhq-stat small{display:block;margin-top:4px;color:var(--muted,#5c6570);font-size:12px;font-weight:650}",
     ".hhq-slim{margin-top:8px}",
     ".hhq-ooo,.hhq-gi{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 8px;padding:12px 14px;border:1px solid var(--line,#e6e8ee);border-radius:14px;background:#fff;color:inherit;text-align:left;font:inherit;box-shadow:0 1px 2px rgba(16,24,40,.06)}",
+    ".hhq-stay{margin:0 0 8px}",
+    ".hhq-stay h3{margin:0 0 6px}",
+    ".hhq-stay p{margin:0 0 8px}",
+    ".hhq-stay .btn2{width:100%}",
     ".hhq-ooo b,.hhq-gi b{margin-left:auto;font-size:22px}",
     ".hhq-gi small{color:#55606f;font-weight:650}",
     ".hhq-gm-check{margin:0 0 8px}",

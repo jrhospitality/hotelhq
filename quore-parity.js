@@ -177,21 +177,26 @@ QP.rnAdd=()=>{const room=$("rnRoom").value.trim(),u=$("rnUntil").value,ty=(docum
 QP.rnEnd=id=>{const x=rnList().find(y=>y.id===id);if(!x)return;x.until=nowIso();audit("notice",id,"cleared","",x.ty,"Rm "+x.room);save();render()};
 
 /* ---------- (6) deep cleans ---------- */
-function dcState(h){const q=Q(h);if(!q.dc){if(!qpDemo()){q.dc={cycle:90,rooms:{},hist:[],ex:0};return q.dc}const rooms=(S.h[h||S.hotel].rooms||[]),t=today();
-  q.dc={cycle:90,rooms:{},hist:[],ex:1};rooms.forEach((r,i)=>{const age=[5,20,48,71,84,88,93,104,120,62,33,15][i%12]+(i>11?3:0);q.dc.rooms[r.n]={last:addDays(t,-age),st:"",who:""}});
-  if((h||S.hotel)==="MSPAM")Object.keys(q.dc.rooms).slice(0,3).forEach(n=>{q.dc.rooms[n].last=addDays(t,-1);q.dc.hist.push({n,d:addDays(t,-1),by:"Housekeeping (EX)"})})}return q.dc}
-function dcLeft(n,h){const s=dcState(h),r=s.rooms[n];if(!r)return null;return dayDiff(addDays(r.last,s.cycle),today())}
+function dcState(h){const q=Q(h);if(!q.dc){if(!qpDemo()){q.dc={cycle:90,rooms:{},hist:[],ex:0,loaded:false};return q.dc}const rooms=(S.h[h||S.hotel].rooms||[]),t=today();
+  q.dc={cycle:90,rooms:{},hist:[],ex:1,loaded:true};rooms.forEach((r,i)=>{const age=[5,20,48,71,84,88,93,104,120,62,33,15][i%12]+(i>11?3:0);q.dc.rooms[r.n]={last:addDays(t,-age),st:"",who:""}});
+  if((h||S.hotel)==="MSPAM")Object.keys(q.dc.rooms).slice(0,3).forEach(n=>{q.dc.rooms[n].last=addDays(t,-1);q.dc.hist.push({n,d:addDays(t,-1),by:"Housekeeping (EX)"})})}
+  if(!qpDemo()&&q.dc.ex)q.dc={cycle:q.dc.cycle||90,rooms:{},hist:[],ex:0,loaded:false};
+  return q.dc}
+function dcLeft(n,h){const s=dcState(h),r=s.rooms[n];if(!r||!/^\d{4}-\d{2}-\d{2}$/.test(String(r.last||"").slice(0,10)))return null;return dayDiff(addDays(String(r.last).slice(0,10),s.cycle),today())}
 function dcBadge(n){const l=dcLeft(n);return l!=null&&l<0?`<span class="pill VD" title="${H(B("Deep clean overdue","Limpieza profunda atrasada"))}">🧽!</span>`:""}
 const dcCanMng=()=>["GM","AGM","Housekeeping"].includes(AR());
-function dcView(){const s=dcState(),me=cw(),rs=Object.keys(s.rooms).map(n=>Object.assign({n},s.rooms[n],{left:dcLeft(n)})).sort((a,b)=>a.left-b.left);
-  const vis=AR()==="Housekeeper"?rs.filter(r=>r.who===me):rs,over=rs.filter(r=>r.left<0).length,soon=rs.filter(r=>r.left>=0&&r.left<=14).length;
-  const hk=ST().filter(x=>x.role==="Housekeeper"||x.role==="Housekeeping"),f=S.dcf||"due",list=f==="due"?vis.filter(r=>r.left<=14||r.st):vis;
-  const row=r=>`<div class="card qp-c ${r.left<0?"miss-red":""}"><div class="row" style="margin:0;flex-wrap:wrap"><b>🛏️ ${H(r.n)}</b><span class="pill ${r.left<0?"VD":r.left<=14?"OD":"VC"}">${r.left<0?B(-r.left+" days overdue",-r.left+" días atrasada"):B("due in "+r.left+" d","vence en "+r.left+" d")}</span>${r.st?`<span class="pill RFI">${r.st==="prog"?B("In progress","En proceso"):B("Assigned","Asignada")}</span>`:""}</div><small>${B("Last","Última")}: ${H(r.last)} · ${B("Next","Próxima")}: ${H(addDays(r.last,s.cycle))}${r.who?" · 👤 "+H(r.who):""}</small>
-   <div class="row" style="flex-wrap:wrap">${dcCanMng()?`<select aria-label="${H(B("Assign","Asignar"))}" onchange="QP.dcAsg('${r.n}',this.value)"><option value="">${B("Assign…","Asignar…")}</option>${hk.map(x=>`<option ${r.who===x.n?"selected":""}>${H(x.n)}</option>`).join("")}</select>`:""}${(dcCanMng()||r.who===me)&&r.st!=="prog"?`<button class="btn2" onclick="QP.dcSt('${r.n}')">▶ ${B("Start","Iniciar")}</button>`:""}${dcCanMng()||r.who===me?`<button class="btn" onclick="QP.dcDone('${r.n}')">✅ ${B("Done","Hecha")}</button>`:""}</div></div>`;
+function dcView(){const s=dcState(),me=cw(),rs=Object.keys(s.rooms).map(n=>Object.assign({n},s.rooms[n],{left:dcLeft(n)})).sort((a,b)=>(a.left==null?1e9:a.left)-(b.left==null?1e9:b.left));
+  const vis=AR()==="Housekeeper"?rs.filter(r=>r.who===me):rs,over=rs.filter(r=>r.left!=null&&r.left<0).length,soon=rs.filter(r=>r.left!=null&&r.left>=0&&r.left<=14).length,known=rs.filter(r=>r.left!=null).length;
+  const hk=ST().filter(x=>x.role==="Housekeeper"||x.role==="Housekeeping"),f=S.dcf||"due",list=f==="due"?vis.filter(r=>r.left==null||r.left<=14||r.st):vis;
+  const row=r=>{const undated=r.left==null;const pill=undated?B("No last-done date","Sin fecha de última limpieza"):r.left<0?B(-r.left+" days overdue",-r.left+" días atrasada"):B("due in "+r.left+" d","vence en "+r.left+" d");const cls=undated?"OD":r.left<0?"VD":r.left<=14?"OD":"VC";const when=undated?B("No last-done date on file.","No hay fecha de última limpieza."):`${B("Last","Última")}: ${H(r.last)} · ${B("Next","Próxima")}: ${H(addDays(r.last,s.cycle))}`;
+    return `<div class="card qp-c ${r.left!=null&&r.left<0?"miss-red":""}"><div class="row" style="margin:0;flex-wrap:wrap"><b>🛏️ ${H(r.n)}</b><span class="pill ${cls}">${pill}</span>${r.st?`<span class="pill RFI">${r.st==="prog"?B("In progress","En proceso"):B("Assigned","Asignada")}</span>`:""}</div><small>${when}${r.who?" · 👤 "+H(r.who):""}</small>
+   <div class="row" style="flex-wrap:wrap">${dcCanMng()?`<select aria-label="${H(B("Assign","Asignar"))}" onchange="QP.dcAsg('${r.n}',this.value)"><option value="">${B("Assign…","Asignar…")}</option>${hk.map(x=>`<option ${r.who===x.n?"selected":""}>${H(x.n)}</option>`).join("")}</select>`:""}${(dcCanMng()||r.who===me)&&r.st!=="prog"?`<button class="btn2" onclick="QP.dcSt('${r.n}')">▶ ${B("Start","Iniciar")}</button>`:""}${dcCanMng()||r.who===me?`<button class="btn" onclick="QP.dcDone('${r.n}')">✅ ${B("Done","Hecha")}</button>`:""}</div></div>`};
+  const empty=!rs.length,emptyNote=s.loaded?B("No deep-clean rooms on file.","No hay cuartos de limpieza profunda registrados."):B("Deep cleans are not loaded.","Las limpiezas profundas no están cargadas.");
+  const kpi=empty?`<div class="card" id="dcEmpty"><small>${emptyNote}</small></div>`:`<div class="kpi"><div><b>${known?Math.round(100*(known-over)/known):0}%</b>${B("In cycle","En ciclo")}</div><div><b class="${over?"bad":"good"}">${over}</b>${B("Overdue","Atrasadas")}</div><div><b>${soon}</b>${B("Due ≤14 d","Vencen ≤14 d")}</div><div><b>${(s.hist||[]).filter(x=>x.d&&dayDiff(today(),x.d)<=7).length}</b>${B("Done 7 d","Hechas 7 d")}</div></div>`;
   return `<h2>🧽 ${B("Deep Cleans","Limpiezas profundas")}</h2>${over?`<div class="miss-banner">🧽 ${over} ${B("room(s) overdue for a deep clean","cuarto(s) con limpieza profunda atrasada")}</div>`:""}
-  <div class="kpi"><div><b>${Math.round(100*(rs.length-over)/Math.max(1,rs.length))}%</b>${B("In cycle","En ciclo")}</div><div><b class="${over?"bad":"good"}">${over}</b>${B("Overdue","Atrasadas")}</div><div><b>${soon}</b>${B("Due ≤14 d","Vencen ≤14 d")}</div><div><b>${s.hist.filter(x=>dayDiff(today(),x.d)<=7).length}</b>${B("Done 7 d","Hechas 7 d")}</div></div>
+  ${kpi}
   <div class="card"><div class="row" style="flex-wrap:wrap"><label for="dcCyc" style="flex:0 0 auto">${B("Cycle (days)","Ciclo (días)")}</label><input type="number" id="dcCyc" value="${s.cycle}" style="max-width:100px" ${AR()==="GM"||AR()==="AGM"?"":"disabled"} onchange="QP.dcCycle(this.value)"><div class="chips">${[["due","Queue (due ≤14 d)","Cola (≤14 d)"],["all","All rooms","Todos"]].map(x=>`<button class="chip ${f===x[0]?"on":""}" onclick="S.dcf='${x[0]}';render()">${B(x[1],x[2])}</button>`).join("")}</div></div>${s.ex?`<small>${B("EXAMPLE dates until real history is imported from Quore.","Fechas de EJEMPLO hasta importar el historial de Quore.")}</small>`:""}</div>
-  <div class="qp-grid">${list.map(row).join("")||`<div class="card"><small>${AR()==="Housekeeper"?B("No deep cleans assigned to you.","No tienes limpiezas profundas asignadas."):B("Nothing due. 🎉","Nada pendiente. 🎉")}</small></div>`}</div>`}
+  <div class="qp-grid">${empty?"":(list.map(row).join("")||`<div class="card"><small>${AR()==="Housekeeper"?B("No deep cleans assigned to you.","No tienes limpiezas profundas asignadas."):B("Nothing due. 🎉","Nada pendiente. 🎉")}</small></div>`)}</div>`}
 QP.dcAsg=(n,w)=>{const r=dcState().rooms[n];const f=r.who;r.who=w;r.st=w?"asg":"";audit("deepclean",n,"assigned",f,w);save();render()};
 QP.dcSt=n=>{const r=dcState().rooms[n];r.st="prog";r.who=r.who||cw();r.t0=nowIso();audit("deepclean",n,"started");save();render()};
 QP.dcDone=n=>{const s=dcState(),r=s.rooms[n],f=r.last;r.last=today();s.hist.unshift({n,d:today(),by:r.who||cw()});r.st="";r.who="";audit("deepclean",n,"completed",f,r.last);save();showToast(B("Deep clean logged","Limpieza registrada"));render()};
@@ -429,12 +434,14 @@ async function qpPull(){
   if(qpDemo())return;
   const client=qpSb();if(!client)return;
   const h=S.hotel;
-  const [gr,tpl,en,sens,rn]=await Promise.all([
+  const [gr,tpl,en,sens,rn,dcRooms,dcEvents]=await Promise.all([
     client.from("guest_requests").select("*").eq("hotel_id",h).order("created_at",{ascending:false}),
     client.from("log_templates").select("*").eq("hotel_id",h),
     client.from("log_entries").select("*").eq("hotel_id",h).order("created_at",{ascending:false}),
     client.from("log_entry_sensitive").select("*").eq("hotel_id",h),
-    client.from("room_notices").select("*").eq("hotel_id",h).order("created_at",{ascending:false})
+    client.from("room_notices").select("*").eq("hotel_id",h).order("created_at",{ascending:false}),
+    client.from("deep_clean_rooms").select("*").eq("hotel_id",h),
+    client.from("deep_clean_events").select("*").eq("hotel_id",h).order("at",{ascending:false}).limit(2000)
   ]);
   const q=Q();
   if(!gr.error)q.gr=(gr.data||[]).map(grFromDb).concat((q.gr||[]).filter(r=>!r.ex&&!r.sb));
@@ -461,6 +468,9 @@ async function qpPull(){
     q.logs=by;
   }
   if(!rn.error)q.nt=(rn.data||[]).map(rnFromDb).concat((q.nt||[]).filter(x=>!x.ex&&!x.sb));
+  if(!dcRooms.error&&window.HHQHome&&typeof HHQHome.applyDeepCleanRows==="function"){
+    HHQHome.applyDeepCleanRows(dcState(),dcRooms.data||[],(!dcEvents.error&&dcEvents.data)||[]);
+  }
   try{await qpEnsureTpl(client)}catch(e){}
 }
 function qpWatch(name,kind){const fn=QP[name];if(typeof fn!=="function")return;QP[name]=function(){const out=fn.apply(this,arguments);qpFlush(kind);return out}}
