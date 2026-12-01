@@ -182,6 +182,8 @@ test("the check-in is one bilingual screen and table cells stay short", () => {
   assert.match(es, /No-show garantizado sin cargo/);
   assert.match(es, /Arrastrado/);
   assert.match(na.homeCard(model, gm, "en"), /Not completed today/);
+  assert.match(na.homeCard(model, gm, "en"), /GM and AGM complete this by 10:00 AM CT each day \(America\/Chicago\)/);
+  assert.match(na.homeCard(model, agm, "en"), /10:00 AM CT each day \(America\/Chicago\)/);
   const corpHtml = na.homeCard(model, corp, "en");
   assert.match(corpHtml, /id="naHome"/);
   assert.match(corpHtml, /3 not done/);

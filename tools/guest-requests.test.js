@@ -268,6 +268,29 @@ test("today's arrivals merge into one card and hide checkout, departure, and boo
   assert.doesNotMatch(html, /Hotel Collect Booking/);
 });
 
+test("the compact arrival-request link is a count and does not render the remark feed", () => {
+  const html = gr.linkHtml(4, { lang: "en" });
+  assert.match(html, /id="greqLink"/);
+  assert.match(html, /Arrival requests/);
+  assert.match(html, /4 unacknowledged/);
+  assert.match(html, /GuestRequests\.openList\(\)/);
+  assert.doesNotMatch(html, /Acknowledge/);
+  assert.doesNotMatch(html, /greq-row/);
+  assert.doesNotMatch(html, /EXAMPLE:/);
+  const demo = gr.linkHtml(gr.unackedCount(gr.demoModel("MSPWE", TODAY)), { lang: "en", example: true });
+  assert.match(demo, /EXAMPLE/);
+  assert.match(demo, /unacknowledged/);
+  assert.doesNotMatch(demo, /complimentary parking/);
+  assert.doesNotMatch(demo, /greq-ack/);
+  const waiting = gr.linkHtml(null, { lang: "en", note: "Not current, last updated Dec 1, 2026, 11:37 AM CT" });
+  assert.match(waiting, /Open the list/);
+  assert.match(waiting, /Not current, last updated/);
+  assert.doesNotMatch(waiting, /unacknowledged/);
+  const src = fs.readFileSync(path.join(root, "home-focus.js"), "utf8");
+  assert.match(src, /GuestRequests\.homeSlotHtml/);
+  assert.match(src, /!desk && !leader && window\.GuestRequests && GuestRequests\.homeHtml/);
+});
+
 test("a remote acknowledgment updates the live list and realtime stays off in tests", () => {
   const row = {
     request_id: "ex-mspwe-arr-book",
