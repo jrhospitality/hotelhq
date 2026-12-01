@@ -233,7 +233,7 @@
   }
   function canSeeIssues(role) { return !!MANAGE_ROLES[role]; }
 
-  var liveState = { stamps: {}, occupancy: {}, sameDay: {}, loaded: false, loading: false };
+  var liveState = { stamps: {}, occupancy: {}, closedBooking: {}, loaded: false, loading: false };
   var demoOverride = null;
   function demoNow() {
     if (typeof demoOverride === "boolean") return demoOverride;
@@ -338,38 +338,63 @@
       return String(ymd || "").slice(0, 10);
     }
   }
-  function fromSameDayRow(row) {
-    if (!row) return null;
-    if (String(row.line_name || row.lineName || "") !== "Same Day Bookings") return null;
-    var section = String(row.section || "");
-    if (section && section !== "occupancy") return null;
-    var source = String(row.source || "");
-    if (source && source !== "hotelkey") return null;
-    var hotel = row.hotel || row.hotel_id;
-    if (!hotel) return null;
-    var date = String(row.audit_date || row.auditDate || "").slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-    var actual = finiteNum(row.actual_today != null ? row.actual_today : row.actual);
-    var mtd = finiteNum(row.mtd);
-    var ytd = finiteNum(row.ytd);
-    if (actual == null && mtd == null && ytd == null) return null;
-    return { hotel: hotel, auditDate: date, actual: actual, mtd: mtd, ytd: ytd };
+  /* Closed-day bookings are booked_today minus cancelled_today on that
+     business date. They are counts, not room nights, and not the night audit. */
+  function bookedCancelledFromExtra(extra) {
+    var bag = extraBag(extra);
+    if (!bag) return null;
+    var booked = finiteNum(bag.booked_today);
+    var cancelled = finiteNum(bag.cancelled_today);
+    if (booked == null || cancelled == null) return null;
+    return { booked: booked, cancelled: cancelled, net: booked - cancelled };
   }
-  function betterSameDay(next, have) {
-    if (!next) return false;
-    if (!have) return true;
-    if (next.auditDate !== have.auditDate) return next.auditDate > have.auditDate;
-    if ((next.actual != null) !== (have.actual != null)) return next.actual != null;
-    return false;
+  function businessDateOf(row) {
+    return String((row && (row.business_date || row.businessDate)) || "").slice(0, 10);
   }
-  function pickSameDayLines(rows) {
+  function observedTime(row) {
+    var date = toDate(row && (row.observed_at || row.observedAt));
+    return date ? date.getTime() : 0;
+  }
+  function chicagoToday(now) {
+    var parts = chicagoParts(toDate(now) || new Date());
+    if (!parts || !parts.year || !parts.month || !parts.day) return "";
+    return parts.year + "-" + parts.month + "-" + parts.day;
+  }
+  function pickClosedBookings(rows, currentByHotel, now) {
+    var calendar = chicagoToday(now);
     var best = {};
     (rows || []).forEach(function (row) {
-      var mapped = fromSameDayRow(row);
-      if (!mapped) return;
-      if (betterSameDay(mapped, best[mapped.hotel])) best[mapped.hotel] = mapped;
+      if (!row || !row.hotel_id) return;
+      var date = businessDateOf(row);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      var current = currentByHotel && currentByHotel[row.hotel_id];
+      var openDate = current && String(current.businessDate || "").slice(0, 10);
+      if (!openDate) openDate = calendar;
+      if (!openDate || date >= openDate) return;
+      if (!bookedCancelledFromExtra(row.extra)) return;
+      var have = best[row.hotel_id];
+      if (!have) {
+        best[row.hotel_id] = row;
+        return;
+      }
+      var haveDate = businessDateOf(have);
+      if (date > haveDate || (date === haveDate && observedTime(row) > observedTime(have))) best[row.hotel_id] = row;
     });
-    return best;
+    var out = {};
+    Object.keys(best).forEach(function (hotel) {
+      var row = best[hotel];
+      var counts = bookedCancelledFromExtra(row.extra);
+      if (!counts) return;
+      out[hotel] = {
+        hotel: hotel,
+        businessDate: businessDateOf(row),
+        observedAt: row.observed_at || row.observedAt || null,
+        booked: counts.booked,
+        cancelled: counts.cancelled,
+        net: counts.net
+      };
+    });
+    return out;
   }
   function formatOccPct(n) {
     n = finiteNum(n);
@@ -480,9 +505,9 @@
     if (demoNow()) return null;
     return liveState.occupancy[hotel] || null;
   }
-  function sameDayOf(hotel) {
+  function closedBookingOf(hotel) {
     if (demoNow()) return null;
-    return (liveState.sameDay && liveState.sameDay[hotel]) || null;
+    return (liveState.closedBooking && liveState.closedBooking[hotel]) || null;
   }
   function bookedTodayDisplay(hotel, lang, now) {
     if (demoNow()) return null;
@@ -500,18 +525,18 @@
     }
     return { stale: false, booked: box.booked, forToday: box.forToday, forFuture: box.forFuture };
   }
-  function sameDayDisplay(hotel, lang, now) {
+  function bookedYesterdayDisplay(hotel, lang, now) {
     if (demoNow()) return null;
-    var row = sameDayOf(hotel);
-    if (!row || !row.auditDate) return null;
-    var dateEn = formatAuditDay(row.auditDate, "en");
-    var dateEs = formatAuditDay(row.auditDate, "es");
-    var status = statusOf({ feed: "night_audit", dateOnly: row.auditDate, now: now });
+    var row = closedBookingOf(hotel);
+    if (!row || !row.businessDate || row.net == null) return null;
+    var dateEn = formatAuditDay(row.businessDate, "en");
+    var dateEs = formatAuditDay(row.businessDate, "es");
+    var status = statusOf({ feed: "night_audit", dateOnly: row.businessDate, now: now });
     if (status.state !== "fresh") {
-      var when = chicagoNoon(row.auditDate);
+      var when = row.observedAt || chicagoNoon(row.businessDate);
       return {
         hotel: row.hotel,
-        auditDate: row.auditDate,
+        businessDate: row.businessDate,
         stale: true,
         dateEn: dateEn,
         dateEs: dateEs,
@@ -520,14 +545,14 @@
         noteEs: staleNote(when, "es").text
       };
     }
-    if (row.actual == null) return null;
     return {
       hotel: row.hotel,
-      auditDate: row.auditDate,
+      businessDate: row.businessDate,
+      observedAt: row.observedAt || null,
       stale: false,
-      actual: row.actual,
-      mtd: row.mtd,
-      ytd: row.ytd,
+      booked: row.booked,
+      cancelled: row.cancelled,
+      net: row.net,
       dateEn: dateEn,
       dateEs: dateEs
     };
@@ -652,12 +677,10 @@
     Object.keys(picked).forEach(function (hotel) {
       liveState.occupancy[hotel] = picked[hotel];
     });
-  }
-  function applySameDay(rows) {
-    if (!liveState.sameDay) liveState.sameDay = {};
-    var picked = pickSameDayLines(rows);
-    Object.keys(picked).forEach(function (hotel) {
-      liveState.sameDay[hotel] = picked[hotel];
+    if (!liveState.closedBooking) liveState.closedBooking = {};
+    var closed = pickClosedBookings(rows, picked);
+    Object.keys(closed).forEach(function (hotel) {
+      liveState.closedBooking[hotel] = closed[hotel];
     });
   }
   function loadLive() {
@@ -687,15 +710,13 @@
       scoped(client.from("labor_daily_days").select("hotel_id,work_date,loaded_at").order("loaded_at", { ascending: false }), "hotel_id").limit(40),
       client.from("guest_score_snapshots").select("hotel,as_of,created_at").order("created_at", { ascending: false }).limit(80),
       client.from("guest_score_period_facts").select("hotel,as_of").order("as_of", { ascending: false }).limit(80),
-      client.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40),
-      scoped(client.from("hotelkey_audit_lines").select("hotel,audit_date,section,line_name,actual_today,mtd,ytd,source").eq("section", "occupancy").eq("line_name", "Same Day Bookings").order("audit_date", { ascending: false }), "hotel").limit(40)
+      client.from("revenue_daily_facts").select("hotel,business_date,loaded_at").order("loaded_at", { ascending: false }).limit(40)
     ]).then(function (parts) {
       var beats = settle(parts[0]);
       beats.forEach(function (row) {
         setStamp(row.hotel_id, "hotelkey_live", liveStamp(row));
       });
       applyOccupancy(settle(parts[1]));
-      applySameDay(settle(parts[9]));
       mergeStamps("night_audit", latestOf(settle(parts[2]), "hotel", ["received_at", "audit_date"]));
       var folios = settle(parts[3]).concat(settle(parts[4]));
       mergeStamps("closed_folio", latestOf(folios, "hotel", ["audit_date"]));
@@ -832,26 +853,25 @@
     hasLiveFeed: hasLiveFeed,
     noLiveFeedText: noLiveFeedText,
     occupancyOf: occupancyOf,
-    sameDayOf: sameDayOf,
+    closedBookingOf: closedBookingOf,
     bookedTodayDisplay: bookedTodayDisplay,
-    sameDayDisplay: sameDayDisplay,
+    bookedYesterdayDisplay: bookedYesterdayDisplay,
     formatAuditDay: formatAuditDay,
     formatOccPct: formatOccPct,
     fromOccupancyRow: fromOccupancyRow,
     bookedTodayFromExtra: bookedTodayFromExtra,
-    fromSameDayRow: fromSameDayRow,
-    pickSameDayLines: pickSameDayLines,
+    bookedCancelledFromExtra: bookedCancelledFromExtra,
+    pickClosedBookings: pickClosedBookings,
     pickLiveOccupancy: pickLiveOccupancy,
     pickDisplayOccupancy: pickDisplayOccupancy,
     occupancyCaption: occupancyCaption,
     occTodayText: occTodayText,
     applyOccupancyRows: applyOccupancy,
-    applySameDayRows: applySameDay,
     setStamp: setStamp,
     loadLive: loadLive,
     install: install,
     resetLive: function () {
-      liveState = { stamps: {}, occupancy: {}, sameDay: {}, loaded: false, loading: false };
+      liveState = { stamps: {}, occupancy: {}, closedBooking: {}, loaded: false, loading: false };
       demoOverride = null;
     },
     _setDemoNow: function (value) {
