@@ -77,6 +77,22 @@
   P.exit = leave;
   root.hhqPreviewEnter = enter;
 
+  if (typeof enforceAccess === "function") {
+    var prevEnforce = enforceAccess;
+    enforceAccess = function () {
+      var out = prevEnforce.apply(this, arguments);
+      if (!P.active()) return out;
+      var sub = P.subject();
+      if (!sub) return out;
+      if (sub.role !== "GM" && S.role === "GM") S.role = sub.viewRole || sub.role;
+      if (sub.hotel) {
+        S.hotel = sub.hotel;
+        S.naHotel = sub.hotel;
+      }
+      return out;
+    };
+  }
+
   var shownMe = function () {
     var real = realMe();
     if (!real || !P.active()) return real;

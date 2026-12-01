@@ -344,6 +344,10 @@
     var key = role == null ? "" : String(role);
     return key === "Above Property" || key === "JR Corporate" || key === "above_property" || key === "corporate";
   }
+  function corporateSurface(role) {
+    var key = role == null ? "" : String(role);
+    return key === "GM" || hidesReservationHome(key);
+  }
   function checklistLinkHtml() {
     return "<section class=\"card hhq-gm-check\" id=\"hhqGmChecks\"><h3>" + esc(L("Today's checklists", "Listas de hoy")) + "</h3>" +
       "<button type=\"button\" class=\"btn\" onclick=\"go('gmc')\">" + esc(L("Open today's checklists", "Abrir las listas de hoy")) + "</button></section>";
@@ -537,6 +541,7 @@
     guestIssueCardHtml: guestIssueCardHtml,
     checklistLinkHtml: checklistLinkHtml,
     hidesReservationHome: hidesReservationHome,
+    corporateSurface: corporateSurface,
     canOpenTab: canOpenTab,
     liveCanOpenTab: liveCanOpenTab,
     openIssues: openIssues,
@@ -575,7 +580,9 @@
   }
   function corporatePortfolio() {
     if (!can("see.allHotels")) return false;
-    if (typeof S !== "undefined" && S.role && S.role !== "GM") return false;
+    var role = "";
+    try { role = (typeof S !== "undefined" && S.role) || ""; } catch (e) { role = ""; }
+    if (role && !corporateSurface(role)) return false;
     return !S.hhqDrill;
   }
   function seenHotels() {
