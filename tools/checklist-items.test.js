@@ -65,9 +65,9 @@ test("a list is not complete until required checks, figures, and drop photos are
     }
     results[items.itemKey(item)] = row;
   });
-  assert.equal(items.canComplete(list, results), true);
+  assert.equal(items.canComplete(list, results, "2026-12-31"), true);
   results[items.itemKey(drop)] = { done: true, value: 12, photo: "" };
-  assert.equal(items.canComplete(list, results), false);
+  assert.equal(items.canComplete(list, results, "2026-12-31"), false);
   assert.equal(items.missing(list.items, results).map((item) => item.n).join(), "23");
 });
 
@@ -101,8 +101,8 @@ test("the public list file has no real staff names or credentials", () => {
   const src = fs.readFileSync(path.join(__dirname, "../data/mspwe-fd-lists.js"), "utf8");
   assert.equal(/\b(Larry|Efran|Tori|Willy)\b/i.test(src), false);
   assert.equal(/password\s*:|\[REDACTED\]/i.test(src), false);
-  assert.match(lists.cardHtml(lists.byShift("AM"), "en"), /type="checkbox"/);
-  assert.match(lists.cardHtml(lists.byShift("AM"), "en"), /inputmode="decimal"/);
+  assert.match(lists.cardHtml(lists.byShift("AM"), "en", "2026-12-31"), /type="checkbox"/);
+  assert.match(lists.cardHtml(lists.byShift("AM"), "en", "2026-12-31"), /inputmode="decimal"/);
 });
 
 test("runComplete leaves untyped lists on the old any-checked rule", () => {
@@ -150,4 +150,58 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(src, /#app\.cols \.ck-card button\.ck-row\.ck-compact,/);
   assert.match(src, /button\.ck-row\.ck-compact\{display:flex;flex-direction:row;flex-wrap:nowrap/);
   assert.match(src, /\.ck-compact-main\{[^}]*display:inline-flex/);
+});
+
+test("cash checklist lines stay through December 31, 2026 and are off on January 1, 2027", () => {
+  const last = "2026-12-31";
+  const next = "2027-01-01";
+  const shifts = ["AM", "PM", "Night Audit"];
+  shifts.forEach((shift) => {
+    const list = lists.byShift(shift);
+    const cash = list.items.filter((item) => items.isCashChecklistItem(item));
+    assert.ok(cash.length > 0, shift);
+    cash.forEach((item) => {
+      assert.equal(item.through, "2026-12-31", shift + " " + item.n);
+      assert.equal(items.shownOn(item, last), true);
+      assert.equal(items.shownOn(item, next), false);
+    });
+    const dec = items.listCardHtml(list, "en", {}, last);
+    const jan = items.listCardHtml(list, "en", {}, next);
+    const decEs = items.listCardHtml(list, "es", {}, last);
+    const janEs = items.listCardHtml(list, "es", {}, next);
+    cash.forEach((item) => {
+      assert.match(dec, new RegExp(item.en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      assert.match(decEs, new RegExp(item.es.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      assert.equal(jan.includes(item.en), false);
+      assert.equal(janEs.includes(item.es), false);
+    });
+    assert.match(jan, /Kipsu|HotelKey|uniform|Uniforme|gafete|correo/);
+    const open = {};
+    list.items.forEach((item) => {
+      if (items.isCashChecklistItem(item)) return;
+      const row = { done: true, value: 1, text: "None", photo: "data:image/jpeg;base64,xx" };
+      open[items.itemKey(item)] = row;
+    });
+    assert.equal(items.canComplete(list, open, next), true);
+    assert.equal(items.canComplete(list, open, last), false);
+    assert.equal(list.items.length, shift === "AM" ? 44 : shift === "PM" ? 30 : 34);
+  });
+  assert.equal(items.shownOn({ en: "Log into Kipsu, respond to all guest messages, and keep it open", es: "Inicia sesión en Kipsu, responde todos los mensajes de huéspedes y mantenlo abierto" }, next), true);
+  assert.equal(items.shownOn("Count drawer", last), true);
+  assert.equal(items.shownOn("Count drawer", next), false);
+  assert.equal(items.shownOn("Count in Cash Drawer ($300) Post into Quore. You are responsible for the cash drawer, let manager know if the drawer is not at $300 at the beginning of your shift.", next), false);
+  assert.equal(items.shownOn("Count out Cash Drawer to $300. If you have a drop include cashier close report within drop envelope.", next), false);
+  assert.equal(items.shownOn("Ensure FD Keys and Visionline Program Key are in Cash Drawer.", next), true);
+  assert.equal(items.shownOn("AR / cash audit", next), true);
+  assert.equal(items.shownOn("Auditoría de cuentas por cobrar y caja", next), true);
+  assert.equal(items.shownOn({ en: "Count the bank and confirm the starting amount in the Staff Portal", es: "Cuente la caja (fondo) y confirme el monto inicial en el Staff Portal" }, next), true);
+  assert.equal(items.shownOn({ en: "Do the cash drop in the Staff Portal and record any over/short", es: "Haga el depósito de efectivo en el Staff Portal y registre cualquier sobrante o faltante" }, next), true);
+  assert.equal(items.isCashChecklistItem({ en: "Notify a manager when opening the last box of keys", es: "Avisa a un gerente al abrir la última caja de llaves" }), false);
+  const sql = fs.readFileSync(path.join(__dirname, "../supabase/manual/20261201_cash_checklist_through.sql"), "utf8");
+  assert.match(sql, /2026-12-31/);
+  assert.match(sql, /MSPWE/);
+  assert.match(sql, /front_desk/);
+  assert.doesNotMatch(sql, /delete from|drop table|drop column|truncate/i);
+  assert.doesNotMatch(sql, /active\s*=\s*true/i);
+  assert.match(sql, /Do not apply/);
 });

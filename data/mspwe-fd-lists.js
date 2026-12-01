@@ -24,7 +24,8 @@
         "count": "start",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 3,
@@ -254,7 +255,8 @@
         "count": "end",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 39,
@@ -312,12 +314,14 @@
         "count": "start",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 3,
         "en": "If the drawer is not $300 at the start of shift, notify a manager immediately",
-        "es": "Si la caja no tiene $300 al inicio del turno, avisa a un gerente de inmediato"
+        "es": "Si la caja no tiene $300 al inicio del turno, avisa a un gerente de inmediato",
+        "through": "2026-12-31"
       },
       {
         "n": 4,
@@ -447,7 +451,8 @@
         "count": "end",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 23,
@@ -456,7 +461,8 @@
         "type": "amount",
         "count": "drop",
         "photo": "if_positive",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 24,
@@ -529,7 +535,8 @@
         "count": "start",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 3,
@@ -538,7 +545,8 @@
         "type": "amount",
         "count": "drop",
         "photo": "if_positive",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 4,
@@ -718,7 +726,8 @@
         "count": "end",
         "expected": 300,
         "photo": "required",
-        "required": true
+        "required": true,
+        "through": "2026-12-31"
       },
       {
         "n": 34,

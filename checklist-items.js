@@ -1,6 +1,9 @@
 /* Interactive checklist items for HotelHQ.
    Every step has a checkbox. Count, amount, and note steps also take a
    typed entry. Cash drops over $0 also need a photo.
+   Cash handling steps stay on a checklist through 2026-12-31 and are
+   left off checklists dated 2027-01-01 or later. The steps stay in the
+   template, and saved answers stay on the run.
    Demo keeps answers on this device. Live writes checklist_runs.results
    through the existing save/sync path. Each save stores who and when. */
 (function (root) {
@@ -121,6 +124,62 @@
       if (ok) done++;
     }
     return { done: done, open: items.length - done, total: items.length, complete: items.length > 0 && done === items.length };
+  }
+  var CASH_THROUGH = "2026-12-31";
+
+  function itemBlob(item) {
+    if (item == null) return "";
+    if (typeof item === "string") return item;
+    if (Array.isArray(item)) return itemBlob(item[0]);
+    if (typeof item === "object") {
+      return [item.en, item.es, item.label].filter(function (v) {
+        return v != null && typeof v !== "object";
+      }).join("\n");
+    }
+    return String(item);
+  }
+  function isCashChecklistItem(item) {
+    if (!item) return false;
+    var low = itemBlob(item).toLowerCase();
+    if (/count the bank|staff portal|cuente la caja \(fondo\)|haga el dep[oó]sito/.test(low)) return false;
+    if (/ar\s*\/\s*cash audit/.test(low) || /auditor[ií]a de cuentas por cobrar/.test(low)) return false;
+    if (/\bkeys?\b/.test(low) && /cash drawer/.test(low) && !/count|drop/.test(low)) return false;
+    if (typeof item === "object" && !Array.isArray(item) && item.type === "amount" && (item.count === "start" || item.count === "end" || item.count === "drop")) return true;
+    if (/cash drawer/.test(low)) return true;
+    if (/\bcount drawer\b/.test(low)) return true;
+    if (/cash drop/.test(low)) return true;
+    if (/drop overages/.test(low)) return true;
+    if (/drawer is not \$300/.test(low)) return true;
+    if (/dep[oó]sito de efectivo/.test(low)) return true;
+    if (/cuenta la caja|cuente la caja|deja la caja/.test(low)) return true;
+    if (/caja no tiene \$300/.test(low)) return true;
+    if (/deposita los sobrantes/.test(low)) return true;
+    return false;
+  }
+  function throughDate(item) {
+    if (item && typeof item === "object" && !Array.isArray(item) && item.through) {
+      var explicit = String(item.through).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+    }
+    if (isCashChecklistItem(item)) return CASH_THROUGH;
+    return "";
+  }
+  function shownOn(item, date) {
+    var through = throughDate(item);
+    if (!through) return true;
+    var day = String(date || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return true;
+    return day <= through;
+  }
+  function listDay(list, date) {
+    if (date) return String(date).slice(0, 10);
+    var raw = list && (list.work_date || list.run_date || list.date);
+    if (raw) return String(raw).slice(0, 10);
+    return todayIso();
+  }
+  function activeItems(list, date) {
+    var day = listDay(list, date);
+    return ((list && list.items) || []).filter(function (item) { return shownOn(item, day); });
   }
   function countKinds(items) {
     var out = { checkbox: 0, number: 0, text: 0, amount: 0, photo: 0, photoFlag: 0 };
@@ -300,13 +359,18 @@
     return html;
   }
 
-  function listCardHtml(list, lang, results) {
+  function listCardHtml(list, lang, results, date) {
     if (!list) return "";
     lang = lang || langNow();
     var es = lang === "es";
+    var day = listDay(list, date);
     results = results || list.results || {};
-    var counts = tally(list.items, results);
-    var left = missing(list.items, results);
+    var visible = (list.items || []).map(function (item, i) {
+      return { item: item, i: i };
+    }).filter(function (row) { return shownOn(row.item, day); });
+    var visItems = visible.map(function (row) { return row.item; });
+    var counts = tally(visItems, results);
+    var left = missing(visItems, results);
     var title = es ? (list.name_es || list.name_en || list.name) : (list.name_en || list.name);
     var head = "<h3>" + esc(title) + "</h3><small>" +
       esc(counts.done + "/" + counts.total + (es ? " hechas" : " done")) + "</small>";
@@ -317,8 +381,8 @@
         ? (left.length === 1 ? " paso necesita una marca, una cifra o una foto" : " pasos necesitan una marca, una cifra o una foto")
         : (left.length === 1 ? " step still needs a check, a figure, or a photo" : " steps still need a check, a figure, or a photo"))) + "</p>";
     }
-    var rows = (list.items || []).map(function (item, i) {
-      return rowHtml(list, item, i, results[itemKey(item)] || results[item && item.en], { lang: lang });
+    var rows = visible.map(function (row) {
+      return rowHtml(list, row.item, row.i, results[itemKey(row.item)] || results[row.item && row.item.en], { lang: lang });
     }).join("");
     return '<div class="card span-all ck-card" id="mspweFdList-' + esc(list && list.id != null ? list.id : "x") + '">' + head + rows + "</div>";
   }
@@ -466,23 +530,24 @@
       redraw();
     });
   }
-  function canComplete(list, results) {
-    return tally(list && list.items, results || (list && list.results) || {}).complete;
+  function canComplete(list, results, date) {
+    return tally(activeItems(list, date), results || (list && list.results) || {}).complete;
   }
   function usesStrictComplete(list) {
     return ((list && list.items) || []).some(function (it) {
       return it && (it.required === true || (it.type && it.type !== "checkbox") || it.photo);
     });
   }
-  function runComplete(list, results) {
+  function runComplete(list, results, date) {
     results = results || (list && list.results) || {};
-    if (!usesStrictComplete(list)) {
+    var active = activeItems(list, date);
+    if (!usesStrictComplete({ items: active })) {
       return Object.keys(results).some(function (key) {
         var raw = results[key];
         return raw === true || (raw && raw.done);
       });
     }
-    return canComplete(list, results);
+    return tally(active, results).complete;
   }
 
   var api = {
@@ -501,6 +566,12 @@
     missing: missing,
     tally: tally,
     countKinds: countKinds,
+    CASH_THROUGH: CASH_THROUGH,
+    isCashChecklistItem: isCashChecklistItem,
+    throughDate: throughDate,
+    shownOn: shownOn,
+    listDay: listDay,
+    activeItems: activeItems,
     loadResults: loadResults,
     saveResults: saveResults,
     resultOf: resultOf,

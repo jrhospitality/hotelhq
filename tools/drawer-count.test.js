@@ -79,17 +79,23 @@ test("variances stay flagged in-app until a leader marks them reviewed", () => {
 });
 
 test("the staff card shows typed-amount boxes for the shift, in both languages", () => {
-  const html = dc.staffCardHtml(fd, "Night Audit", [], "en");
+  const html = dc.staffCardHtml(fd, "Night Audit", [], "en", { date: "2026-12-31" });
   assert.equal((html.match(/inputmode="decimal"/g) || []).length, 3);
   assert.match(html, /Expected \$300\.00/);
-  assert.match(dc.staffCardHtml(fd, "AM", [], "es"), /Cuenta de caja/);
+  assert.match(dc.staffCardHtml(fd, "AM", [], "es", { date: "2026-12-31" }), /Cuenta de caja/);
+  assert.equal(dc.staffCardHtml(fd, "Night Audit", [], "en", { date: "2027-01-01" }), "");
+  assert.equal(dc.itemsFor("PM", "2026-12-31").length, 3);
+  assert.equal(dc.itemsFor("PM", "2027-01-01").length, 0);
+  const history = dc.logCardHtml(gm, [row("290", dc.ITEMS.PM[0])], "en");
+  assert.match(history, /Cash count log/);
+  assert.match(history, /2026-11-27/);
 });
 
 test("live mode shows nothing until someone is signed in, then amount items call log_cash_count", () => {
   globalThis.HOTELHQ_CONFIG = { mode: "live" };
   try {
     assert.equal(dc.homeHtml(), "");
-    const card = dc.staffCardHtml(fd, "AM", [], "en", { live: true });
+    const card = dc.staffCardHtml(fd, "AM", [], "en", { live: true, date: "2026-12-31" });
     assert.equal(card.includes("EXAMPLE"), false);
     assert.match(card, /inputmode="decimal"/);
     const item = { type: "amount", expected: 300, count: "start", en: "Start-of-shift drawer count", es: "Cuenta de caja al inicio del turno", n: 2 };
