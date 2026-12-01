@@ -14,8 +14,8 @@ const root = path.join(__dirname, "..");
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
     [8, "AM", 44],
-    [9, "PM", 30],
-    [10, "Night Audit", 34]
+    [9, "PM", 31],
+    [10, "Night Audit", 35]
   ]);
   const am = lists.byShift("AM").items[1];
   assert.equal(am.n, 2);
@@ -27,6 +27,23 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   const text = lists.lists().map((list) => list.items.map((item) => item.en).join("\n")).join("\n");
   assert.equal(/email the agm/i.test(text), false);
   assert.match(lists.byShift("AM").name_en, /Front Desk Shift Success List - AM/);
+  const amList = lists.byShift("AM");
+  assert.equal(amList.items.some((item) => item.n === 12), false);
+  assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
+  assert.match(amList.items.find((item) => item.n === 13).en, /low-fund/);
+  assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
+  assert.equal(amList.items[amList.items.length - 1].n, 45);
+  lists.lists().forEach((list) => {
+    const added = list.items.filter((item) => item.en === "Print emergency reports");
+    assert.equal(added.length, 1);
+    assert.equal(added[0].es, "Imprimir reportes de emergencia");
+    assert.equal(added[0], list.items[list.items.length - 1]);
+  });
+  assert.equal(lists.byShift("PM").items[lists.byShift("PM").items.length - 1].n, 31);
+  assert.equal(lists.byShift("Night Audit").items[lists.byShift("Night Audit").items.length - 1].n, 35);
+  const picked = lists.pickResults(amList, [{ id: 8, results: { "n:1": { done: true } } }], {});
+  assert.equal(picked["n:1"].done, true);
+  assert.deepEqual(lists.pickResults(amList, [], { "n:3": { done: true } })["n:3"].done, true);
 });
 
 test("a person sees only the Golden Valley front desk list assigned to them", () => {

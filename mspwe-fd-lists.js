@@ -138,11 +138,29 @@
     if (OLD_NAMES.indexOf(item.grp) >= 0) return false;
     return true;
   }
+  function pickResults(list, liveRows, stored) {
+    var id = Number(list && list.id);
+    var live = (liveRows || []).filter(function (row) { return row && Number(row.id) === id; })[0];
+    if (live && live.results && typeof live.results === "object") return live.results;
+    if (list && list.results && typeof list.results === "object" && Object.keys(list.results).length) return list.results;
+    if (stored && typeof stored === "object") return stored;
+    return {};
+  }
+  function alignLive(list) {
+    var official = byId(list && list.id);
+    if (!official || !official.items) return list;
+    list.items = official.items;
+    if (official.shift) list.shift = official.shift;
+    return list;
+  }
   function cardHtml(list, lang) {
     if (!list) return "";
     var CI = root.ChecklistItems;
     if (CI && CI.listCardHtml) {
-      return CI.listCardHtml(list, lang || "en", CI.loadResults(list));
+      var liveRows = [];
+      try { if (typeof D === "function") liveRows = D().sbLists || []; } catch (e) {}
+      var stored = CI.loadResults ? CI.loadResults(list) : null;
+      return CI.listCardHtml(list, lang || "en", pickResults(list, liveRows, stored));
     }
     var es = lang === "es";
     var title = es ? list.name_es : list.name_en;
@@ -165,6 +183,8 @@
     assignedShift: assignedShift,
     assignedId: assignedId,
     forViewer: forViewer,
+    pickResults: pickResults,
+    alignLive: alignLive,
     showLiveList: showLiveList,
     canSeeAllChecklists: canSeeAllChecklists,
     homeCardsHtml: homeCardsHtml,
@@ -194,6 +214,7 @@
       if (typeof S === "undefined" || S.hotel !== "MSPWE" || typeof D !== "function") return prevCard();
       var viewer = viewerNow();
       var saved = D().sbLists;
+      (saved || []).forEach(alignLive);
       D().sbLists = (saved || []).filter(function (list) { return showLiveList(list, viewer); });
       try { return prevCard(); } finally { D().sbLists = saved; }
     };
@@ -222,12 +243,20 @@
       var prevRender = render;
       render = function () {
         try {
-          if (typeof S !== "undefined" && S.tab === "check" && !canSeeAllChecklists(viewerNow())) S.tab = "home";
+          if (typeof S !== "undefined" && !canSeeAllChecklists(viewerNow())) {
+            var desk = viewerNow();
+            var fd = desk.role === "Front Desk" || desk.role === "front_desk";
+            if (S.tab === "check" || (fd && (S.tab === "ckhub" || S.tab === "walk"))) S.tab = "home";
+          }
         } catch (e) {}
         var out = prevRender.apply(this, arguments);
         try {
           if (!canSeeAllChecklists(viewerNow()) && typeof document !== "undefined" && document.querySelectorAll) {
             document.querySelectorAll("[onclick*=\"go('check')\"]").forEach(function (el) { el.remove(); });
+            var desk = viewerNow();
+            if (desk.role === "Front Desk" || desk.role === "front_desk") {
+              document.querySelectorAll("[onclick*=\"go('ckhub')\"],[onclick*=\"go('walk')\"]").forEach(function (el) { el.remove(); });
+            }
           }
         } catch (e2) {}
         return out;

@@ -62,6 +62,8 @@ test("the Checklists page that lists every template is limited to GM, AGM, and C
   assert.match(src, /t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists\(\)/);
   assert.match(src, /!canSeeAllChecklists\(\)\)t=t.filter\(x=>x!="check"\)/);
   assert.match(src, /!canSeeAllChecklists\(\)\)n=n.filter\(x=>x!="check"\)/);
+  assert.match(src, /role==="Front Desk"\|\|role==="front_desk"\)t=t\.filter\(x=>x!="ckhub"&&x!="walk"\)/);
+  assert.match(src, /t==="ckhub"\|\|t==="walk"\|\|t==="gmc"/);
   const listsSrc = fs.readFileSync(path.join(__dirname, "../mspwe-fd-lists.js"), "utf8");
   assert.match(listsSrc, /homeCardsHtml/);
   assert.match(listsSrc, /No checklist is assigned for today/);
