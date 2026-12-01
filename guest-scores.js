@@ -598,9 +598,9 @@ function fillScores(n, pct) {
     (rows || []).forEach(function (row) {
       var kind = row && row.periodKind;
       if (!kind || PERIOD_KINDS.indexOf(kind) >= 0) return;
-      if (kind === "wave" || kind === "trailing" || kind === "rolling" || kind === "t6") extra[kind] = 1;
+      if (kind === "ytd" || kind === "wave" || kind === "trailing" || kind === "rolling" || kind === "t6") extra[kind] = 1;
     });
-    ["trailing", "rolling", "t6", "wave"].forEach(function (kind) {
+    ["ytd", "trailing", "rolling", "t6", "wave"].forEach(function (kind) {
       if (extra[kind]) kinds.push(kind);
     });
     return kinds;

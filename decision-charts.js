@@ -350,6 +350,12 @@
       noteEn: "Month to date, Medallia top-box 8–10. The line is the goal. The floor is 80.",
       noteEs: "Mes a la fecha, caja alta Medallia 8–10. La línea es la meta. El piso es 80."
     };
+    if (!demoNow() && root.FeedFreshness && FeedFreshness.isStaleFor && FeedFreshness.isStaleFor("guest_survey", hotel)) {
+      title.noteEn = "";
+      title.noteEs = "";
+      title.body = FeedFreshness.noteFor ? FeedFreshness.noteFor("guest_survey", hotel, lang) : "";
+      return panel(title);
+    }
     var bundle = root.GuestScores && GuestScores.currentBundle ? GuestScores.currentBundle() : null;
     if (bundle && bundle.origin === "loading") return loadingPanel(title);
     var model = scorePoints(bundle && bundle.periods, hotel, root.GuestScores);
