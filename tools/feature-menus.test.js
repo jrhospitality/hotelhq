@@ -13,7 +13,11 @@ function on(map) {
 
 test("shuttle is shared by MSPAM and MSPMS and follows the switch", () => {
   const ids = ["home", "shut", "parking", "meetings", "winter", "gscores"];
-  assert.deepEqual(menus.filterIds(ids, "Front Desk", "MSPWE", on({})), ["home", "parking", "meetings", "winter", "gscores"]);
+  assert.deepEqual(menus.filterIds(ids, "Front Desk", "MSPWE", on({})), ["home", "parking", "meetings", "gscores"]);
+  assert.equal(menus.menuAllows("winter", "Front Desk", "MSPWE", on({})), false);
+  assert.equal(menus.menuAllows("winter", "Night Audit", "MSPWE", on({})), false);
+  assert.equal(menus.menuAllows("winter", "GM", "MSPWE", on({})), true);
+  assert.equal(menus.menuAllows("winter", "Maintenance", "MSPWE", on({})), true);
   assert.equal(menus.menuAllows("shut", "Front Desk", "MSPAM", on({})), true);
   assert.equal(menus.menuAllows("shut", "Shuttle Driver", "MSPMS", on({ "MSPMS|shuttle": false })), false);
   assert.equal(menus.menuAllows("shut", "GM", "MSPAM", on({})), true);

@@ -41,6 +41,7 @@
   }
   function menuAllows(id, role, hotel, featureOn) {
     role = norm(role);
+    if ((id === "winter" || SCREEN[id] === "winter") && (role === "Front Desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit")) return false;
     if (id === "capture") return CAPTURE.indexOf(role) >= 0;
     var feature = SCREEN[id];
     if (!feature) return true;

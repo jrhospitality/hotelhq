@@ -8,7 +8,7 @@
   var TZ = "America/Chicago";
   var ACK_KEY = "jrportal_fd_brief_acks_v1";
   var ELITE = /\b(diamond|titanium|ambassador|platinum|globalist|spire|lifetime|elite)\b/i;
-  var KINDS = ["notes", "requests", "vips", "meetings", "groups", "shuttle", "ooo", "weather", "events"];
+  var KINDS = ["notes", "vips", "meetings", "groups", "shuttle", "ooo", "weather", "events"];
   var LABELS = {
     title: ["Daily briefing", "Informe diario"],
     notes: ["Shift notes", "Notas de turno"],
@@ -16,7 +16,6 @@
     meetings: ["Meeting rooms", "Salones"],
     groups: ["Groups", "Grupos"],
     shuttle: ["Shuttle runs", "Viajes de shuttle"],
-    requests: ["Arrival requests", "Solicitudes de llegada"],
     ooo: ["Out of order", "Fuera de servicio"],
     weather: ["Weather", "Clima"],
     events: ["Events", "Eventos"],
@@ -24,7 +23,6 @@
     markNotes: ["Mark notes read", "Marcar notas leídas"],
     openNotes: ["Open notes", "Abrir notas"],
     openMeet: ["Meetings", "Reuniones"],
-    openReq: ["Open requests", "Ver solicitudes"],
     inHouse: ["In house", "En casa"],
     arriving: ["Arriving", "Llegan hoy"],
     example: ["EXAMPLE", "EJEMPLO"],
@@ -202,7 +200,6 @@
       });
     }
     push("notes", input.notes);
-    push("requests", input.requests);
     push("vips", input.vips);
     push("meetings", input.meetings);
     push("groups", input.groups);
@@ -212,38 +209,6 @@
     push("events", input.events);
     return out;
   }
-  function fromGuestRequests(model) {
-    var G = root.GuestRequests;
-    if (!model) return [];
-    var cards = G && G.arrivalCards ? G.arrivalCards(model) : [];
-    return cards.map(function (card) {
-      var acked = G && G.isCardAcknowledged ? G.isCardAcknowledged(card, model.acks) : false;
-      var label = (card.items || []).map(function (it) { return it.text; }).filter(Boolean).join(" · ");
-      var lineText = "Rm " + (card.room || "—") + (label ? " · " + label : "");
-      var by = "";
-      var at = "";
-      if (acked) {
-        (card.items || []).forEach(function (it) {
-          (it.lines || []).forEach(function (line) {
-            if (by) return;
-            (model.acks || []).forEach(function (ack) {
-              if (by) return;
-              if (String(ack.requestId) === String(line.id) && ack.contentHash === line.contentHash) {
-                by = ack.acknowledgedName || "";
-                at = ack.acknowledgedAt || "";
-              }
-            });
-          });
-        });
-      }
-      return item("gr-" + card.id, lineText, {
-        room: card.room,
-        unread: !acked,
-        ack: acked ? { by: by, at: at } : null,
-        example: !!card.example
-      });
-    });
-  }
   function openCount(secs) {
     return (secs || []).reduce(function (n, sec) { return n + (Number(sec.count) || 0); }, 0);
   }
@@ -251,7 +216,7 @@
     var lib = fold();
     var open = (sec.open || []).map(function (row) {
       var meta = [row.time, row.by, row.eliteTier, row.role].filter(Boolean).join(" · ");
-      var ackBtn = sec.id === "notes" || sec.id === "requests" ? "" :
+      var ackBtn = sec.id === "notes" ? "" :
         '<button type="button" class="btn2 fdb-ack" data-id="' + esc(row.id) + '" onclick="HHQFdBrief.ack(this.getAttribute(\'data-id\'))">' +
         esc(tx(lang, "ack")) + "</button>";
       var ex = row.example ? ' <span class="ex">' + esc(tx(lang, "example")) + "</span>" : "";
@@ -293,9 +258,6 @@
     if ((secs || []).some(function (s) { return s.id === "meetings"; })) {
       actions += '<button type="button" class="btn2" onclick="go(\'meetings\')">' + esc(tx(lang, "openMeet")) + "</button>";
     }
-    if ((secs || []).some(function (s) { return s.id === "requests" && s.count; })) {
-      actions += '<button type="button" class="btn2" onclick="go(\'greq\')">' + esc(tx(lang, "openReq")) + "</button>";
-    }
     var bar = actions ? '<div class="fdb-actions">' + actions + "</div>" : "";
     return '<section class="hhq-fd-brief" id="hhqFdBrief"><div class="fdb-hd"><h3>' +
       esc(tx(lang, "title")) + "</h3>" +
@@ -313,8 +275,7 @@
     sections: sections,
     openCount: openCount,
     cardHtml: cardHtml,
-    chicagoYmd: chicagoYmd,
-    fromGuestRequests: fromGuestRequests
+    chicagoYmd: chicagoYmd
   };
   root.HHQFdBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -379,6 +340,12 @@
   function collectNotes() {
     var notes = [];
     try { notes = (typeof D === "function" && D().notes) || []; } catch (e) { notes = []; }
+    if (!demoUi()) notes = notes.filter(function (note) {
+      if (!note) return false;
+      if (note.ex || note.example) return false;
+      if (/\(EX\)/.test(String(note.by || ""))) return false;
+      return true;
+    });
     var readMap = {};
     try {
       if (root.HHQNotes && HHQNotes.model) {
@@ -402,8 +369,9 @@
     var Meetings = root.Meetings;
     if (!Meetings) return [];
     try {
-      var state = Meetings.currentState ? Meetings.currentState() : (Meetings.buildDemo ? Meetings.buildDemo(new Date().toISOString()) : null);
-      if (!state) return [];
+      var state = Meetings.currentState ? Meetings.currentState() : null;
+      if (!state && demoUi() && Meetings.buildDemo) state = Meetings.buildDemo(new Date().toISOString());
+      if (!state || (!demoUi() && state.origin === "example")) return [];
       var list = Meetings.liveBookings ? Meetings.liveBookings(state, hotel, day) : (Meetings.dayEvents ? Meetings.dayEvents(state, hotel, day) : []);
       return list.map(function (b) {
         var room = "";
@@ -425,7 +393,7 @@
     if (!pool[hotel]) return [];
     try {
       var state = null;
-      if (!demoUi() && liveShuttle.length) return liveShuttle.slice();
+      if (!demoUi()) return liveShuttle.slice();
       state = Shuttle.buildDemo ? Shuttle.buildDemo(new Date().toISOString()) : null;
       if (!state) return [];
       return Shuttle.runsFor(state, day).map(function (run, i) {
@@ -444,20 +412,6 @@
         return item("sh-" + i + "-" + (slot.departAt || i), line, { example: true });
       });
     } catch (e2) { return []; }
-  }
-  function collectRequests(hotel) {
-    var G = root.GuestRequests;
-    if (!G) return [];
-    try {
-      var model = null;
-      if (G.currentModel) model = G.currentModel(hotel);
-      else if (demoUi() && G.demoModel) model = G.demoModel(hotel, chicagoYmd());
-      if (!model) return [];
-      return fromGuestRequests(model).map(function (row) {
-        row.line = String(row.line || "").replace(/^Rm /, L("Rm", "Hab.") + " ");
-        return row;
-      });
-    } catch (e) { return []; }
   }
   function collectOoo(hotel) {
     var F = root.FeedFreshness;
@@ -509,7 +463,6 @@
       meetings: meetings,
       groups: extra.groups,
       shuttle: collectShuttle(hotel, day),
-      requests: collectRequests(hotel),
       ooo: collectOoo(hotel),
       weather: extra.weather,
       events: extra.events

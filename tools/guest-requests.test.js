@@ -233,8 +233,7 @@ test("migration is additive, hotel-scoped, and keeps the device-token ingest", (
   assert.match(qp, /visibilitychange/);
   assert.match(qp, /qpListen/);
   const brief = fs.readFileSync(path.join(root, "fd-daily-briefing.js"), "utf8");
-  assert.match(brief, /Arrival requests/);
-  assert.match(brief, /fromGuestRequests/);
+  assert.doesNotMatch(brief, /Arrival requests|fromGuestRequests|collectRequests/);
   assert.match(sql, /hotelkey_reservation_request_acks_select/);
   assert.match(sql, /private\.my_hotels\(\)/);
 });

@@ -193,15 +193,27 @@
     }));
   }
 
+  function deskSurface() {
+    var role = "";
+    var auth = "";
+    try { role = S.role || ""; } catch (e) { role = ""; }
+    try { auth = typeof authRole === "function" ? (authRole() || "") : ""; } catch (e2) { auth = ""; }
+    function desk(r) { return r === "Front Desk" || r === "Night Audit" || r === "Night Auditor" || r === "night_audit"; }
+    return desk(role) || desk(auth);
+  }
   function hub() {
-    var w = winterTally();
-    var due = w.due ? H(B("Due ", "Vence ")) + H(w.due) : H(B("Due Nov 5", "Vence el 5 de nov"));
-    var assign = w.assign ? H(B("Assigned ", "Asignada ")) + H(w.assign) : H(B("Assigned Oct 15", "Asignada el 15 de oct"));
-    var html = '<h2>✅ ' + H(B("Checklists", "Listas")) + '</h2><p><small>' + H(B("One list for daily work, the winter season, the property walk, room inspections, and deep cleans.", "Una lista para el día, la temporada de invierno, el recorrido, las inspecciones y las limpiezas profundas.")) + '</small></p>';
+    var desk = deskSurface();
+    var w = desk ? null : winterTally();
+    var due = w && w.due ? H(B("Due ", "Vence ")) + H(w.due) : H(B("Due Nov 5", "Vence el 5 de nov"));
+    var assign = w && w.assign ? H(B("Assigned ", "Asignada ")) + H(w.assign) : H(B("Assigned Oct 15", "Asignada el 15 de oct"));
+    var intro = desk
+      ? H(B("One list for daily work, the property walk, room inspections, and deep cleans.", "Una lista para el día, el recorrido, las inspecciones y las limpiezas profundas."))
+      : H(B("One list for daily work, the winter season, the property walk, room inspections, and deep cleans.", "Una lista para el día, la temporada de invierno, el recorrido, las inspecciones y las limpiezas profundas."));
+    var html = '<h2>✅ ' + H(B("Checklists", "Listas")) + '</h2><p><small>' + intro + '</small></p>';
     html += '<div class="ck-cards">';
     html += card(H(B("Daily", "Diaria")), H(B("Resets on its schedule. Done, N/A, notes, and photos sit on each line.", "Se reinicia según su calendario. Hecho, N/A, notas y fotos van en cada línea.")), dailyTally(), "go('check')");
     if (S.role === "GM" || (typeof tilesFor === "function" && tilesFor(S.role).indexOf("gmc") >= 0)) html += card(H(B("GM checklists", "Listas del GM")), H(B("Daily, weekly, and monthly.", "Diaria, semanal y mensual.")), gmTally(), "go('gmc')");
-    html += card("❄️ " + H(B("Winter", "Invierno")), assign + " · " + due + (w.optional ? " · " + H(B("Optional", "Opcional")) : "") + " · " + H(String(w.year || "")), w, "go('winter')");
+    if (!desk) html += card("❄️ " + H(B("Winter", "Invierno")), assign + " · " + due + (w.optional ? " · " + H(B("Optional", "Opcional")) : "") + " · " + H(String(w.year || "")), w, "go('winter')");
     html += card(H(B("Property walk", "Recorrido")), H(B("Weekly areas. An issue still opens a work order.", "Áreas de la semana. Un problema sigue abriendo una orden.")), walkTally(), "go('walk')");
     html += card(H(B("Room inspection", "Inspección")), H(B("Guestroom and area inspections stay on the inspect screen.", "Las inspecciones siguen en la pantalla de inspección.")), inspTally(), "go('insp')");
     html += card(H(B("Deep clean", "Limpieza profunda")), H(B("Cycle, assign, start, and done stay on this list.", "El ciclo, la asignación, el inicio y el hecho siguen aquí.")), deepTally(), "go('dc')");

@@ -107,8 +107,32 @@ test("home focus loads after the sales-lead rollup", () => {
   assert.ok(sales > 0 && focus > sales);
 });
 
-test("front desk home puts tips, sales leads, guest requests, and new request after alerts", () => {
-  assert.deepEqual(home.fdHomeOrder(), ["local_tips", "sales_leads", "guest_requests", "new_request"]);
+test("front desk home puts guest request, issues, and sales lead first", () => {
+  assert.deepEqual(home.fdHomeOrder(), ["guest_request", "guest_issues", "sales_lead", "local_tips", "guest_requests"]);
+  const actions = home.fdActionsHtml();
+  assert.match(actions, /id="hhqFdGuest"/);
+  assert.match(actions, /hhqFdGuest\(\)/);
+  assert.match(actions, /Guest request/);
+  assert.match(actions, /id="hhqFdIssues"/);
+  assert.match(actions, /go\('gi'\)/);
+  assert.match(actions, /Guest issues/);
+  assert.match(actions, /id="hhqFdSales"/);
+  assert.match(actions, /id="slCapture"/);
+  assert.match(actions, /slOpen\(\)/);
+  assert.match(actions, /Sales Lead/);
+  const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  assert.match(focus, /Solicitud de huésped/);
+  assert.match(focus, /Quejas de huéspedes/);
+  assert.match(focus, /Prospecto de ventas/);
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  assert.match(html, /"Front Desk":\["home","my","rooms","notes"\]/);
+  assert.doesNotMatch(html, /"Front Desk":\["[^"]*"sched"/);
+  assert.match(html, /S\.role==="Front Desk"&&t==="sched"\)return/);
+  assert.match(html, /if\(!exampleMode\(\)\)return \{source:"empty"/);
+  const guest = actions.indexOf("hhqFdGuest");
+  const issues = actions.indexOf("hhqFdIssues");
+  const sales = actions.indexOf("hhqFdSales");
+  assert.ok(guest < issues && issues < sales);
   assert.equal(home.isFrontDeskRole("Front Desk"), true);
   assert.equal(home.isFrontDeskRole("Night Audit"), true);
   assert.equal(home.isFrontDeskRole("Night Auditor"), true);
