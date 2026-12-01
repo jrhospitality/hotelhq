@@ -684,6 +684,18 @@
       historyHtml(model, hotel, now, lang) + banner + heldNote + coverageBlock(model, hotel, lang) +
       "<div class=\"na-chips\">" + chips + "</div>" + list + closed + "</section></div>";
   }
+  function dueExpectation(model, hotels, lang) {
+    var dues = (hotels || []).map(function (hotel) {
+      return (model && model.settings && model.settings[hotel]) || DEFAULT_DUE;
+    });
+    var line = tx(lang,
+      "GM and AGM complete this by " + fmtDue(DEFAULT_DUE, "en") + " each day (America/Chicago).",
+      "El GM y el AGM completan esto antes de las " + fmtDue(DEFAULT_DUE, "es") + " cada día (America/Chicago).");
+    if (dues.length === 1 && dues[0] && dues[0] !== DEFAULT_DUE) {
+      line += " " + tx(lang, "This hotel's due time is " + fmtDue(dues[0], "en") + ".", "La hora de este hotel es " + fmtDue(dues[0], "es") + ".");
+    }
+    return line;
+  }
   function homeCard(model, actor, lang) {
     lang = lang === "es" ? "es" : "en";
     var hotels = hotelsFor(actor && actor.role, actor && actor.hotel).filter(featureOn);
@@ -702,6 +714,7 @@
       rows.map(function (row) { return [esc(row.hotel), esc(cellStatus(row.status, lang)), esc(String(row.open)), esc(money(row.amount))]; })
     ) : "";
     return "<section class=\"na-home\" id=\"naHome\"><div class=\"na-line\"><h3>" + esc(tx(lang, "Night Audit", "Auditoría nocturna")) + "</h3><span class=\"na-badge na-st-" + status + "\">" + esc(badgeStatus(status, lang)) + "</span></div>" +
+      "<p class=\"na-due-note\">" + esc(dueExpectation(model, hotels, lang)) + "</p>" +
       "<p class=\"na-note\">" + esc(headline) + " · " + open + " " + esc(tx(lang, "open", "abiertos")) + " · " + esc(money(amount)) + "</p>" +
       tableHtml +
       "<button type=\"button\" class=\"btn na-wide\" id=\"naOpenBtn\" onclick=\"naOpen('" + (hotels.length === 1 ? hotels[0] : rows[0].hotel) + "')\">" + esc(tx(lang, "Open check-in", "Abrir revisión")) + "</button></section>";

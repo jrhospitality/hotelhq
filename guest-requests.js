@@ -733,6 +733,19 @@
     if (demoUi()) return cardHtml(demoModel(hotel, todayIso()), { example: true, lang: lang, actor: actor });
     return liveHomeHtml(actor, hotel, lang);
   }
+  function linkHtml(count, opts) {
+    opts = opts || {};
+    var lang = opts.lang === "es" ? "es" : "en";
+    var n = count == null || count === "" ? null : Number(count);
+    var countText = n == null || !isFinite(n)
+      ? tx(lang, "Open the list", "Abrir la lista")
+      : (n + " " + tx(lang, "unacknowledged", "sin confirmar"));
+    var example = opts.example ? "<span class=\"ex\">" + esc(tx(lang, "EXAMPLE", "EJEMPLO")) + "</span> " : "";
+    var note = opts.note ? "<small class=\"greq-stale\">" + esc(opts.note) + "</small>" : "";
+    return "<button type=\"button\" class=\"greq-link\" id=\"greqLink\" onclick=\"GuestRequests.openList()\">" +
+      "<span>" + example + esc(tx(lang, "Arrival requests", "Solicitudes de llegada")) + "</span>" +
+      "<b>" + esc(countText) + "</b>" + note + "</button>";
+  }
   function staleRequestCard(hotel, lang) {
     var F = root.FeedFreshness;
     if (!F || !F.isStaleFor || !F.isStaleFor("hotelkey_live", hotel)) return "";
@@ -917,6 +930,7 @@
     acknowledge: acknowledge,
     cardHtml: cardHtml,
     homeHtml: homeHtml,
+    linkHtml: linkHtml,
     demoUi: demoUi,
     payloadExample: payloadExample,
     todayIso: todayIso,
@@ -925,10 +939,38 @@
   root.GuestRequests = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 
+  function listOpen() { return !!root.__grListOpen; }
+  function homeLinkHtml() {
+    var actor = currentActor();
+    var hotel = viewHotel(actor);
+    if (!canSeeHome(actor.role) || !hotel) return "";
+    var lang = langNow();
+    var F = root.FeedFreshness;
+    if (!demoUi() && F && F.isStaleFor && F.isStaleFor("hotelkey_live", hotel)) {
+      var text = "";
+      if (F.staleNote && F.lastUpdatedFor) text = (F.staleNote(F.lastUpdatedFor("hotelkey_live", hotel), lang) || {}).text || "";
+      return linkHtml(null, { lang: lang, note: text });
+    }
+    if (demoUi()) return linkHtml(unackedCount(demoModel(hotel, todayIso())), { lang: lang, example: true });
+    ensureLive(hotel);
+    if (liveState !== "ready") return linkHtml(null, { lang: lang });
+    return linkHtml(unackedCount({ hotel: hotel, today: todayIso(), lines: liveLines, acks: liveAcks }), { lang: lang });
+  }
+  function homeSlotHtml() {
+    var actor = currentActor();
+    if (!canSeeHome(actor.role)) return "";
+    if (listOpen()) return homeHtml();
+    return homeLinkHtml();
+  }
+  api.homeSlotHtml = homeSlotHtml;
+  api.openList = function () {
+    root.__grListOpen = true;
+    try { if (typeof render === "function") render(); } catch (e) {}
+  };
   function paintCard() {
     if (typeof document === "undefined") return;
-    var current = document.getElementById("greqHome");
-    var html = homeHtml();
+    var current = document.getElementById("greqHome") || document.getElementById("greqLink");
+    var html = (current && current.id === "greqLink" && !listOpen()) ? homeLinkHtml() : homeHtml();
     if (!current || !html) {
       try { if (typeof render === "function") render(); } catch (e) {}
       return;
@@ -1030,7 +1072,10 @@
     ".greq-meta{margin:0 0 4px}.greq-label{margin:0;font-size:17px;font-weight:700}",
     ".greq-note-lab{display:block;font-size:14px;margin-top:8px}",
     ".greq-note-lab input{display:block;width:100%;min-height:44px;margin-top:4px;border:1px solid #d5dde6;border-radius:10px;padding:8px;font-size:16px}",
-    ".greq-ack{width:100%;min-height:48px;margin-top:8px}"
+    ".greq-ack{width:100%;min-height:48px;margin-top:8px}",
+    ".greq-link{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 8px;padding:12px 14px;border:1px solid #e2e6ec;border-left:4px solid #0c3d5c;border-radius:14px;background:#fff;color:#14202b;text-align:left;font:inherit}",
+    ".greq-link b{margin-left:auto;font-size:18px}",
+    ".greq-link small{display:block;color:#55606f;font-weight:650}"
   ].join("");
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);

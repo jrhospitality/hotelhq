@@ -174,3 +174,37 @@ test("the migration is additive, events are not writable by clients, and the buc
   assert.doesNotMatch(types, /drop table|delete from public\.|truncate/i);
   assert.match(fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8"), /Chargebacks\.homeHtml/);
 });
+
+test("the home card is a Concerto snapshot or a sign-in link, not the local dispute list", () => {
+  const card = cb.concertoHomeHtml("MSPWE", "en");
+  assert.match(card, /Not current, last updated Dec 1, 2026, 11:37 AM CT/);
+  assert.match(card, /IHG Concerto snapshot · YTD 2026/);
+  assert.match(card, />3<\/b> pending \(3 need a response\)/);
+  assert.match(card, /88 closed · 15 wins · 73 losses/);
+  assert.match(card, /Dec MTD closed: 0/);
+  assert.match(card, /https:\/\/me2\.ihgmerlin\.com\/web\/applications\/article\?id=91224381/);
+  assert.match(card, /Open Concerto in Merlin and sign in/);
+  assert.doesNotMatch(card, /\$/);
+  assert.doesNotMatch(card, /go\('chargebacks'\)/);
+  assert.doesNotMatch(card, /Example Guest/);
+  assert.doesNotMatch(card, /concerto\.ihg\.com/);
+  const other = cb.concertoHomeHtml("MSPAM", "en");
+  assert.match(other, /No Concerto summary is stored for this hotel/);
+  assert.match(other, /Open Concerto in Merlin and sign in/);
+  assert.doesNotMatch(other, /88 closed/);
+  assert.doesNotMatch(other, /\$/);
+  const portfolio = cb.concertoHomeHtml("", "en");
+  assert.match(portfolio, /No portfolio total is stored/);
+  assert.doesNotMatch(portfolio, /3 pending/);
+  assert.equal(cb.concertoSnapshot("MSPWE").pending, 3);
+  assert.equal(cb.concertoSnapshot("MSPWE").needResponse, 3);
+  assert.equal(cb.concertoSnapshot("MSPWE").closedYtd, 88);
+  assert.equal(cb.concertoSnapshot("MSPWE").winsYtd, 15);
+  assert.equal(cb.concertoSnapshot("MSPWE").lossesYtd, 73);
+  assert.equal(cb.concertoSnapshot("MSPWE").closedMtd, 0);
+  assert.equal(cb.concertoSnapshot("MSPAM"), null);
+  const src = fs.readFileSync(path.join(__dirname, "../chargebacks.js"), "utf8");
+  const homeFn = src.slice(src.indexOf("api.homeHtml"), src.indexOf("if (typeof M"));
+  assert.match(homeFn, /concertoHomeHtml/);
+  assert.doesNotMatch(homeFn, /homeSummary|go\('chargebacks'\)|localStorage/);
+});

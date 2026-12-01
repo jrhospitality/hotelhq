@@ -292,13 +292,51 @@ test("the GM daily briefing is placed above the Today row and stays visible in t
   const glance = fs.readFileSync(path.join(__dirname, "../glance-home.js"), "utf8");
   const brief = fs.readFileSync(path.join(__dirname, "../daily-briefing.js"), "utf8");
   assert.match(focus, /function placeGmBrief/);
-  assert.match(focus, /day\.insertAdjacentHTML\("beforebegin", html\)/);
+  assert.match(focus, /todayBox\.insertAdjacentHTML\("beforebegin", above\)/);
   assert.match(focus, /placeGmBrief\(top\)/);
   assert.match(focus, /role !== "GM" && role !== "AGM"/);
   assert.doesNotMatch(focus, /HHQBrief\.inlineHtml\) top\.insertAdjacentHTML\("beforeend"/);
   assert.doesNotMatch(glance, /#uxHero\.glance-on \.hhq-brief\{display:none/);
   assert.match(brief, /#uxHero\.hhq-home \.hhq-brief,#uxHero\.glance-on \.hhq-brief\{display:block!important\}/);
   assert.doesNotMatch(brief, /#uxHero\.glance-on \.hhq-brief:has\(#dbMissed\) \.hhq-brief-grid/);
+  assert.match(glance, /surface === "GM" \|\| surface === "AGM"/);
+});
+
+test("GM and AGM home order is briefing through labor, then the lower KPIs", () => {
+  assert.deepEqual(home.gmHomeOrder(), ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "dirty", "parking", "ar"]);
+  const snap = { occ: 50.4, adr: 93.97, arr: 12, dep: 9, dirty: 4, issues: 9, ooo: 2, oos: 1 };
+  const model = home.leaderKpiModel(home.todayModel("GM", snap));
+  assert.deepEqual(model.items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty"]);
+  assert.equal(home.todayModel("GM", snap).items.find((item) => item.en === "Open issues").go, "wo");
+  assert.equal(home.todayModel("Front Desk", snap).items.some((item) => item.en === "Open issues"), false);
+  const ooo = home.oooCardHtml({ ooo: 2, oos: 1 }, (tab) => tab === "rooms");
+  assert.match(ooo, /id="hhqOoo"/);
+  assert.match(ooo, /hhqOpenRooms\(\{tab:'rooms',filter:'ooo'\}\)/);
+  assert.match(ooo, /2 OOO · 1 OOS/);
+  assert.equal(home.oooCardHtml({ ooo: 1, oos: 0 }, () => false).includes("hhqOpenRooms"), false);
+  const gi = home.guestIssueCardHtml({ open: 2, due: 1 });
+  assert.match(gi, /onclick="go\('gi'\)"/);
+  assert.match(gi, />2<\/b>/);
+  assert.match(gi, /2 open · 1 due before checkout/);
+  assert.doesNotMatch(gi, /go\('wo'\)/);
+  const unknown = home.guestIssueCardHtml({ open: null });
+  assert.match(unknown, /Open the guest-issue log/);
+  assert.doesNotMatch(unknown, /<b>/);
+  assert.match(home.checklistLinkHtml(), /go\('gmc'\)/);
+  assert.match(home.checklistLinkHtml(), /Today&#39;s checklists/);
+  const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  const stack = focus.slice(focus.indexOf("function placeGmBrief"), focus.indexOf("function buildTop"));
+  const marks = ["HHQBrief.inlineHtml", "NightAudit.homeHtml", "DailyAssign.homeHtml", "oooCardHtml", "guestIssueCardHtml", "Chargebacks.homeHtml", "DailyLabor.homeHtml", "AccountsReceivable.homeHtml", "GuestRequests.homeSlotHtml", "hhqParkSlot"];
+  let at = -1;
+  marks.forEach((mark) => {
+    const found = stack.indexOf(mark);
+    assert.ok(found > at, mark);
+    at = found;
+  });
+  assert.match(focus, /!desk && !leader && window\.GuestRequests && GuestRequests\.homeHtml/);
+  assert.match(focus, /GuestRequests\.homeHtml\(\)/);
+  assert.match(focus, /isGmAgmHome\(\)/);
+  assert.match(focus, /leaderKpiModel\(model\)/);
 });
 
 

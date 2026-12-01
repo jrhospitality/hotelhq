@@ -643,6 +643,12 @@
       if (old) old.remove();
       return;
     }
+    var surface = alias(input.surfaceRole || input.authRole);
+    if (surface === "GM" || surface === "AGM") {
+      if (hero) hero.classList.remove("glance-on");
+      if (old) old.remove();
+      return;
+    }
     if (!hero) return;
     var auth = alias(input.authRole);
     var drilled = false;

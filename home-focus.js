@@ -3,7 +3,9 @@
    to show are omitted. On Front Desk (and Night Audit), a Daily Briefing card sits at the top after Today, above Local Tips. Local Tips, Sales
    Leads, Guest Requests, and New Request sit just after urgent alerts and
    any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
-   other roles. Nothing is removed from its own screen. */
+   other roles. GM and AGM home is briefing, night audit, today's checklists,
+   out of order, guest issues, chargebacks, labor, then occupancy through AR.
+   Nothing is removed from its own screen. */
 (function (root) {
   "use strict";
 
@@ -299,6 +301,49 @@
     return '<section class="card hhq-fd-go" id="hhqFdNewReq"><button type="button" class="btn" style="width:100%" onclick="if(window.HQ&&HQ.open)HQ.open()">' +
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
+  function gmHomeOrder() {
+    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "dirty", "parking", "ar"];
+  }
+  function leaderKpiModel(model) {
+    model = model || { items: [] };
+    var hide = { "Out of order": 1, "Open issues": 1 };
+    return {
+      noteEn: model.noteEn,
+      noteEs: model.noteEs,
+      note: model.note,
+      items: (model.items || []).filter(function (item) { return item && !hide[item.en]; })
+    };
+  }
+  function oooCardHtml(snap, canOpen) {
+    snap = snap || {};
+    var label = L("Out of order", "Fuera de servicio");
+    var allow = typeof canOpen === "function" ? canOpen : function () { return true; };
+    var inner = "<b>" + esc(outOfOrderText(snap.ooo, snap.oos)) + "</b><span>" + esc(label) + "</span>";
+    if (allow("rooms")) {
+      return "<button type=\"button\" class=\"hhq-ooo\" id=\"hhqOoo\" onclick=\"" + roomsOnclick({}) + "\" aria-label=\"" + esc(label) + "\">" + inner + "</button>";
+    }
+    return "<div class=\"hhq-ooo\" id=\"hhqOoo\">" + inner + "</div>";
+  }
+  function guestIssueCardHtml(counts) {
+    counts = counts || {};
+    var known = counts.open != null && counts.open !== "";
+    var open = known ? Number(counts.open) : null;
+    if (known && (!isFinite(open) || open < 0)) open = 0;
+    var due = Number(counts.due);
+    if (!isFinite(due) || due < 0) due = 0;
+    var example = counts.example ? "<span class=\"ex\">" + esc(L("EXAMPLE", "EJEMPLO")) + "</span> " : "";
+    var label = L("Guest issues", "Quejas de huéspedes");
+    var detail = !known
+      ? L("Open the guest-issue log", "Abrir el registro de quejas")
+      : (open + " " + L("open", "abiertas") + (due ? " · " + due + " " + L("due before checkout", "por salir") : ""));
+    var badge = known ? "<b>" + esc(String(open)) + "</b>" : "";
+    return "<button type=\"button\" class=\"hhq-gi\" id=\"hhqGi\" onclick=\"go('gi')\" aria-label=\"" + esc(label) + "\">" +
+      example + "<span>" + esc(label) + "</span>" + badge + "<small>" + esc(detail) + "</small></button>";
+  }
+  function checklistLinkHtml() {
+    return "<section class=\"card hhq-gm-check\" id=\"hhqGmChecks\"><h3>" + esc(L("Today's checklists", "Listas de hoy")) + "</h3>" +
+      "<button type=\"button\" class=\"btn\" onclick=\"go('gmc')\">" + esc(L("Open today's checklists", "Abrir las listas de hoy")) + "</button></section>";
+  }
 
 
   var ISSUE_TABS = { wo: 1, gi: 1 };
@@ -482,6 +527,11 @@
     isPtsSurface: isPtsSurface,
     fdTipsHtml: fdTipsHtml,
     fdNewRequestHtml: fdNewRequestHtml,
+    gmHomeOrder: gmHomeOrder,
+    leaderKpiModel: leaderKpiModel,
+    oooCardHtml: oooCardHtml,
+    guestIssueCardHtml: guestIssueCardHtml,
+    checklistLinkHtml: checklistLinkHtml,
     canOpenTab: canOpenTab,
     liveCanOpenTab: liveCanOpenTab,
     openIssues: openIssues,
@@ -1109,27 +1159,60 @@
     if (anchor) anchor.insertAdjacentHTML("afterend", html);
     else todayBox.insertAdjacentHTML("beforeend", html);
   }
+  function isGmAgmHome() {
+    var role = roleNow();
+    if (role !== "GM" && role !== "AGM") return false;
+    if (isFrontDeskRole(role)) return false;
+    if (corporatePortfolio()) return false;
+    return true;
+  }
+  function guestIssueCounts() {
+    var demo = true;
+    try {
+      if (typeof authMode !== "undefined" && authMode === "live") demo = false;
+      if (root.HOTELHQ_CONFIG && String(root.HOTELHQ_CONFIG.mode) === "live") demo = false;
+    } catch (e) { demo = true; }
+    if (typeof giOpen !== "function") return { open: null, due: 0, example: false };
+    var rows = [];
+    var dueRows = [];
+    try { rows = giOpen() || []; } catch (e2) { return { open: null, due: 0, example: false }; }
+    try { if (typeof giDue === "function") dueRows = giDue() || []; } catch (e3) { dueRows = []; }
+    function keep(list) {
+      return (list || []).filter(function (row) { return row && (demo || !row.ex); });
+    }
+    rows = keep(rows);
+    dueRows = keep(dueRows);
+    return {
+      open: rows.length,
+      due: dueRows.length,
+      example: !!(demo && rows.length && rows.every(function (row) { return row && row.ex; }))
+    };
+  }
   function placeGmBrief(top) {
-    if (!(window.HHQBrief && HHQBrief.inlineHtml)) return;
+    if (!top || !top.insertAdjacentHTML) return;
     var role = "";
     try { role = authRole() || ""; } catch (e) { role = ""; }
     if (role !== "GM" && role !== "AGM") return;
     if (corporatePortfolio()) return;
-    var html = HHQBrief.inlineHtml();
-    if (!html) return;
-    var todayBox = top && top.querySelector ? top.querySelector("#hhqToday") : null;
-    if (!todayBox) {
-      if (top && top.insertAdjacentHTML) top.insertAdjacentHTML("afterbegin", html);
-      return;
+    var brief = (window.HHQBrief && HHQBrief.inlineHtml) ? (HHQBrief.inlineHtml() || "") : "";
+    var audit = (window.NightAudit && NightAudit.homeHtml) ? (NightAudit.homeHtml() || "") : "";
+    var checks = (window.DailyAssign && DailyAssign.homeHtml) ? (DailyAssign.homeHtml() || "") : "";
+    if (!checks) checks = checklistLinkHtml();
+    var ooo = oooCardHtml(liveSnap(), liveCanOpenTab);
+    var gi = guestIssueCardHtml(guestIssueCounts());
+    var cb = (window.Chargebacks && Chargebacks.homeHtml) ? (Chargebacks.homeHtml() || "") : "";
+    var labor = (window.DailyLabor && DailyLabor.homeHtml) ? (DailyLabor.homeHtml() || "") : "";
+    var above = brief + audit + checks + ooo + gi + cb + labor;
+    var todayBox = top.querySelector ? top.querySelector("#hhqToday") : null;
+    if (above) {
+      if (todayBox) todayBox.insertAdjacentHTML("beforebegin", above);
+      else top.insertAdjacentHTML("afterbegin", above);
     }
-    var day = todayBox.querySelector(".hhq-day");
-    if (day) {
-      day.insertAdjacentHTML("beforebegin", html);
-      return;
-    }
-    var kpis = todayBox.querySelector(".hhq-kpis");
-    if (kpis) kpis.insertAdjacentHTML("beforebegin", html);
-    else todayBox.insertAdjacentHTML("beforeend", html);
+    var ar = (window.AccountsReceivable && AccountsReceivable.homeHtml) ? (AccountsReceivable.homeHtml() || "") : "";
+    var req = (window.GuestRequests && GuestRequests.homeSlotHtml) ? (GuestRequests.homeSlotHtml() || "") : "";
+    var below = "<div id=\"hhqParkSlot\"></div>" + ar + req;
+    if (todayBox) todayBox.insertAdjacentHTML("afterend", below);
+    else top.insertAdjacentHTML("beforeend", below);
   }
   function buildTop(hi, search) {
     var section = document.createElement("section");
@@ -1146,6 +1229,7 @@
         today.insertAdjacentHTML("beforeend", "<button type=\"button\" class=\"hhq-back\" onclick=\"hhqPortfolio()\">‹ " + esc(L("All hotels", "Todos los hoteles")) + "</button>");
       }
       var model = todayModel(S.role, liveSnap());
+      if (isGmAgmHome()) model = leaderKpiModel(model);
       today.insertAdjacentHTML("beforeend", "<p class=\"hhq-day\">" + esc(L("Today", "Hoy")) + "</p>" + kpiHtml(model));
     }
     if (search) today.appendChild(search);
@@ -1200,13 +1284,20 @@
       var shell = document.createElement("div");
       shell.id = "hhqFocus";
       var top = buildTop(hi, search);
+      var desk = isFrontDeskRole(S.role);
+      var leader = isGmAgmHome();
       if (window.StaffBanners && StaffBanners.homeHtml) {
         var banHtml = StaffBanners.homeHtml();
-        if (banHtml) top.insertAdjacentHTML("afterbegin", banHtml);
+        if (banHtml) {
+          if (leader) {
+            var banToday = top.querySelector("#hhqToday");
+            if (banToday) banToday.insertAdjacentHTML("afterbegin", banHtml);
+            else top.insertAdjacentHTML("afterbegin", banHtml);
+          } else top.insertAdjacentHTML("afterbegin", banHtml);
+        }
         try { if (StaffBanners.refresh) StaffBanners.refresh(); } catch (eBan) {}
       }
-      var desk = isFrontDeskRole(S.role);
-      if (!desk && window.GuestRequests && GuestRequests.homeHtml) {
+      if (!desk && !leader && window.GuestRequests && GuestRequests.homeHtml) {
         var reqHtml = GuestRequests.homeHtml();
         var todayBox = top.querySelector("#hhqToday");
         if (reqHtml && todayBox) {
@@ -1235,20 +1326,27 @@
         cluster.insertAdjacentHTML("beforeend", fdNewRequestHtml());
         top.appendChild(cluster);
       }
-      if (window.DailyAssign && DailyAssign.homeHtml) top.insertAdjacentHTML("beforeend", DailyAssign.homeHtml());
-      if (typeof canSeeAllChecklists === "function" && !canSeeAllChecklists() && window.MspweFdLists && MspweFdLists.homeCardsHtml) {
-        var ownLists = MspweFdLists.homeCardsHtml();
-        if (ownLists) top.insertAdjacentHTML("beforeend", ownLists);
+      if (leader) {
+        placeGmBrief(top);
+        if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());
+        if (window.HHQDone && HHQDone.homeHtml) top.insertAdjacentHTML("beforeend", HHQDone.homeHtml());
+        placeCapture(top);
+        if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
+      } else {
+        if (window.DailyAssign && DailyAssign.homeHtml) top.insertAdjacentHTML("beforeend", DailyAssign.homeHtml());
+        if (typeof canSeeAllChecklists === "function" && !canSeeAllChecklists() && window.MspweFdLists && MspweFdLists.homeCardsHtml) {
+          var ownLists = MspweFdLists.homeCardsHtml();
+          if (ownLists) top.insertAdjacentHTML("beforeend", ownLists);
+        }
+        if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());
+        if (window.HHQDone && HHQDone.homeHtml) top.insertAdjacentHTML("beforeend", HHQDone.homeHtml());
+        if (window.AccountsReceivable && AccountsReceivable.homeHtml) top.insertAdjacentHTML("beforeend", AccountsReceivable.homeHtml());
+        if (window.Chargebacks && Chargebacks.homeHtml) top.insertAdjacentHTML("beforeend", Chargebacks.homeHtml());
+        if (window.NightAudit && NightAudit.homeHtml) top.insertAdjacentHTML("beforeend", NightAudit.homeHtml());
+        placeCapture(top);
+        if (window.DailyLabor && DailyLabor.homeHtml) top.insertAdjacentHTML("beforeend", DailyLabor.homeHtml());
+        if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
       }
-      if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());
-      if (window.HHQDone && HHQDone.homeHtml) top.insertAdjacentHTML("beforeend", HHQDone.homeHtml());
-      if (window.AccountsReceivable && AccountsReceivable.homeHtml) top.insertAdjacentHTML("beforeend", AccountsReceivable.homeHtml());
-      if (window.Chargebacks && Chargebacks.homeHtml) top.insertAdjacentHTML("beforeend", Chargebacks.homeHtml());
-      if (window.NightAudit && NightAudit.homeHtml) top.insertAdjacentHTML("beforeend", NightAudit.homeHtml());
-      placeCapture(top);
-      if (window.DailyLabor && DailyLabor.homeHtml) top.insertAdjacentHTML("beforeend", DailyLabor.homeHtml());
-      if (window.GuestComments && GuestComments.homeHtml) top.insertAdjacentHTML("beforeend", GuestComments.homeHtml());
-      placeGmBrief(top);
       var pair = document.createElement("div");
       pair.className = "hhq-pair";
       pair.id = "hhqPair";
@@ -1286,6 +1384,14 @@
       app.insertBefore(shell, app.firstChild);
       kids.forEach(function (el) {
         if (!el.parentNode || el === shell || el.id === "hhqFocus") return;
+        if (leader && el.id === "pkHome") {
+          var slot = document.getElementById("hhqParkSlot");
+          if (slot) { slot.replaceWith(el); return; }
+        }
+        if (leader && /tab:'gi'/.test((el.getAttribute && el.getAttribute("onclick")) || "")) {
+          el.remove();
+          return;
+        }
         if (el === hero) {
           [].slice.call(hero.querySelectorAll(".ux-sec")).forEach(function (node) { node.remove(); });
           if (!(hero.textContent || "").replace(/\s+/g, "").length) { hero.remove(); return; }
@@ -1317,6 +1423,8 @@
         if (isQuiet(el)) { el.remove(); return; }
         body.appendChild(wrap(el));
       });
+      var parkSlot = document.getElementById("hhqParkSlot");
+      if (parkSlot && !parkSlot.childNodes.length) parkSlot.remove();
     } finally { folding = false; }
   }
   function tidy() {
@@ -1414,6 +1522,10 @@
     ".hhq-stat div,.hhq-slim div{background:var(--surface-2,#f7f8fa);border:1px solid var(--line,#e6e8ee);border-radius:12px;padding:12px 8px}",
     ".hhq-stat small{display:block;margin-top:4px;color:var(--muted,#5c6570);font-size:12px;font-weight:650}",
     ".hhq-slim{margin-top:8px}",
+    ".hhq-ooo,.hhq-gi{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 8px;padding:12px 14px;border:1px solid var(--line,#e6e8ee);border-radius:14px;background:#fff;color:inherit;text-align:left;font:inherit;box-shadow:0 1px 2px rgba(16,24,40,.06)}",
+    ".hhq-ooo b,.hhq-gi b{margin-left:auto;font-size:22px}",
+    ".hhq-gi small{color:#55606f;font-weight:650}",
+    ".hhq-gm-check{margin:0 0 8px}",
     ".hhq-fd-shortcuts{display:flex;flex-direction:column;gap:8px;margin:8px 0}",
     ".hhq-fd-shortcuts .hhq-fd-go{margin:0;padding:10px 12px;background:var(--surface,#fff);border:1px solid var(--line,#e6e8ee);border-radius:12px}",
     ".hhq-fd-shortcuts .hhq-fd-go .btn{width:100%;min-height:48px;font-weight:800}",

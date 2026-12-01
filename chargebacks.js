@@ -191,6 +191,49 @@
   function isGm(role) {
     return role === "GM" || role === "AGM" || role === "gm" || role === "agm";
   }
+  var CONCERTO_ARTICLE = "https://me2.ihgmerlin.com/web/applications/article?id=91224381";
+  var CONCERTO_SNAPSHOTS = {
+    MSPWE: {
+      hotel: "MSPWE",
+      capturedLabel: "Dec 1, 2026, 11:37 AM CT",
+      capturedLabelEs: "1 dic 2026, 11:37 a.m. CT",
+      year: 2026,
+      month: "Dec",
+      monthEs: "dic",
+      pending: 3,
+      needResponse: 3,
+      closedYtd: 88,
+      winsYtd: 15,
+      lossesYtd: 73,
+      closedMtd: 0
+    }
+  };
+  function concertoSnapshot(hotel) {
+    return CONCERTO_SNAPSHOTS[hotel] || null;
+  }
+  function concertoHomeHtml(hotel, lang) {
+    lang = lang === "es" ? "es" : "en";
+    var snap = concertoSnapshot(hotel);
+    var link = "<a class=\"cb-concerto\" href=\"" + CONCERTO_ARTICLE + "\" target=\"_blank\" rel=\"noopener noreferrer\">" +
+      esc(tx(lang, "Open Concerto in Merlin and sign in", "Abre Concerto en Merlin e inicia sesión")) + "</a>";
+    var title = "<h3>" + esc(tx(lang, "Chargebacks", "Contracargos")) + "</h3>";
+    if (!snap) {
+      var empty = hotel
+        ? tx(lang, "No Concerto summary is stored for this hotel.", "No hay un resumen de Concerto guardado para este hotel.")
+        : tx(lang, "Sign in to Concerto for each hotel. No portfolio total is stored.", "Entra a Concerto en cada hotel. No hay un total de portafolio guardado.");
+      return "<section class=\"cb-concerto-card\" id=\"cbHome\">" + title + "<p>" + esc(empty) + "</p>" + link + "</section>";
+    }
+    var note = tx(lang,
+      "Not current, last updated " + snap.capturedLabel,
+      "No está al día, última actualización " + snap.capturedLabelEs);
+    return "<section class=\"cb-concerto-card\" id=\"cbHome\">" + title +
+      "<p class=\"cb-asof\">" + esc(note) + "</p>" +
+      "<p class=\"cb-src\">" + esc(tx(lang, "IHG Concerto snapshot · YTD " + snap.year, "Corte de IHG Concerto · año " + snap.year)) + "</p>" +
+      "<p><b>" + snap.pending + "</b> " + esc(tx(lang, "pending", "pendientes")) + " (" + snap.needResponse + " " + esc(tx(lang, "need a response", "necesitan respuesta")) + ")</p>" +
+      "<p>" + snap.closedYtd + " " + esc(tx(lang, "closed", "cerrados")) + " · " + snap.winsYtd + " " + esc(tx(lang, "wins", "ganados")) + " · " + snap.lossesYtd + " " + esc(tx(lang, "losses", "perdidos")) + "</p>" +
+      "<p>" + esc(tx(lang, snap.month + " MTD closed", snap.monthEs + " MTD cerrados")) + ": " + snap.closedMtd + "</p>" +
+      link + "</section>";
+  }
   function canSee(role) { return isGm(role) || isCorporate(role); }
   function statusById(id) {
     for (var i = 0; i < STATUSES.length; i++) if (STATUSES[i].id === id) return STATUSES[i];
@@ -575,7 +618,10 @@
     setDetails: setDetails,
     canSee: canSee,
     isCorporate: isCorporate,
-    isGm: isGm
+    isGm: isGm,
+    CONCERTO_ARTICLE: CONCERTO_ARTICLE,
+    concertoSnapshot: concertoSnapshot,
+    concertoHomeHtml: concertoHomeHtml
   };
   root.Chargebacks = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -874,16 +920,14 @@
   api.homeHtml = function () {
     var actor = actorNow();
     if (!canSee(actor.role)) return "";
-    var rows = visible(modelNow().disputes, actor);
+    var hotel = actor.hotel || "";
     if (isCorporate(actor.role)) {
-      var sum = totals(rows);
-      return '<button type="button" class="cb-home" onclick="go(\'chargebacks\')"><span>' + esc(L("Chargebacks", "Contracargos")) + '</span><b>' + money(sum.open) + '</b><small>' + esc(L("Open across hotels", "Abiertas en los hoteles")) + "</small></button>";
+      hotel = "";
+      try {
+        if (typeof S !== "undefined" && S.hhqDrill && S.hotel) hotel = S.hotel;
+      } catch (e) { hotel = ""; }
     }
-    var card = homeSummary(rows, actor.hotel, todayIso());
-    var label = card.tone === "open"
-      ? L("Open disputes", "Disputas abiertas")
-      : L("Due soon or overdue", "Por vencer o vencidas");
-    return '<button type="button" class="cb-home cb-' + card.tone + '" onclick="go(\'chargebacks\')"><span>' + esc(L("Chargebacks", "Contracargos")) + '</span><b class="cb-badge">' + card.badge + '</b><small>' + esc(label) + "</small></button>";
+    return concertoHomeHtml(hotel, langNow());
   };
 
   if (typeof M !== "undefined") M.chargebacks = ["💳", "Chargebacks"];
@@ -903,6 +947,11 @@
 
   var css = document.createElement("style");
   css.textContent = [
+    ".cb-concerto-card{display:block;width:100%;margin:0 0 8px;padding:12px 14px;border:0;border-radius:14px;background:#fff;color:#14202b;border-left:4px solid #0c3d5c;box-shadow:0 1px 2px rgba(16,24,40,.06);text-align:left}",
+    ".cb-concerto-card h3{margin:0 0 6px;font-size:18px}",
+    ".cb-concerto-card p{margin:4px 0}",
+    ".cb-asof{font-weight:750}",
+    ".cb-concerto{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-weight:800}",
     ".cb-home{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:8px 0;padding:12px 14px;border:0;border-radius:14px;background:#fff;color:#14202b;border-left:4px solid #0c3d5c;box-shadow:0 1px 2px rgba(16,24,40,.06);text-align:left;font-size:17px}",
     ".cb-home b{margin-left:auto;font-size:22px;color:#0c3d5c}",
     ".cb-home small{display:none}",
