@@ -100,7 +100,6 @@
       for (var k = 0; k < tokens.length; k++) {
         if (AMBIENT_WORDS.indexOf(tokens[k].word) < 0) continue;
         if (tokens[k].sentence === here.sentence) return true;
-        if (Math.abs(k - index) <= 3) return true;
       }
       return false;
     }

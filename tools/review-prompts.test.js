@@ -204,6 +204,21 @@ test("ambient outside noise is not a ticket, and hotel noise still is", () => {
   }), []);
   assert.equal(airport.ticket, true);
   assert.equal(airport.followup, "apologize");
+  var shortAirport = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 7,
+    scale: 10,
+    comment: "Great location near the airport. Loud neighbors all night."
+  }), []);
+  assert.equal(shortAirport.ticket, true);
+  assert.equal(shortAirport.followup, "apologize");
+  var shortStreet = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 8,
+    scale: 10,
+    comment: "On the street. The TV was loud."
+  }), []);
+  assert.equal(shortStreet.ticket, true);
   var streetTv = rp.suggest(survey({
     scoreKind: "overall",
     score: 8,
