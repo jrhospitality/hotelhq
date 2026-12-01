@@ -65,6 +65,7 @@ test("navy sidebar hotel text stays light while the sign-in card keeps dark ink"
     /#side \.sb-top \.hotel-kicker,\s*#side \.sb-top \.hotel-switch \.login-lab,\s*#side \.sb-top \.hotel-empty,\s*#side \.sb-top #roleLabel\{\s*color:#d7e3ef;\s*\}/
   );
   assert.match(css, /#side \.sb-top \.hotel-now b\{color:#fff\}/);
+  assert.match(css, /#app \.kp button\{min-height:68px!important/);
   const html = read("index.html");
   assert.match(html, /"Current hotel":"Hotel actual"/);
   assert.match(html, /"Switch hotel":"Cambiar hotel"/);

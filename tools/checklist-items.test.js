@@ -177,6 +177,7 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(src, /white-space:normal/);
   assert.match(src, /\.ck-compact-main\{[^}]*display:flex/);
   assert.match(src, /prefers-reduced-motion:reduce/);
+  assert.match(src, /ck-celebrate-mark" data-keep-emoji/);
   const cardFn = src.slice(src.indexOf("function listCardHtml"), src.indexOf("function liveLists"));
   assert.equal(cardFn.includes("celebrate"), false);
 });

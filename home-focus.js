@@ -1656,7 +1656,7 @@
     ".hhq-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}",
     "#hhqFocus .ux-act{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;width:100%;background:#fff;color:#14365d;border:0;border-radius:12px;min-height:76px;padding:10px;box-shadow:0 1px 3px #0001;text-align:left}",
     "#hhqFocus .ux-act .chev{display:none}",
-    "#hhqFocus .ux-act .ic{font-size:22px}",
+    "#hhqFocus .ux-act .ic{width:28px;height:28px;font-size:22px}",
     "#hhqFocus .ux-act small{display:block;color:#55606f;font-weight:600}",
     "#hhqFocus .ux-act.pri{background:#14365d;color:#fff}",
     "#hhqFocus .ux-act.pri small{color:#e7eef8}",

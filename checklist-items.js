@@ -569,7 +569,7 @@
       var top = 42 + (i % 2) * 6;
       dots += '<span class="ck-dot" style="left:' + left + "%;top:" + top + "%;background:" + colors[i] + ";animation-delay:" + (i * 0.06) + 's"></span>';
     }
-    node.innerHTML = '<div class="ck-celebrate-card"><span class="ck-celebrate-mark" aria-hidden="true">✓</span><p>' +
+    node.innerHTML = '<div class="ck-celebrate-card"><span class="ck-celebrate-mark" data-keep-emoji aria-hidden="true">✓</span><p>' +
       esc(copy.title) + "</p><small>" + esc(copy.note) + "</small></div>" + dots;
     document.body.appendChild(node);
     setTimeout(function () { if (node.parentNode) node.remove(); }, 2200);

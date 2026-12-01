@@ -140,7 +140,7 @@ nav button{min-height:60px;font-size:12px}
 .ux-acts{display:grid;gap:8px}
 .ux-act{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;color:#1c1f26;border:1px solid #e6e8ee;border-radius:12px;padding:10px 12px;min-height:56px;font-size:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
 .ux-act.pri{background:#3b5bdb;color:#fff;border-color:#3b5bdb}
-.ux-act .ic{font-size:24px}.ux-act span:nth-child(2){flex:1}.ux-act small{display:block;font-weight:400;opacity:.85;font-size:13px}.ux-act .chev{font-size:24px;opacity:.7}
+.ux-act .ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;font-size:22px;line-height:1}.ux-act .ic svg,.ux-act .ic .i{width:22px;height:22px}.ux-act span:nth-child(2){flex:1}.ux-act small{display:block;font-weight:400;opacity:.85;font-size:13px}.ux-act .chev{font-size:24px;opacity:.7}
 .ux-sec{margin:8px 2px;color:#55606f;font-size:14px;text-transform:uppercase;letter-spacing:.5px}
 .ux-top{position:sticky;top:64px;z-index:4;display:flex;align-items:center;gap:8px;background:#f3f5f9;padding:6px 0;margin-bottom:6px}
 .pgbar.ux-sticky{position:sticky;top:64px;z-index:4;background:#f3f5f9;display:flex;align-items:center;gap:8px}.pgbar.ux-sticky h2{flex:1;margin:0}.ux-srch{margin-left:auto}

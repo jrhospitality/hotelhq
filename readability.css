@@ -191,6 +191,8 @@ body.is-login .card.login{
 }
 .login .lang button,.login .sites button,.hotel-hits button,.pin-eye,.login-go{min-height:48px;font-size:17px}
 .login-go{grid-column:1 / -1;width:100%;margin-top:8px;background:#0c3d5c;color:#fff;font-weight:750}
+/* #app .btn {min-height:44px!important} would squash the Sign in key. */
+#app .kp button{min-height:68px!important;line-height:1}
 .pin-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pin-head .login-lab{margin-bottom:0}
 .pin-eye{
