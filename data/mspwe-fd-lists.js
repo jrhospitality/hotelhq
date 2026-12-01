@@ -42,11 +42,6 @@
         "required": true
       },
       {
-        "n": 5,
-        "en": "Log into Kipsu, respond to all guest messages, and keep it open",
-        "es": "Inicia sesión en Kipsu, responde todos los mensajes de huéspedes y mantenlo abierto"
-      },
-      {
         "n": 6,
         "en": "Log into Concerto: review guest scores, survey feedback, follow-ups, and IHG Rewards enrollments",
         "es": "Inicia sesión en Concerto: revisa calificaciones de huéspedes, comentarios de encuestas, seguimientos e inscripciones a IHG Rewards"
@@ -325,11 +320,6 @@
         "es": "Inicia sesión en el correo de recepción y revísalo durante todo el turno"
       },
       {
-        "n": 5,
-        "en": "Log into Kipsu, respond to guest messages, and keep it open",
-        "es": "Inicia sesión en Kipsu, responde los mensajes de huéspedes y mantenlo abierto"
-      },
-      {
         "n": 6,
         "en": "Read the HotelHQ Shift Notes and start the PM shift note",
         "es": "Lee las Notas de turno en HotelHQ y empieza la nota del turno PM"
@@ -542,18 +532,13 @@
       },
       {
         "n": 4,
-        "en": "Log into systems: HotelKey, FD Email, Kipsu, and Concerto",
-        "es": "Inicia sesión en los sistemas: HotelKey, correo de recepción, Kipsu y Concerto"
+        "en": "Log into systems: HotelKey, FD Email, and Concerto",
+        "es": "Inicia sesión en los sistemas: HotelKey, correo de recepción y Concerto"
       },
       {
         "n": 5,
         "en": "Read the HotelHQ Shift Notes and add updates throughout the shift",
         "es": "Lee las Notas de turno en HotelHQ y agrega novedades durante el turno"
-      },
-      {
-        "n": 6,
-        "en": "Monitor Kipsu and respond to guest requests within 5 minutes whenever possible",
-        "es": "Vigila Kipsu y responde las solicitudes de huéspedes en menos de 5 minutos siempre que sea posible"
       },
       {
         "n": 7,
