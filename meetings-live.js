@@ -128,6 +128,8 @@
       cleanupTaskId: row.cleanup_task_id ? String(row.cleanup_task_id) : "",
       setupTaskId: row.setup_task_id ? String(row.setup_task_id) : "",
       gmOverride: !!row.gm_override,
+      createdBy: row.created_by ? String(row.created_by) : "",
+      createdByName: String(row.booked_by_name || "").trim(),
       example: false
     };
   }
@@ -209,6 +211,7 @@
   }
   function rpcError(error) {
     var msg = String((error && (error.message || error.details)) || "");
+    if (/one room/i.test(msg)) return "oneroom";
     if (/conflict/i.test(msg)) return "conflict";
     if (/not allowed/i.test(msg)) return "role";
     if (/unknown hotel/i.test(msg)) return "hotel";
@@ -220,6 +223,46 @@
     if (/time/i.test(msg)) return "time";
     if (/contact/i.test(msg)) return "contact";
     return "save";
+  }
+  function placeRoom(state, room, id) {
+    var hotel = (room && room.hotel) || (state && state.hotel) || "";
+    var next = emptyState(hotel);
+    next.bookings = (state && state.bookings) ? state.bookings.slice() : [];
+    next.tasks = (state && state.tasks) ? state.tasks.slice() : [];
+    next.settings = (state && state.settings) ? state.settings : {};
+    next.rooms = ((state && state.rooms) || []).filter(function (row) { return row && !row.example; });
+    if (id == null || id === "" || !room) return next;
+    var saved = {
+      id: String(id),
+      hotel: room.hotel || hotel,
+      name: room.name,
+      capacity: Number(room.capacity) || 0,
+      styles: Array.isArray(room.styles) ? room.styles.slice() : [],
+      active: room.active !== false,
+      example: false
+    };
+    next.rooms = next.rooms.filter(function (row) { return String(row.id) !== saved.id; });
+    next.rooms.push(saved);
+    return next;
+  }
+  function applyFetch(hotel, roomsRes, bookingsRes, tasksRes, settingsRes, prev) {
+    var roomsErr = !!(roomsRes && roomsRes.error);
+    var bookErr = !!(bookingsRes && bookingsRes.error);
+    if (roomsErr && bookErr) return { ok: false, state: prev && prev.hotel === hotel ? prev : emptyState(hotel) };
+    var state = buildState(
+      hotel,
+      roomsErr ? [] : ((roomsRes && roomsRes.data) || []),
+      bookErr ? [] : ((bookingsRes && bookingsRes.data) || []),
+      (tasksRes && tasksRes.data) || [],
+      (settingsRes && settingsRes.data) || []
+    );
+    if (roomsErr && prev && prev.hotel === hotel) {
+      state.rooms = (prev.rooms || []).filter(function (room) { return room && !room.example; });
+    }
+    if (bookErr && prev && prev.hotel === hotel) state.bookings = (prev.bookings || []).slice();
+    state.rooms = (state.rooms || []).filter(function (room) { return room && !room.example; });
+    state.bookings = (state.bookings || []).filter(function (booking) { return booking && !booking.example; });
+    return { ok: true, state: state };
   }
   function paint(briefingToo) {
     try {
@@ -257,11 +300,15 @@
       var bookings = rows[1] || {};
       var tasks = rows[2] || {};
       var settings = rows[3] || {};
-      if (rooms.error || bookings.error) {
-        if (!keep) live.state = "error";
+      var applied = applyFetch(hotel, rooms, bookings, tasks, settings, keep ? live.data : null);
+      if (!applied.ok) {
+        if (!keep) {
+          live.state = "error";
+          live.data = emptyState(hotel);
+        }
         live.message = "save";
       } else {
-        live.data = buildState(hotel, rooms.data || [], bookings.data || [], tasks.data || [], settings.data || []);
+        live.data = applied.state;
         live.state = "ready";
         live.message = "";
       }
@@ -364,9 +411,14 @@
           p_styles: input.styles || [],
           p_active: input.active !== false
         }).then(function (res) {
-          if (res.error) return { ok: false, error: "save" };
+          if (res.error) return { ok: false, error: rpcError(res.error) };
+          var savedId = res.data;
+          var base = live.data && live.data.hotel === input.hotel ? live.data : emptyState(input.hotel);
+          live.hotel = input.hotel;
+          live.data = placeRoom(base, input, savedId);
+          live.state = "ready";
           loadLive(input.hotel, true);
-          return { ok: true, id: res.data };
+          return { ok: true, id: savedId == null ? "" : String(savedId) };
         }, function () { return { ok: false, error: "save" }; });
       },
       saveSettings: function (input) {
@@ -414,6 +466,8 @@
       mapRoom: mapRoom,
       mapBooking: mapBooking,
       buildState: buildState,
+      placeRoom: placeRoom,
+      applyFetch: applyFetch,
       bookingArgs: bookingArgs,
       rpcError: rpcError
     };

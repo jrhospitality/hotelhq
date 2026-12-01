@@ -163,6 +163,14 @@
     "That room is already booked for this time, including setup and teardown.": "Esa sala ya está reservada a esta hora, incluido el montaje y el desmontaje.",
     "Add a meeting room to start booking.": "Agrega una sala de reuniones para empezar a reservar.",
     "The GM can add meeting rooms.": "El gerente general puede agregar salas de reuniones.",
+    "Golden Valley has one meeting room. Add it to start booking.": "Golden Valley tiene una sala de reuniones. Agrégala para empezar a reservar.",
+    "The GM adds Golden Valley's one meeting room.": "El gerente general agrega la única sala de reuniones de Golden Valley.",
+    "Add the meeting room": "Agregar la sala",
+    "This hotel has one meeting room.": "Este hotel tiene una sala de reuniones.",
+    "Golden Valley already has its meeting room.": "Golden Valley ya tiene su sala de reuniones.",
+    "Add booking": "Agregar reserva",
+    "Booked by": "Reservó",
+    "Not recorded": "No está registrado",
     "Sign in to see meeting rooms.": "Entra para ver las salas de reuniones.",
     "Enter a shorter contact name, or leave it blank.": "Escribe un contacto más corto, o déjalo en blanco.",
     "No meetings this day.": "No hay reuniones este día.",
@@ -353,7 +361,9 @@
     return t("Tentative", lang);
   }
   function roomById(state, id) {
-    return (state.rooms || []).filter(function (room) { return room.id === id; })[0] || null;
+    var key = String(id == null ? "" : id);
+    if (!key) return null;
+    return (state.rooms || []).filter(function (room) { return room && String(room.id) === key; })[0] || null;
   }
   function dayKey(hotel, date) { return hotel + "|" + date; }
   function defaultSettings(hotel) { return { hotel: hotel, dayAlertHour: 6 }; }
@@ -551,7 +561,7 @@
     if (!mine || booking.status === "cancelled") return [];
     return (state.bookings || []).filter(function (other) {
       if (!other || other.id === ignoreId || other.id === booking.id) return false;
-      if (other.hotel !== booking.hotel || other.roomId !== booking.roomId) return false;
+      if (other.hotel !== booking.hotel || String(other.roomId) !== String(booking.roomId)) return false;
       if (other.status === "cancelled") return false;
       var win = blockWindow(other);
       if (!win) return false;
@@ -643,7 +653,7 @@
     return {
       id: input.id || base.id || "",
       hotel: input.hotel || base.hotel || "",
-      roomId: input.roomId || "",
+      roomId: String(input.roomId || base.roomId || ""),
       status: STATUSES.indexOf(input.status) >= 0 ? input.status : "tentative",
       groupName: String(input.groupName || "").trim(),
       contactName: String(input.contactName == null ? (base.contactName || "") : input.contactName).trim().slice(0, 80),
@@ -683,7 +693,9 @@
       cleanupTaskId: base.cleanupTaskId || "",
       setupTaskId: base.setupTaskId || "",
       gmOverride: !!base.gmOverride,
-      example: !!base.example
+      example: !!base.example,
+      createdBy: input.createdBy || base.createdBy || "",
+      createdByName: String(input.createdByName || base.createdByName || "").trim().slice(0, 120)
     };
   }
   function saveBooking(state, input, actor, roster) {
@@ -745,6 +757,10 @@
   function saveRoom(state, input, actor) {
     if (!actor || !canConfigure(actor.role)) return { ok: false, error: "role", state: state };
     if (!hotelOk(actor, input.hotel)) return { ok: false, error: "hotel", state: state };
+    if (input.hotel === "MSPWE" && !input.id && isLiveState(state)) {
+      var taken = (state.rooms || []).some(function (room) { return room && room.hotel === "MSPWE"; });
+      if (taken) return { ok: false, error: "oneroom", state: state };
+    }
     var name = String(input.name || "").trim();
     var capacity = Math.round(Number(input.capacity) || 0);
     var styles = (input.styles || []).filter(function (id) { return !!STYLE_OK[id]; });
@@ -763,7 +779,7 @@
     };
     var found = false;
     next.rooms = (next.rooms || []).map(function (row) {
-      if (row.id !== room.id) return row;
+      if (!row || String(row.id) !== String(room.id)) return row;
       found = true;
       room.example = row.example;
       return room;
@@ -960,7 +976,8 @@
       hour: "Enter an hour from 0 to 11.",
       conflict: "That room is already booked for this time, including setup and teardown.",
       contact: "Enter a shorter contact name, or leave it blank.",
-      save: "Could not save."
+      save: "Could not save.",
+      oneroom: "Golden Valley already has its meeting room."
     };
     return t(map[code] || map.save, lang);
   }
@@ -1054,8 +1071,50 @@
   }
   function dayEvents(state, hotel, date, roomId) {
     return (state.bookings || []).filter(function (booking) {
-      return booking.hotel === hotel && booking.date === date && (!roomId || booking.roomId === roomId);
+      return booking.hotel === hotel && booking.date === date && (!roomId || String(booking.roomId) === String(roomId));
     }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+  }
+  function activeRooms(state, hotel) {
+    return (state.rooms || []).filter(function (room) {
+      return room && String(room.hotel) === String(hotel) && room.active !== false;
+    });
+  }
+  function soleRoom(state, hotel) {
+    var rooms = activeRooms(state, hotel);
+    return rooms.length === 1 ? rooms[0] : null;
+  }
+  function roomStyle(room) {
+    var styles = (room && room.styles) || [];
+    if (styles.indexOf("boardroom") >= 0) return "boardroom";
+    return styles[0] || "boardroom";
+  }
+  function emptyRoomsCopy(hotel, role, lang) {
+    if (hotel === "MSPWE") {
+      return t(canConfigure(role) ? "Golden Valley has one meeting room. Add it to start booking." : "The GM adds Golden Valley's one meeting room.", lang);
+    }
+    return t(canConfigure(role) ? "Add a meeting room to start booking." : "The GM can add meeting rooms.", lang);
+  }
+  function addRoomButton(hotel, role, lang) {
+    if (!canConfigure(role)) return "";
+    var label = hotel === "MSPWE" ? "Add the meeting room" : "Add room";
+    return "<p><button type=\"button\" class=\"btn\" id=\"mtAddRoom\" onclick=\"mtRooms()\">" + esc(t(label, lang)) + "</button></p>";
+  }
+  function bookerName(booking, lang) {
+    var name = booking && String(booking.createdByName || "").trim();
+    return name || t("Not recorded", lang);
+  }
+  function roomChoice(id) {
+    return { screen: "cal", view: id ? "month" : "day", roomId: id ? String(id) : "" };
+  }
+  function roomControl(rooms, booking, lang) {
+    if (rooms.length === 1) {
+      var only = rooms[0];
+      return "<input type=\"hidden\" id=\"mtRoomPick\" value=\"" + esc(only.id) + "\">" +
+        "<p id=\"mtRoomLocked\"><b>" + esc(t("Room", lang)) + "</b><br>" + esc(only.name) + "</p>";
+    }
+    return field(t("Room", lang), "<select id=\"mtRoomPick\">" + rooms.map(function (item) {
+      return "<option value=\"" + esc(item.id) + "\"" + (String(item.id) === String(booking.roomId) ? " selected" : "") + ">" + esc(item.name) + "</option>";
+    }).join("") + "</select>");
   }
   function renderBeo(state, booking, opts) {
     var lang = opts.lang;
@@ -1079,6 +1138,7 @@
       "<p class=\"mt-" + esc(booking.status) + "\">" + esc(statusLabel(booking.status, lang)) + "</p>" +
       "<div class=\"mt-k\">" +
       "<p><b>" + esc(t("Group or company", lang)) + "</b><br>" + esc(booking.groupName) + "</p>" +
+      "<p id=\"mtBooker\"><b>" + esc(t("Booked by", lang)) + "</b><br>" + esc(bookerName(booking, lang)) + "</p>" +
       "<p><b>" + esc(t("Contact", lang)) + "</b><br>" + esc(booking.contactName || t("No contact", lang)) + "</p>" +
       "<p><b>" + esc(t("On-site phone", lang)) + "</b><br>" + esc(booking.phone ? fmtPhone(booking.phone) : t("No on-site phone", lang)) + "</p>" +
       "<p><b>" + esc(t("Room", lang)) + "</b><br>" + esc(room ? room.name : "") + "</p>" +
@@ -1101,7 +1161,11 @@
   function renderEdit(state, booking, opts) {
     var lang = opts.lang;
     var hotel = booking.hotel;
-    var rooms = (state.rooms || []).filter(function (room) { return room.hotel === hotel && room.active; });
+    var rooms = activeRooms(state, hotel);
+    if (!rooms.length) {
+      return "<div id=\"mtNeedRoom\" class=\"mt-empty\"><p>" + esc(emptyRoomsCopy(hotel, opts.actor.role, lang)) + "</p>" +
+        addRoomButton(hotel, opts.actor.role, lang) + "</div>";
+    }
     var room = roomById(state, booking.roomId) || rooms[0];
     var styles = room ? room.styles : [];
     var bill = canBill(opts.actor.role);
@@ -1126,9 +1190,7 @@
       field(t("Group or company", lang), "<input id=\"mtGroup\" maxlength=\"80\" value=\"" + esc(booking.groupName) + "\">") +
       field(t("Contact", lang) + " (" + t("Optional", lang) + ")", "<input id=\"mtContact\" maxlength=\"80\" value=\"" + esc(booking.contactName || "") + "\">") +
       field(t("On-site phone", lang) + " (" + t("Optional", lang) + ")", "<input id=\"mtPhone\" inputmode=\"tel\" value=\"" + esc(booking.phone ? fmtPhone(booking.phone) : "") + "\">") +
-      field(t("Room", lang), "<select id=\"mtRoom\">" + rooms.map(function (item) {
-        return "<option value=\"" + esc(item.id) + "\"" + (item.id === booking.roomId ? " selected" : "") + ">" + esc(item.name) + "</option>";
-      }).join("") + "</select>") +
+      roomControl(rooms, booking, lang) +
       field(t("Date", lang), "<input id=\"mtDate\" type=\"date\" value=\"" + esc(booking.date) + "\">") +
       field(t("Starts", lang), "<input id=\"mtStart\" type=\"time\" value=\"" + esc(booking.start) + "\">") +
       field(t("Ends", lang), "<input id=\"mtEnd\" type=\"time\" value=\"" + esc(booking.end) + "\">") +
@@ -1172,22 +1234,34 @@
   function renderRooms(state, opts) {
     var lang = opts.lang;
     var hotel = opts.hotel;
-    if (!canConfigure(opts.actor.role)) return "<p id=\"mtRoomsLocked\">" + esc(t("A GM sets up the rooms.", lang)) + "</p>";
+    var oneSetup = hotel === "MSPWE" && isLiveState(state);
+    if (!canConfigure(opts.actor.role)) {
+      var locked = oneSetup ? "The GM adds Golden Valley's one meeting room." : "A GM sets up the rooms.";
+      return "<p id=\"mtRoomsLocked\">" + esc(t(locked, lang)) + "</p>";
+    }
     var settings = (state.settings && state.settings[hotel]) || defaultSettings(hotel);
-    var list = (state.rooms || []).filter(function (room) { return room.hotel === hotel; }).map(function (room) {
+    var hotelRooms = (state.rooms || []).filter(function (room) { return room.hotel === hotel; });
+    var list = hotelRooms.map(function (room) {
       return "<li><b>" + esc(room.name) + "</b> " + room.capacity + " " +
         room.styles.map(function (id) { return esc(styleLabel(id, lang)); }).join(", ") +
         " <button type=\"button\" class=\"btn2\" onclick=\"mtEditRoom('" + esc(room.id) + "')\">" + esc(t("Rooms", lang)) + "</button></li>";
     }).join("");
     var editing = opts.ui && opts.ui.roomEdit;
-    var current = editing ? (roomById(state, editing) || { id: "", name: "", capacity: 20, styles: ["boardroom"], active: true }) : { id: "", name: "", capacity: 20, styles: ["boardroom"], active: true };
+    var blankRoom = oneSetup
+      ? { id: "", name: "", capacity: "", styles: [], active: true }
+      : { id: "", name: "", capacity: 20, styles: ["boardroom"], active: true };
+    var current = editing ? (roomById(state, editing) || blankRoom) : blankRoom;
+    if (oneSetup && !editing && hotelRooms.length) current = hotelRooms[0];
+    var formTitle = oneSetup && !current.id ? t("Add the meeting room", lang) : (current.id && oneSetup ? t("Room", lang) : t("Add room", lang));
+    var oneNote = oneSetup ? "<p id=\"mtOneRoom\">" + esc(t("This hotel has one meeting room.", lang)) + "</p>" : "";
     var styleBoxes = STYLES.map(function (row) {
       var on = current.styles.indexOf(row[0]) >= 0;
       return "<label class=\"mt-check\"><input type=\"checkbox\" name=\"mtRoomStyle\" value=\"" + row[0] + "\"" + (on ? " checked" : "") + "> " + esc(t(row[1], lang)) + "</label>";
     }).join("");
-    return "<div id=\"mtRooms\"><h2>" + esc(t("Rooms", lang)) + "</h2><ul>" + list + "</ul>" +
+    var roomError = opts.ui && opts.ui.error ? "<p id=\"mtRoomError\" role=\"alert\">" + esc(errorText(opts.ui.error, lang)) + "</p>" : "";
+    return "<div id=\"mtRooms\"><h2>" + esc(t("Rooms", lang)) + "</h2>" + oneNote + roomError + "<ul>" + list + "</ul>" +
       "<form id=\"mtRoomForm\" onsubmit=\"mtSaveRoom(event)\">" +
-      "<h3>" + esc(t("Add room", lang)) + "</h3>" +
+      "<h3>" + esc(formTitle) + "</h3>" +
       "<input type=\"hidden\" id=\"mtRoomId\" value=\"" + esc(current.id) + "\">" +
       field(t("Room name", lang), "<input id=\"mtRoomName\" maxlength=\"40\" value=\"" + esc(current.name) + "\">") +
       field(t("Capacity", lang), "<input id=\"mtRoomCap\" type=\"number\" min=\"1\" max=\"500\" value=\"" + current.capacity + "\">") +
@@ -1205,49 +1279,55 @@
     var view = ui.view || "day";
     var anchor = ui.date || chicagoDate(opts.now);
     var roomId = ui.roomId || "";
-    var rooms = (state.rooms || []).filter(function (room) { return room.hotel === hotel; });
-    var chips = "<button type=\"button\" class=\"" + (roomId ? "btn2" : "btn") + "\" onclick=\"mtRoom('')\">" + esc(t("All rooms", lang)) + "</button>" +
+    var rooms = activeRooms(state, hotel);
+    var picked = String(roomId || "");
+    if (!picked && rooms.length === 1) picked = String(rooms[0].id);
+    var chips = "<button type=\"button\" class=\"" + (picked ? "btn2" : "btn") + "\" onclick=\"mtRoom('')\">" + esc(t("All rooms", lang)) + "</button>" +
       rooms.map(function (room) {
-        return "<button type=\"button\" class=\"" + (roomId === room.id ? "btn" : "btn2") + "\" onclick=\"mtRoom('" + esc(room.id) + "')\">" + esc(room.name) + "</button>";
+        var on = String(room.id) === picked;
+        return "<button type=\"button\" class=\"" + (on ? "btn" : "btn2") + "\" onclick=\"mtRoom('" + esc(room.id) + "')\">" + esc(room.name) + "</button>";
       }).join("");
     var views = ["day", "week", "month"].map(function (id) {
       var label = id === "day" ? "Day" : id === "week" ? "Week" : "Month";
       return "<button type=\"button\" class=\"" + (view === id ? "btn" : "btn2") + "\" onclick=\"mtView('" + id + "')\">" + esc(t(label, lang)) + "</button>";
     }).join("");
     var canBook = canEdit(opts.actor && opts.actor.role);
+    var addBooking = canBook && rooms.length && (view === "day" || view === "month")
+      ? "<p class=\"noprint\"><button type=\"button\" class=\"btn\" id=\"mtAddBooking\" onclick=\"mtDayBook('" + esc(anchor) + "','" + esc(picked) + "')\">" + esc(t("Add booking", lang)) + "</button></p>"
+      : "";
     var body = "";
-    if (view === "day") {
-      var lanes = (rooms || []).filter(function (room) { return room.active !== false && (!roomId || room.id === roomId); });
-      if (!lanes.length) {
-        body = "<div id=\"mtDay\" class=\"mt-empty\"><p>" + esc(t(canConfigure(opts.actor && opts.actor.role) ? "Add a meeting room to start booking." : "The GM can add meeting rooms.", lang)) + "</p></div>";
-      } else {
-        var hours = dayHours(state, hotel, anchor);
-        body = "<div id=\"mtDay\" class=\"mt-lanes\">" + lanes.map(function (room) {
-          var events = dayEvents(state, hotel, anchor, room.id);
-          var color = roomColor(room.id);
-          var slots = hours.map(function (hm) {
-            var next = addHour(hm);
-            var hit = events.filter(function (booking) { return booking.start < next && hm < booking.end; })[0];
-            if (hit) {
-              if (hit.start >= hm && hit.start < next) return eventBlock(state, hit, lang, true);
-              return "";
-            }
-            if (!canBook) return "<div class=\"mt-slot mt-free\">" + esc(fmtTime(hm, lang)) + "</div>";
-            return "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(anchor) + "','" + esc(hm) + "','" + esc(room.id) + "')\">" +
-              esc(fmtTime(hm, lang)) + " · " + esc(t("Book", lang)) + "</button>";
-          }).join("");
-          return "<section class=\"mt-lane\" style=\"--mt-room:" + color + "\"><h3>" + esc(room.name) + "</h3>" +
-            (slots || "<p>" + esc(t("Tap a time to book this room.", lang)) + "</p>") + "</section>";
-        }).join("") + "</div>";
-      }
+    if (!rooms.length) {
+      body = "<div id=\"mtDay\" class=\"mt-empty\"><p>" + esc(emptyRoomsCopy(hotel, opts.actor && opts.actor.role, lang)) + "</p>" +
+        addRoomButton(hotel, opts.actor && opts.actor.role, lang) + "</div>";
+    } else if (view === "day") {
+      var lanes = rooms.filter(function (room) { return !picked || String(room.id) === picked; });
+      if (!lanes.length) lanes = rooms;
+      var hours = dayHours(state, hotel, anchor);
+      body = "<div id=\"mtDay\" class=\"mt-lanes\">" + lanes.map(function (room) {
+        var events = dayEvents(state, hotel, anchor, room.id);
+        var color = roomColor(room.id);
+        var slots = hours.map(function (hm) {
+          var next = addHour(hm);
+          var hit = events.filter(function (booking) { return booking.start < next && hm < booking.end; })[0];
+          if (hit) {
+            if (hit.start >= hm && hit.start < next) return eventBlock(state, hit, lang, true);
+            return "";
+          }
+          if (!canBook) return "<div class=\"mt-slot mt-free\">" + esc(fmtTime(hm, lang)) + "</div>";
+          return "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(anchor) + "','" + esc(hm) + "','" + esc(room.id) + "')\">" +
+            esc(fmtTime(hm, lang)) + " · " + esc(t("Book", lang)) + "</button>";
+        }).join("");
+        return "<section class=\"mt-lane\" style=\"--mt-room:" + color + "\"><h3>" + esc(room.name) + "</h3>" +
+          (slots || "<p>" + esc(t("Tap a time to book this room.", lang)) + "</p>") + "</section>";
+      }).join("") + "</div>";
     } else if (view === "week") {
       var start = anchor;
       var dow = new Date(anchor + "T00:00:00Z").getUTCDay();
       start = addDays(anchor, -dow);
       body = "<div class=\"mt-week\" id=\"mtWeek\">" + [0, 1, 2, 3, 4, 5, 6].map(function (i) {
         var date = addDays(start, i);
-        var dayList = dayEvents(state, hotel, date, roomId);
-        var add = canBook ? "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(date) + "','09:00','" + esc(roomId) + "')\">" + esc(t("Book", lang)) + "</button>" : "";
+        var dayList = dayEvents(state, hotel, date, picked);
+        var add = canBook ? "<button type=\"button\" class=\"mt-slot\" onclick=\"mtSlot('" + esc(date) + "','09:00','" + esc(picked) + "')\">" + esc(t("Book", lang)) + "</button>" : "";
         return "<section><h3>" + esc(fmtDate(date, lang)) + "</h3>" + dayList.map(function (booking) {
           return eventBlock(state, booking, lang, true);
         }).join("") + (dayList.length ? "" : "<p>" + esc(t("No meetings this day.", lang)) + "</p>") + add + "</section>";
@@ -1260,10 +1340,12 @@
       for (var i = 0; i < firstDow; i++) cells.push("<div></div>");
       for (var day = 1; day <= lastDay; day++) {
         var date = anchor.slice(0, 8) + pad(day);
-        var dots = dayEvents(state, hotel, date, roomId).map(function (booking) {
-          return "<i class=\"mt-dot mt-" + booking.status + "\" data-status=\"" + booking.status + "\"></i>";
+        var marks = dayEvents(state, hotel, date, picked).map(function (booking) {
+          return "<button type=\"button\" class=\"mt-ev mt-" + esc(booking.status) + "\" data-status=\"" + esc(booking.status) + "\" onclick=\"mtOpen('" + esc(booking.id) + "')\"><b>" +
+            esc(fmtTime(booking.start, lang)) + "</b> " + esc(booking.groupName) + "</button>";
         }).join("");
-        cells.push("<button type=\"button\" class=\"mt-mday\" onclick=\"mtJump('" + date + "')\"><b>" + day + "</b>" + dots + "</button>");
+        var openDay = canBook ? "mtDayBook('" + date + "','" + esc(picked) + "')" : "mtJump('" + date + "')";
+        cells.push("<div class=\"mt-mday\" data-date=\"" + date + "\"><button type=\"button\" class=\"mt-mday-num\" onclick=\"" + openDay + "\"><b>" + day + "</b></button>" + marks + "</div>");
       }
       body = "<div class=\"mt-month\" id=\"mtMonth\">" + cells.join("") + "</div>";
     }
@@ -1273,7 +1355,7 @@
       }).join(" ") + "</p>";
     return "<div class=\"mt-nav\">" + views + "</div><div class=\"mt-nav\"><button type=\"button\" class=\"btn2\" onclick=\"mtShift(-1)\">" +
       esc(t("Prev", lang)) + "</button><b>" + esc(fmtDate(anchor, lang)) + "</b><button type=\"button\" class=\"btn2\" onclick=\"mtShift(1)\">" +
-      esc(t("Next", lang)) + "</button></div><div class=\"mt-chips\">" + chips + "</div>" + legend + body;
+      esc(t("Next", lang)) + "</button></div><div class=\"mt-chips\">" + chips + "</div>" + legend + addBooking + body;
   }
   function renderHome(state, opts) {
     if (opts.on === false || !opts.actor || !canSeeCalendar(opts.actor.role)) return "";
@@ -1363,6 +1445,8 @@
     } else if (ui.screen === "edit") {
       var draft = ui.draft || (state.bookings || []).filter(function (row) { return row.id === ui.bookingId; })[0];
       if (!draft) {
+        var openRooms = activeRooms(state, hotel);
+        var pickedRoom = openRooms.filter(function (room) { return String(room.id) === String(ui.roomId); })[0] || soleRoom(state, hotel) || openRooms[0] || null;
         draft = readBooking({
           hotel: hotel,
           date: ui.date || chicagoDate(opts.now),
@@ -1371,8 +1455,8 @@
           setupMin: 30,
           teardownMin: 15,
           status: "tentative",
-          style: "boardroom",
-          roomId: ((state.rooms || []).filter(function (room) { return room.hotel === hotel && room.active; })[0] || {}).id || ""
+          style: roomStyle(pickedRoom),
+          roomId: pickedRoom ? String(pickedRoom.id) : ""
         }, null);
       }
       main = renderEdit(state, draft, opts);
@@ -1424,6 +1508,9 @@
     renderBeo: renderBeo,
     renderHome: renderHome,
     dayEvents: dayEvents,
+    activeRooms: activeRooms,
+    soleRoom: soleRoom,
+    roomChoice: roomChoice,
     renderTask: renderTask,
     defaultSettings: defaultSettings,
     fmtPhone: fmtPhone,
@@ -1670,7 +1757,15 @@
 
   root.mtBack = function () { ui.screen = "cal"; ui.error = ""; ui.draft = null; ui.notice = ""; if (typeof render === "function") render(); };
   root.mtView = function (view) { if (view === "day" || view === "week" || view === "month") ui.view = view; ui.screen = "cal"; if (typeof render === "function") render(); };
-  root.mtRoom = function (id) { ui.roomId = id || ""; ui.screen = "cal"; if (typeof render === "function") render(); };
+  root.mtRoom = function (id) {
+    var next = roomChoice(id);
+    ui.roomId = next.roomId;
+    ui.view = next.view;
+    ui.screen = next.screen;
+    ui.error = "";
+    ui.draft = null;
+    if (typeof render === "function") render();
+  };
   root.mtShift = function (dir) {
     var view = ui.view || "day";
     var anchor = ui.date || chicagoDate(nowISO());
@@ -1697,22 +1792,41 @@
   };
   root.mtSlot = function (date, start, roomId) {
     var end = addHour(start);
+    var actor = actorNow();
+    var rooms = activeRooms(current(), actor.hotel);
+    var room = roomById(current(), roomId) || (rooms.length === 1 ? rooms[0] : null);
     ui.bookingId = "";
     ui.screen = "edit";
     ui.error = "";
     ui.date = date || ui.date;
+    ui.roomId = room ? String(room.id) : (roomId ? String(roomId) : ui.roomId);
     ui.draft = readBooking({
-      hotel: actorNow().hotel,
+      hotel: actor.hotel,
       date: date || chicagoDate(nowISO()),
       start: start || "09:00",
       end: end,
       setupMin: 30,
       teardownMin: 15,
       status: "tentative",
-      style: "boardroom",
-      roomId: roomId || ""
+      style: roomStyle(room),
+      roomId: room ? String(room.id) : ""
     }, null);
     if (typeof render === "function") render();
+  };
+  root.mtDayBook = function (date, roomId) {
+    if (!canEdit(actorNow().role)) {
+      if (date) root.mtJump(date);
+      return;
+    }
+    var rooms = activeRooms(current(), actorNow().hotel);
+    if (!rooms.length) {
+      ui.screen = "cal";
+      ui.view = "day";
+      if (typeof render === "function") render();
+      return;
+    }
+    var only = rooms.length === 1 ? String(rooms[0].id) : "";
+    root.mtSlot(date, "09:00", roomId || only);
   };
   root.mtRooms = function () { ui.screen = "rooms"; ui.error = ""; if (typeof render === "function") render(); };
   root.mtEditRoom = function (id) { ui.screen = "rooms"; ui.roomEdit = id; if (typeof render === "function") render(); };
@@ -1742,7 +1856,7 @@
       groupName: val("mtGroup"),
       contactName: val("mtContact"),
       phone: val("mtPhone"),
-      roomId: val("mtRoom"),
+      roomId: val("mtRoomPick"),
       date: val("mtDate"),
       start: val("mtStart"),
       end: val("mtEnd"),
@@ -1931,7 +2045,10 @@
     ".mt-dot.mt-tentative{background:#f5a623}",
     ".mt-dot.mt-cancelled{background:#999}",
     ".mt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}",
-    ".mt-mday{min-height:44px;padding:4px;text-align:left;background:#fff;border:1px solid #e1e6ee}",
+    ".mt-mday{min-height:64px;padding:4px;text-align:left;background:#fff;border:1px solid #e1e6ee;display:flex;flex-direction:column;align-items:stretch}",
+    ".mt-mday-num{min-height:32px;text-align:left;background:transparent;border:0;font:inherit;padding:0}",
+    ".mt-mday .mt-ev{min-height:32px;margin:2px 0;padding:4px;font-size:12px}",
+    "#mtRoomLocked{margin:8px 0}",
     ".mt-week{display:flex;flex-direction:column;gap:8px}",
     ".mt-lanes{display:flex;flex-direction:column;gap:12px}",
     ".mt-lane{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:10px;border-top:4px solid var(--mt-room,#1d4ed8)}",
