@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-<title>HotelHQ (Prototype)</title>
+<title>HotelHQ</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f2f4f7;color:#1d2433;padding-bottom:84px}
 header{background:#14365d;color:#fff;padding:10px 12px;position:sticky;top:0;z-index:5}
@@ -2184,10 +2184,12 @@ function togglePinShow(){
   b.textContent=loginPinShow?t("Hide PIN"):t("Show PIN");
   b.setAttribute("aria-pressed",loginPinShow?"true":"false");
 }
+function paintTitle(){document.title=authMode==="live"?t("HotelHQ"):t("HotelHQ (Prototype)")}
 function renderLogin(){
   clearSessionChrome();
   if(!loginBoot){loginSite=savedSite();loginBoot=true}
   if(!loginModeChoice)applyConfigMode();
+  paintTitle();
   $("hdr").hidden=true;$("hpanel").hidden=true;$("nav").innerHTML="";
   document.body.style.paddingBottom="16px";
   const demo=loginModeChoice==="demo";
@@ -2481,6 +2483,7 @@ function teamPage(){
   return `<h2>Team</h2><div class="card">${rows.map(u=>{const shown=window.HQNames?HQNames.displayName(u):u.name;const legal=shown!==u.name?` · ${escH(u.name)}`:"";return `<button type="button" class="btn2" style="width:100%;text-align:left;margin:4px 0" onclick='openTeam(${JSON.stringify(u.id)})'><b>${escH(shown)}</b><br><small>${escH(roleName(u.role))}${u.hotel?" · "+escH(u.hotel):" · JR Corporate"}${legal}${u.active===false?" · Inactive":""}</small></button>`}).join("")||"<p>No staff in this view.</p>"}</div>`;
 }
 function render(){
+  paintTitle();
   const u=meUser();
   if(!u){renderLogin();return}
   if(u.pin_reset_required){if(!setPinMode)setPinMode="new";renderSetPin();return}
@@ -2527,7 +2530,6 @@ function render(){
   if($("hex")){$("hex").hidden=authMode==="live";$("hex").textContent=t("EXAMPLE")}
   $("hotel").setAttribute("aria-label",t("Property"));
   $("role").setAttribute("aria-label",t("Department"));
-  document.title=t("HotelHQ (Prototype)");
   $("warn").innerHTML=(STORE_OK?"":"<div class=warn>"+escH(t("Storage blocked in this viewer: changes last until you close the page. Open in Safari/Chrome to save."))+"</div>")+(syncText()?`<div class=warn>${escH(syncText())}</div>`:"");
   if(!M[S.tab])S.tab="home";
   $("app").innerHTML=trHtml(V[S.tab]());
@@ -4133,6 +4135,7 @@ V.team=teamPage;
 V.sched=schedPage;
 loadLang();
 applyConfigMode();
+paintTitle();
 document.getElementById("app").innerHTML='<div class="card">'+t("Loading staff directory…")+'</div>';
 (async()=>{
   try{
@@ -5123,7 +5126,7 @@ function respNav(m){const nav=$("nav");if(m==="phone"){nav.className="";nav.remo
   nav.innerHTML=h}
 function respSide(){let s=$("side");if(!s){s=document.createElement("aside");s.id="side";s.setAttribute("aria-label","HotelHQ");s.innerHTML='<div class="sb-top"><div class="sb-row"><div class="sb-brand">Hotel<span>HQ</span><span class="ex" id="sbex"></span></div><button type="button" class="sb-collapse" id="sbCollapse" onclick="hhqSbToggle()" aria-expanded="true" aria-label="Collapse menu"><span aria-hidden="true">‹</span></button></div><div id="hname2"></div><div id="sbSw"></div></div><div id="sbNav"></div><div class="sb-foot" id="sbFoot"></div>';document.body.insertBefore(s,document.body.firstChild)}return s}
 function respMount(m){const hp=$("hpanel");
-  if(m==="desk"){const s=respSide();$("sbex").textContent=t("EXAMPLE");const sw=$("sbSw"),ft=$("sbFoot"),hn=$("hname");$("hname2").appendChild(hn);sw.appendChild($("hotel"));
+  if(m==="desk"){const s=respSide();const badge=$("sbex");badge.hidden=authMode==="live";badge.textContent=authMode==="live"?"":t("EXAMPLE");const sw=$("sbSw"),ft=$("sbFoot"),hn=$("hname");$("hname2").appendChild(hn);sw.appendChild($("hotel"));
     let det=$("roleDet");if(!det){det=document.createElement("details");det.id="roleDet";det.innerHTML="<summary></summary>"}sw.appendChild(det);det.hidden=!leader();det.querySelector("summary").textContent="👁 "+t("Department");det.appendChild($("roleLabel"));det.appendChild($("role"));
     ft.appendChild($("langSlot"));ft.appendChild($("warn"));ft.appendChild($("signout"));$("sbNav").appendChild($("nav"));s.hidden=false}
   else{["hotel","hname","roleLabel","langSlot","role","warn","signout","hdone"].forEach(id=>{const e=$(id);if(e&&e.parentNode!==hp)hp.appendChild(e)});if($("nav").parentNode!==document.body)document.body.appendChild($("nav"));const s=$("side");if(s)s.hidden=true;const det=$("roleDet");if(det)det.remove()}}
