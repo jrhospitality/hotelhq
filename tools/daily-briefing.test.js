@@ -164,8 +164,12 @@ test("the hotel GM home keeps a Daily Briefing shell, and the portfolio does not
   assert.match(fn, /showHomeBrief/);
   assert.match(fn, /corporatePortfolioNow/);
   assert.match(fn, /briefHomeHtml/);
+  assert.match(fn, /reviewBlock\(hotel\)/);
   assert.doesNotMatch(fn, /if \(!blocks\.length && !missed\) return ""/);
   assert.doesNotMatch(fn, /role !== "GM" && role !== "AGM"/);
+  const withReviews = brief.briefHomeHtml({ show: true, lang: "en", reviews: "<section id=\"dbReviews\"></section>" });
+  assert.ok(withReviews.indexOf("Full briefing") < withReviews.indexOf("dbReviews"));
+  assert.match(withReviews, /id="hhqBrief"/);
 });
 
 test("briefing arrivals and departures show remaining vs total when the feed has both", () => {

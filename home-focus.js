@@ -144,42 +144,8 @@
     }
     return item;
   }
-  function sameDayDetail(row) {
-    var en = ["Actual today"];
-    var es = ["Actual de hoy"];
-    if (row.mtd != null && row.mtd !== "") {
-      en.push("MTD " + formatCount(row.mtd));
-      es.push("Mes " + formatCount(row.mtd));
-    }
-    if (row.ytd != null && row.ytd !== "") {
-      en.push("YTD " + formatCount(row.ytd));
-      es.push("Año " + formatCount(row.ytd));
-    }
-    return { en: en.join(" · "), es: es.join(" · ") };
-  }
-  function sameDayItem(snap) {
-    var row = snap && snap.sameDay;
-    if (!row) return null;
-    var item = {
-      kpi: "same-day",
-      n: "",
-      en: "Same Day Bookings" + (row.dateEn ? " · " + row.dateEn : ""),
-      es: "Reservas del mismo día" + (row.dateEs ? " · " + row.dateEs : "")
-    };
-    if (row.stale) {
-      item.noteEn = row.noteEn || row.note || "";
-      item.noteEs = row.noteEs || row.note || "";
-      return item;
-    }
-    if (row.actual == null || row.actual === "") return null;
-    item.n = formatCount(row.actual);
-    var detail = sameDayDetail(row);
-    item.detailEn = detail.en;
-    item.detailEs = detail.es;
-    return item;
-  }
   function gmFeedItems(snap) {
-    return [bookedItem(snap), sameDayItem(snap)].filter(Boolean);
+    return [bookedItem(snap)].filter(Boolean);
   }
   function countOutOfOrder(rooms) {
     var ooo = 0;
@@ -242,6 +208,7 @@
     if (id === "hhqUrgent") return "urgent";
     if (id === "hhqActions") return "actions";
     if (id === "hhqMore" || id === "hhqFocus") return "shell";
+    if (id === "gsHome") return "scores";
     return "more";
   }
   function cardIsEmpty(card) {
@@ -384,7 +351,7 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
   function gmHomeOrder() {
-    return ["night_audit", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "same_day", "dirty", "parking", "ar"];
+    return ["night_audit", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
   }
   function leaderKpiModel(model) {
     model = model || { items: [] };
@@ -714,7 +681,6 @@
     }
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var bookedToday = F && F.bookedTodayDisplay ? F.bookedTodayDisplay(hotel, lang) : null;
-    var sameDay = F && F.sameDayDisplay ? F.sameDayDisplay(hotel, lang) : null;
     var noLiveFeed = occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(hotel));
     var out = countOutOfOrder(rooms);
     var liveOoo = live && live.ooo != null ? live.ooo : null;
@@ -738,7 +704,6 @@
       issues: openWo + esc,
       occNote: occNote,
       bookedToday: bookedToday,
-      sameDay: sameDay,
       noLiveFeed: noLiveFeed,
       occText: occ == null ? (noLiveFeed ? L("No live feed", "Sin datos en vivo") : "") : ""
     };
@@ -1330,7 +1295,7 @@
     var gi = guestIssueCardHtml(guestIssueCounts());
     var cb = (window.Chargebacks && Chargebacks.homeHtml) ? (Chargebacks.homeHtml() || "") : "";
     var labor = (window.DailyLabor && DailyLabor.homeHtml) ? (DailyLabor.homeHtml() || "") : "";
-    // Above Today, and above a scores card that later work inserts under the Today KPIs.
+    // Night audit stays above Today. The scores card is inserted under the Today KPIs.
     var above = audit + brief + checks + ooo + gi + cb + labor;
     var todayBox = top.querySelector ? top.querySelector("#hhqToday") : null;
     if (above) {
@@ -1549,6 +1514,22 @@
           else top.appendChild(el);
           return;
         }
+        if (leader && (el.id === "naHome" || (el.querySelector && el.querySelector("#naHome")))) {
+          if (el.id === "naHome") el.remove();
+          else el.querySelector("#naHome").remove();
+          if (el.id === "naHome" || !el.parentNode) return;
+        }
+        if (el.id === "gsHome") {
+          var todayBox = top.querySelector("#hhqToday") || document.getElementById("hhqToday");
+          if (todayBox) {
+            var kpis = todayBox.querySelector(".hhq-kpis");
+            var day = todayBox.querySelector(".hhq-day");
+            if (kpis) kpis.insertAdjacentElement("afterend", el);
+            else if (day) day.insertAdjacentElement("afterend", el);
+            else todayBox.appendChild(el);
+            return;
+          }
+        }
         if (isQuiet(el)) { el.remove(); return; }
         body.appendChild(wrap(el));
       });
@@ -1566,6 +1547,11 @@
     folding = true;
     try {
       stray.forEach(function (el) {
+        if (isGmAgmHome() && document.getElementById("naHome") && (el.id === "naHome" || (el.querySelector && el.querySelector("#naHome")))) {
+          if (el.id === "naHome") { el.remove(); return; }
+          el.querySelector("#naHome").remove();
+          if (!el.parentNode) return;
+        }
         if (isQuiet(el)) el.remove();
         else body.appendChild(wrap(el));
       });

@@ -55,6 +55,24 @@ test("service worker cache version moved so clients pick up the desktop build", 
   assert.doesNotMatch(sw, /hotelhq-shell-v1"/);
 });
 
+test("navy sidebar hotel text stays light while the sign-in card keeps dark ink", () => {
+  const css = read("readability.css");
+  assert.match(css, /\.hotel-kicker\{[\s\S]*?color:#3e4a59;/);
+  assert.match(css, /\.hotel-now b\{display:block;font-size:17px;line-height:1\.3;color:#1f2328\}/);
+  assert.match(css, /\.login \.login-lab\{[\s\S]*?color:#1f2328;/);
+  assert.match(
+    css,
+    /#side \.sb-top \.hotel-kicker,\s*#side \.sb-top \.hotel-switch \.login-lab,\s*#side \.sb-top \.hotel-empty,\s*#side \.sb-top #roleLabel\{\s*color:#d7e3ef;\s*\}/
+  );
+  assert.match(css, /#side \.sb-top \.hotel-now b\{color:#fff\}/);
+  const html = read("index.html");
+  assert.match(html, /"Current hotel":"Hotel actual"/);
+  assert.match(html, /"Switch hotel":"Cambiar hotel"/);
+  assert.match(html, /"Department":"Departamento"/);
+  assert.match(html, /hotel-kicker">\$\{escH\(t\("Current hotel"\)\)\}/);
+  assert.match(html, /login-lab" for="hotelFind">\$\{escH\(t\("Switch hotel"\)\)\}/);
+});
+
 test("live mode drops Prototype from the tab title and the sidebar EXAMPLE badge", () => {
   const html = read("index.html");
   assert.match(html, /<title>HotelHQ<\/title>/);

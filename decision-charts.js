@@ -169,6 +169,27 @@
     opts.body = '<div class="hq-empty">' + esc(tx(lang, opts.emptyEn || "Nothing to chart yet.", opts.emptyEs || "Todavía no hay nada que graficar.")) + "</div>";
     return panel(opts);
   }
+  function countText(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return "";
+    var rounded = Math.round(v);
+    try { return new Intl.NumberFormat("en-US").format(rounded); } catch (e) { return String(rounded); }
+  }
+  function bookedYesterdayKpi(box, lang) {
+    if (!box) return "";
+    lang = lang === "es" ? "es" : "en";
+    var labelEn = "Rooms booked last night" + (box.dateEn ? " · " + box.dateEn : "");
+    var labelEs = "Cuartos reservados anoche" + (box.dateEs ? " · " + box.dateEs : "");
+    if (box.stale) {
+      var note = lang === "es" ? (box.noteEs || box.note || "") : (box.noteEn || box.note || "");
+      if (!note) return "";
+      return '<div data-kpi="booked-yesterday"><small class="hhq-stale-note">' + esc(note) + "</small><span>" + esc(tx(lang, labelEn, labelEs)) + "</span></div>";
+    }
+    if (box.net == null || box.booked == null || box.cancelled == null) return "";
+    var detailEn = countText(box.booked) + " booked − " + countText(box.cancelled) + " cancelled";
+    var detailEs = countText(box.booked) + " reservados − " + countText(box.cancelled) + " cancelados";
+    return '<div data-kpi="booked-yesterday"><b>' + esc(countText(box.net)) + "</b><small>" + esc(tx(lang, detailEn, detailEs)) + "</small><span>" + esc(tx(lang, labelEn, labelEs)) + "</span></div>";
+  }
   function loadingPanel(opts) {
     opts = opts || {};
     var lang = opts.lang === "es" ? "es" : "en";
@@ -192,7 +213,8 @@
     inspPoints: inspPoints,
     occTrend: occTrend,
     panel: panel,
-    emptyPanel: emptyPanel
+    emptyPanel: emptyPanel,
+    bookedYesterdayKpi: bookedYesterdayKpi
   };
   root.HQCharts = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -275,7 +297,15 @@
     var points = pacePoints(feed);
     var trend = demo ? occTrend(bag(hotel, "fc")) : [];
     var occView = paceOccupancyView(points && points.lines && points.lines.occupancy, null);
-    if (!points && !trend.length) {
+    var yesterday = "";
+    if (!demo) {
+      try {
+        if (root.FeedFreshness && FeedFreshness.bookedYesterdayDisplay) {
+          yesterday = bookedYesterdayKpi(FeedFreshness.bookedYesterdayDisplay(hotel, lang), lang);
+        }
+      } catch (eY) { yesterday = ""; }
+    }
+    if (!points && !trend.length && !yesterday) {
       title.noteEn = "Last night, month to date, and year to date.";
       title.noteEs = "Anoche, mes a la fecha y año a la fecha.";
       title.emptyEn = "No occupancy, ADR, or RevPAR is loaded for this hotel yet.";
@@ -290,7 +320,10 @@
         kpi(occView.lastNight != null ? fmtPct(occView.lastNight) : "—", "Last night (night audit)", "Anoche (auditoría)", lang) +
         kpi(adr ? fmtMoney(adr.today) : "—", "ADR last night", "ADR anoche", lang) +
         kpi(rev ? fmtMoney(rev.today) : "—", "RevPAR last night", "RevPAR anoche", lang) +
+        yesterday +
         "</div>";
+    } else if (yesterday) {
+      chips = '<div class="hq-kpis">' + yesterday + "</div>";
     }
     var canvases = "";
     if (trend.length) canvases += '<div class="hq-can"><canvas id="hqOccTrend" aria-label="' + esc(tx(lang, "Occupancy by day", "Ocupación por día")) + '"></canvas></div>';
@@ -298,11 +331,15 @@
     if (points && (points.lines.adr || points.lines.revpar)) canvases += '<div class="hq-can"><canvas id="hqRevPace" aria-label="' + esc(tx(lang, "ADR and RevPAR", "ADR y RevPAR")) + '"></canvas></div>';
     title.example = (points && points.origin === "example") || (!points && trend.length);
     title.noteEn = points
-      ? "Last night, month to date, and year to date come from the night audit. Dollars use two decimals."
-      : "Occupancy for the days already on this hotel. ADR and RevPAR appear when a night-audit report is loaded.";
+      ? "Last night occupancy, ADR, and RevPAR come from the night audit. Rooms booked last night are that day's HotelKey bookings minus cancellations."
+      : (yesterday
+        ? "Rooms booked last night are that day's HotelKey bookings minus cancellations."
+        : "Occupancy for the days already on this hotel. ADR and RevPAR appear when a night-audit report is loaded.");
     title.noteEs = points
-      ? "Anoche, el mes a la fecha y el año a la fecha salen de la auditoría nocturna. Los dólares usan dos decimales."
-      : "Ocupación de los días que ya tiene este hotel. ADR y RevPAR aparecen cuando hay un reporte de auditoría.";
+      ? "La ocupación, el ADR y el RevPAR de anoche salen de la auditoría nocturna. Los cuartos reservados anoche son las reservas de HotelKey de ese día menos las cancelaciones."
+      : (yesterday
+        ? "Los cuartos reservados anoche son las reservas de HotelKey de ese día menos las cancelaciones."
+        : "Ocupación de los días que ya tiene este hotel. ADR y RevPAR aparecen cuando hay un reporte de auditoría.");
     title.body = chips + canvases;
     stash.hqPace = { points: points, trend: trend, occView: occView };
     return panel(title);

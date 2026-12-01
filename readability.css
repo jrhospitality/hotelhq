@@ -121,6 +121,7 @@ button,.btn,.btn2,.chip,
 .hq-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2);margin:0 0 var(--sp-3)}
 .hq-kpis div{background:#fff;border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:12px;text-align:center;padding:var(--sp-3) var(--sp-2);box-shadow:none}
 .hq-kpis span{display:block;margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-xs);font-weight:700}
+.hq-kpis small{display:block;margin-top:4px;color:var(--muted);font-size:11px;font-weight:700;line-height:1.3}
 .hq-can{position:relative;height:220px;margin:0 0 var(--sp-3)}
 .hq-can:last-child{margin-bottom:0}
 .hq-empty,.hq-loading,.hq-error{
@@ -262,5 +263,15 @@ body.is-login .card.login{
   color:#3e4a59;
 }
 .hotel-now b{display:block;font-size:17px;line-height:1.3;color:#1f2328}
+/* Those ink colors are for the white sign-in card and the light phone header.
+   Desktop moves the same nodes into the navy sidebar (#0c3d5c). Labels stay a
+   step quieter than the hotel name, and both stay light enough to read. */
+#side .sb-top .hotel-kicker,
+#side .sb-top .hotel-switch .login-lab,
+#side .sb-top .hotel-empty,
+#side .sb-top #roleLabel{
+  color:#d7e3ef;
+}
+#side .sb-top .hotel-now b{color:#fff}
 body.is-login :focus-visible{outline:3px solid #176270;outline-offset:2px}
 #hbt{font-size:14px;font-weight:700}
