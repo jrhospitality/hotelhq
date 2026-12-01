@@ -635,7 +635,7 @@
     ".glance-row.glance-watch .glance-dot{background:#b45309!important}",
     ".glance-row.glance-bad .glance-dot{background:#b42318!important}",
     "nav button.on{color:#0c3d5c!important;background:#e6eef4!important}",
-    ".hhq-kpis div,.kpi div,.gs-k div{background:#fff!important;border:1px solid #e2e6ec!important;border-left:4px solid #0c3d5c!important}"
+    ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go,.kpi div,.kpi button.kpi-go,.gs-k div{background:#fff!important;border:1px solid #e2e6ec!important;border-left:4px solid #0c3d5c!important}"
   ].join("");
   document.head.appendChild(late);
 

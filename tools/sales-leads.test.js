@@ -238,7 +238,33 @@ test("GM home count only includes New leads from this week", () => {
   assert.match(html, /Fake contacts only/);
   const fd = sl.homeCardHtml(demo, { hotel: "MSPWE", lang: "en", canCapture: true, canManage: false, viewRole: "Front Desk", now: TODAY });
   assert.match(fd, /id="slCapture"/);
+  assert.match(fd, /onclick="slOpen\(\)"/);
   assert.doesNotMatch(fd, /id="slWeek"/);
+  assert.doesNotMatch(fd, /go\('sleads'\)/);
   const hk = sl.homeCardHtml(demo, { hotel: "MSPWE", lang: "en", canCapture: false, canManage: false, viewRole: "Housekeeping", now: TODAY });
   assert.equal(hk, "");
+});
+
+test("stored leads with nothing on file show an empty list and a zero rollup", () => {
+  const empty = {
+    origin: "supabase",
+    leads: [],
+    routes: { MSPWE: [], MSPAM: [], MSPMS: [] },
+    rollup: sl.HOTELS.map((hotel) => ({ hotel, total: 0, responded: 0, awaiting: 0, avgHours: null }))
+  };
+  const rows = sl.rollupRows(empty, sl.HOTELS);
+  assert.deepEqual(rows.map((row) => row.hotel), sl.HOTELS);
+  rows.forEach((row) => {
+    assert.equal(row.total, 0);
+    assert.equal(row.avgHours, null);
+    assert.equal(sl.formatHours(row.avgHours), "—");
+  });
+  const en = sl.listHtml(empty, { lang: "en", hotel: "MSPWE", filter: "All", canCapture: true, canManage: true, origin: "supabase" });
+  assert.match(en, /<h2>Sales Leads<\/h2>/);
+  assert.match(en, /id="slEmpty">No sales leads yet\./);
+  assert.doesNotMatch(en, /EXAMPLE|example\.test|555-010|Fake contact/);
+  const es = sl.listHtml(empty, { lang: "es", hotel: "MSPWE", filter: "All", canCapture: true, canManage: true, origin: "supabase" });
+  assert.match(es, /<h2>Prospectos de ventas<\/h2>/);
+  assert.match(es, /id="slEmpty">Todavía no hay prospectos\./);
+  assert.doesNotMatch(es, /EJEMPLO|example\.test|555-010/);
 });
