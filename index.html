@@ -407,6 +407,7 @@ body.sb-mini #side .sb-top{padding:8px}
 <script src="auth-pin.js"></script>
 <script src="name-match.js"></script>
 <script src="hotel-scope.js"></script>
+<script src="room-reports.js"></script>
 <script src="guest-loop.js"></script>
 <script>
 const HOTELS={MSPWE:"MSPWE · HIE&S Golden Valley",MSPAM:"MSPAM · Hampton Inn & Suites MSP Airport/MOA",MSPMS:"MSPMS · SpringHill Suites MSP Airport/MOA"};
@@ -935,7 +936,7 @@ async function hydrate(){
     if(fcs.length&&typeof weekDates==="function"){
       const by=new Map(fcs.map(r=>[String(r.forecast_date).slice(0,10),r]));
       const days=weekDates(0);
-      if(days.some(day=>by.has(ymd(day))))d.fc=days.map((day,i)=>{const row=by.get(ymd(day));const cur=(d.fc||[])[i]||{d:i,occ:0,arr:0};return row?{d:i,occ:Number(row.occupied_rooms)||0,arr:Number(row.arrivals)||0}:cur});
+      if(days.some(day=>by.has(ymd(day)))){d.fcLive=1;d.fc=days.map((day,i)=>{const row=by.get(ymd(day));const cur=(d.fc||[])[i]||{d:i,occ:0,arr:0};return row?{d:i,occ:Number(row.occupied_rooms)||0,arr:Number(row.arrivals)||0}:cur})}
     }
   }
   S.sbSignups=(await dbSelect("shuttle_signups")).filter(s=>HotelScope.shuttlePaxVisible(authRole(), S.hotel, s.hotel_id));
@@ -1698,7 +1699,8 @@ inv(){const d=D();return `<h2>Inventory vs Par</h2><div class="card"><table><tr>
 order(){const d=D(),low=d.inv.filter(x=>x.oh<x.par*.5);return `<h2>Ordering</h2><div class="card"><h3>Suggested (below 50% of par)</h3>${low.map(x=>`<div class="li">${t(x.it)}: ${t("order")} <b>${x.par-x.oh}</b> ${t("to reach par")}</div>`).join("")||"Nothing low"}<button class="btn" style="width:100%" onclick="mkO()">Submit order request</button></div>
 <div class="card"><h3>Order requests</h3>${d.orders.map((o,i)=>`<div class="li"><div>#${i+1} · ${o.at} · <b>${o.st}</b><br><small>${o.items}</small></div>${S.role=='GM'&&o.st=='Pending GM approval'?`<button class="btn" onclick="D().orders[${i}].st='Approved';save();render()">Approve</button>`:''}</div>`).join("")||"None yet"}</div>`},
 labor(){const d=D();
-const check=leader()?`<div class="card"><h3>${t("Daily targets")} (${d.fc[0].occ}% ${B("forecast occupancy","ocupación pronosticada")} ≈ ${Math.round(d.fc[0].occ*.9)} ${t("occupied rooms")})</h3><table class="fit"><tr><th>Dept</th><th>Min/occ rm</th><th>Fixed hrs</th><th>Target hrs</th></tr>${[["HK",30,8],["FD",6,24],["MT",3,8]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td><b class="raw">${(Math.round(d.fc[0].occ*.9)*x[1]/60+x[2]).toFixed(1)}</b></td></tr>`).join("")}</table></div>
+const hideSample=typeof authMode!=="undefined"&&authMode==="live"&&!d.fcLive;
+const check=leader()?`${hideSample?"":`<div class="card"><h3>${t("Daily targets")} (${d.fc[0].occ}% ${B("forecast occupancy","ocupación pronosticada")} ≈ ${Math.round(d.fc[0].occ*.9)} ${t("occupied rooms")})</h3><table class="fit"><tr><th>Dept</th><th>Min/occ rm</th><th>Fixed hrs</th><th>Target hrs</th></tr>${[["HK",30,8],["FD",6,24],["MT",3,8]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td><b class="raw">${(Math.round(d.fc[0].occ*.9)*x[1]/60+x[2]).toFixed(1)}</b></td></tr>`).join("")}</table></div>`}
 <div class="card"><h3>5-minute daily labor check-in</h3>${["Compared yesterday Actual vs Plan","Cut/added shifts for today's forecast","Approached OT associates (>40h)","Noted reason for variance"].map((x,j)=>`<label class="li"><input type="checkbox" ${(d.lci||[])[j]?'checked':''} onchange="(D().lci=D().lci||[])[${j}]=this.checked;save()">${x}</label>`).join("")}</div>`:"";
 return `<div id="wlRoot"><h2>Labor Win/Loss</h2>${missingDataPanel()}${weekPager()}${wlMain()}${check}</div>`},
 gmc(){const per=S.gt||"Weekly",its=ITEMS().filter(x=>x.grp=="GM "+per);return `<h2>GM Checklists</h2>${sbCheckCard()}<div class="row">${["Daily","Weekly","Monthly","Quarterly"].map(x=>`<button class="${x==per?'btn':'btn2'}" onclick="S.gt='${x}';save();render()">${t(x)} ${gpct(x)}%</button>`).join("")}</div>
@@ -1752,7 +1754,10 @@ esc(){const d=D(),E2=d.esc||[],lang=(typeof LANG!=="undefined"&&LANG==="es")?"es
   const resolvedHtml=resolved.map(r=>escCard(r.x,r.i,false)).join("");
   const body=openHtml||ackHtml||resolvedHtml?openHtml+ackHtml+resolvedHtml:'<div class="card">No escalations.</div>';
   return `<h2>Escalations</h2>${alertsCard()}<small>DND / Refused rooms and housekeeper issues land here.</small>${body}`},
-fc(){const d=D();return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>Day</th><th>Occ</th><th></th><th>Arr</th><th>HK hrs</th><th>FD</th></tr>${d.fc.map(f=>{const occR=Math.round(f.occ*.9);return `<tr><td>${dowShort(f.d)}</td><td>${f.occ}%</td><td style="width:30%"><div class="bar" style="width:${f.occ}%"></div></td><td>${f.arr}</td><td>${(occR*30/60).toFixed(0)}</td><td>${f.arr>60?3:2}</td></tr>`}).join("")}</table><small>Staffing assumes ~90 rooms, 30 MPR; FD agents = 3 when arrivals &gt; 60. EXAMPLE logic.</small></div>`}
+fc(){const d=D();
+if(typeof authMode!=="undefined"&&authMode==="live"&&!d.fcLive)return `<h2>7-Day Forecast</h2><div class="card" id="fcEmpty"><p class="wlnote">${bx("No forecast is loaded for this hotel.","No hay un pronóstico cargado para este hotel.")}</p></div>`;
+if(d.fcLive)return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>${t("Day")}</th><th>${t("Occupied rooms")}</th><th>${t("Arr")}</th></tr>${d.fc.map(f=>`<tr><td>${dowShort(f.d)}</td><td class="raw">${f.occ}</td><td class="raw">${f.arr}</td></tr>`).join("")}</table><small>${bx("Occupied rooms and arrivals are the stored forecast.","Los cuartos ocupados y las llegadas son el pronóstico guardado.")}</small></div>`;
+return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>Day</th><th>Occ</th><th></th><th>Arr</th><th>HK hrs</th><th>FD</th></tr>${d.fc.map(f=>{const occR=Math.round(f.occ*.9);return `<tr><td>${dowShort(f.d)}</td><td>${f.occ}%</td><td style="width:30%"><div class="bar" style="width:${f.occ}%"></div></td><td>${f.arr}</td><td>${(occR*30/60).toFixed(0)}</td><td>${f.arr>60?3:2}</td></tr>`}).join("")}</table><small><span class="ex">EXAMPLE</span> Staffing assumes ~90 rooms, 30 MPR; FD agents = 3 when arrivals &gt; 60. EXAMPLE logic.</small></div>`}
 };
 const TPL={Guestroom:["Bed made/linens","Bathroom","Dusting","Amenities","Floor/vacuum","HVAC/TV work"],"Common Areas":["Lobby clean","Breakfast area","Elevators","Restrooms","Pool/fitness"],"Property Walk":["Exterior/parking","Signage/lights","Landscaping","Back of house"],Security:["Door locks/keys","Cameras","Fire exits clear","Extinguishers","Stairwell doors"]};
 function topF(){const c={};D().insp.forEach(x=>(x.failed||[]).forEach(f=>c[enOf(f)]=(c[enOf(f)]||0)+1));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>t(e[0])+" ("+e[1]+")").join(", ")||t("none")}
@@ -2957,6 +2962,7 @@ function wlPersonSection(u,locked){
   return `<div${idAttr}>${head}<div class="card">${wlDailyTable([0,1,2,3,4,5,6].map(i=>[recs[i]]))}${missNote}${ot}${hk}${flags}</div>${wlTrendCard(u)}</div>`;
 }
 function wlMain(){
+  if(typeof authMode!=="undefined"&&authMode==="live"&&!remoteLabor)return `<div class="card" id="wlBoard"><h3>${t("Labor Win/Loss")}</h3><p class="wlnote">${bx("Labor hours are not loaded yet.","Todavía no hay horas de labor.")}</p></div>`;
   if(!leader()){
     const me=meUser();
     if(!me||!HE_PAT[me.role]) return `<div class="card">No hours this week.</div>`;
@@ -3027,6 +3033,7 @@ function missRow(r){
   return `<div class="miss-row"><div class="top"><b class="raw">${escH(r.name)}</b><span class="pill ${r.fixed?"VC":"VD"}">${r.fixed?"Fixed":"Open"}</span></div><div class="wlnote"><span>Shift</span> <span class="raw">${escH(when)} · ${escH(r.shift)}</span></div><div><span>Issue</span>: <span>${missIssue(r.issue)}</span></div><div><span>Minutes late</span>: <span class="raw">${r.minutes==null?"—":r.minutes}</span></div>${form}</div>`;
 }
 function missingDataPanel(){
+  if(typeof authMode!=="undefined"&&authMode==="live")return `<div class="card" id="missData"><h3>Missing data</h3>${cleansCard()}<p class="wlnote">${bx("Punch examples stay off while you are signed in. The cleans card reads saved room turns.","Los ejemplos de checadas quedan apagados con la sesión iniciada. La tarjeta de limpiezas lee las vueltas de cuarto guardadas.")}</p></div>`;
   const rows=missVisibleRows();
   const open=rows.filter(r=>!r.fixed).length;
   const needsClock=!leader()&&rows.some(r=>!r.fixed&&(r.issue==="in"||r.issue==="out"));
@@ -3944,20 +3951,38 @@ async function openTaskForSchedule(hotel, scheduleId){
     return res.data[0];
   }catch(e){return null}
 }
-// Room reports read Supabase views room_health, room_turns, and guest_reviews.
-// room_health: hotel_id, room_number, window_days, tickets, repeat, open, fails, reviews, clean_score, problem_score.
-// room_turns: hotel_id, room_number, turned_at, cleaner, inspector, passed, clean_score, issue_tags, ticket, ticket_open, repeat.
-// guest_reviews: hotel_id, room_number, reviewed_at, cleanliness, tags, cleaner.
-// Demo mode builds the same shape locally. Live mode uses dbSelect and falls back to the example only when the views are empty.
+// Signed-in Golden Valley reads stored Quore work orders and Medallia guest_reviews.
+// It does not read room_health, and it does not fall back to example rooms.
+// Demo mode still builds labeled example rows when nobody is signed into the live app.
 let reportCache=null,demoReportMemo=null,demoReportDay="";
+function reportingLive(){return typeof authMode!=="undefined"&&authMode==="live"&&typeof useRemote==="function"&&useRemote()}
+async function readReportTable(table,columns,hotel){
+  if(!reportingLive()||typeof sb==="undefined"||!sb) return {ok:false,rows:[]};
+  try{
+    const res=await sb.from(table).select(columns).eq("hotel_id",hotel).limit(5000);
+    if(res.error) return {ok:false,rows:[]};
+    return {ok:true,rows:res.data||[]};
+  }catch(e){return {ok:false,rows:[]}}
+}
 async function loadReportViews(){
-  if(!useRemote()){reportCache=null;return}
-  const [health,turns,reviews]=await Promise.all([
-    dbSelect("room_health",{limit:5000}),
-    dbSelect("room_turns",{limit:5000}),
-    dbSelect("guest_reviews",{limit:5000})
+  if(!reportingLive()){reportCache=null;return}
+  if(typeof RoomReports==="undefined"){reportCache={source:"loading",health:[],turns:[],reviews:[],people:[]};return}
+  const hotel=RoomReports.LIVE_HOTEL, cols=RoomReports.COLUMNS;
+  const [orders,reviews,inspections]=await Promise.all([
+    readReportTable("work_orders",cols.workOrders,hotel),
+    readReportTable("guest_reviews",cols.reviews,hotel),
+    readReportTable("inspections",cols.inspections,hotel)
   ]);
-  reportCache=(health.length||turns.length||reviews.length)?{source:"supabase",health,turns,reviews}:null;
+  reportCache=RoomReports.build({
+    hotel:hotel,
+    now:new Date(),
+    workOrders:orders.ok?orders.rows:null,
+    reviews:reviews.ok?reviews.rows:null,
+    inspections:inspections.ok?inspections.rows:null,
+    quoreReadable:orders.ok,
+    merlinReadable:reviews.ok,
+    inspectionsReadable:inspections.ok
+  });
 }
 function reportNum(v){const n=Number(v);return Number.isFinite(n)?n:0}
 function reportList(v){if(Array.isArray(v))return v.map(x=>String(x).trim()).filter(Boolean);return String(v||"").split(",").map(s=>s.trim()).filter(Boolean)}
@@ -4037,14 +4062,12 @@ function buildDemoReports(){
   return {source:"example",health:deriveHealth(turns,reviews),turns,reviews};
 }
 function reportBundle(){
-  if(reportCache&&reportCache.source==="supabase"){
-    const turns=(reportCache.turns||[]).map(normTurn);
-    const reviews=(reportCache.reviews||[]).map(normReview);
-    let health=(reportCache.health||[]).map(normHealth).filter(r=>r.room);
-    if(!health.length)health=deriveHealth(turns,reviews);
-    return {source:"supabase",health,turns,reviews};
+  if(reportingLive()){
+    if(!reportCache||typeof RoomReports==="undefined") return {source:"loading",health:[],turns:[],reviews:[],people:[],quore:{state:"loading"},merlin:{state:"loading"}};
+    if(S.hotel!==RoomReports.LIVE_HOTEL) return RoomReports.build({hotel:S.hotel});
+    return reportCache;
   }
-  if(!demoReportMemo||demoReportDay!==ld()){demoReportDay=ld();const built=buildDemoReports();demoReportMemo={source:"example",health:built.health,turns:built.turns,reviews:built.reviews}}
+  if(!demoReportMemo||demoReportDay!==ld()){demoReportDay=ld();const built=buildDemoReports();demoReportMemo={source:"example",health:built.health,turns:built.turns,reviews:built.reviews,people:null}}
   return demoReportMemo;
 }
 function canSeeReports(){const r=authRole();return r==="GM"||r==="AGM"||r==="Above Property"||r==="Housekeeping"||r==="Maintenance"}
@@ -4059,11 +4082,13 @@ function goScore(){if(!canSeeReports())return;S.tab="score";save();render();scro
 function toggleHealthRoom(n){S.healthRoom=String(S.healthRoom)===String(n)?"":String(n);render();const el=$("roomHist");if(el)el.scrollIntoView({block:"nearest"})}
 function healthList(hotel,days,mode){
   const rows=reportBundle().health.filter(r=>r.hotel===hotel&&r.days===days);
-  rows.sort((a,b)=>mode==="tickets"?(b.tickets-a.tickets||b.problem-a.problem||(+a.room)-(+b.room)):(a.clean-b.clean||b.problem-a.problem||(+a.room)-(+b.room)));
+  const num=v=>v==null?-1:v;
+  rows.sort((a,b)=>mode==="tickets"?(num(b.tickets)-num(a.tickets)||num(b.problem)-num(a.problem)||(+a.room)-(+b.room)):((a.clean==null?101:a.clean)-(b.clean==null?101:b.clean)||num(b.problem)-num(a.problem)||(+a.room)-(+b.room)));
   return rows;
 }
 function scoreRows(hotel,days){
   const b=reportBundle();
+  if(b.source!=="example") return (b.people||[]).filter(s=>s.hotel===hotel&&s.days===days);
   const turns=b.turns.filter(t=>t.hotel===hotel&&t.age<=days&&t.age>=0);
   const reviews=b.reviews.filter(r=>r.hotel===hotel&&r.age<=days&&r.age>=0);
   const map={};
@@ -4083,13 +4108,19 @@ function scoreRows(hotel,days){
     return {name:s.name,role:s.role,cleaned:s.cleaned,inspected:s.inspected,reviews:s.reviews,rate:base?Math.round(100*s.fails/base):0,avg:s.scores.length?Math.round(s.scores.reduce((a,c)=>a+c,0)/s.scores.length):0,tag:top?top[0]:""};
   }).filter(s=>s.cleaned||s.inspected).sort((a,b)=>b.rate-a.rate||a.avg-b.avg||a.name.localeCompare(b.name));
 }
-function rhCell(label,value,bad){const text=String(value);const raw=/^[0-9]+%?$/.test(text);return `<div><b class="${raw?"raw":""}${bad?" bad":""}">${escH(text)}</b><span>${label}</span></div>`}
+function rhCell(label,value,bad){const text=value==null||value===""?"—":String(value);const raw=/^[0-9]+%?$/.test(text);return `<div><b class="${raw?"raw":""}${bad?" bad":""}">${escH(text)}</b><span>${label}</span></div>`}
 function healthCard(r){
   const on=String(S.healthRoom)===String(r.room);
-  return `<button type="button" class="rhroom${on?" on":""}" onclick="toggleHealthRoom('${escH(r.room)}')"><div class="row"><b class="raw" style="font-size:22px;flex:0 0 64px">${escH(r.room)}</b><span class="pill ${r.clean<70?"VD":"VC"}"><span class="raw">${r.clean}</span></span></div><div class="rhgrid">${rhCell("Tickets",r.tickets)}${rhCell("Repeat",r.repeat)}${rhCell("Open",r.open)}${rhCell("Fails",r.fails)}${rhCell("Reviews",r.reviews)}${rhCell("Clean",r.clean,r.clean<70)}${rhCell("Problem",r.problem,r.problem>=70)}</div></button>`;
+  const cleanShow=r.clean==null?"—":r.clean;
+  return `<button type="button" class="rhroom${on?" on":""}" onclick="toggleHealthRoom('${escH(r.room)}')"><div class="row"><b class="raw" style="font-size:22px;flex:0 0 64px">${escH(r.room)}</b><span class="pill ${r.clean!=null&&r.clean<70?"VD":"VC"}"><span class="raw">${cleanShow}</span></span></div><div class="rhgrid">${rhCell("Tickets",r.tickets)}${rhCell("Repeat",r.repeat)}${rhCell("Open",r.open)}${rhCell("Fails",r.fails)}${rhCell("Reviews",r.reviews)}${rhCell("Clean",r.clean,r.clean!=null&&r.clean<70)}${rhCell("Problem",r.problem,r.problem!=null&&r.problem>=70)}</div></button>`;
 }
 function reportDays(cur,fn){return `<div class="wlseg">${[30,90,365].map(n=>`<button type="button" class="${cur===n?"on":""}" onclick="${fn}(${n})">${n} days</button>`).join("")}</div>`}
-function reportNote(){return reportBundle().source==="example"?'<p class="wlnote">Example rows for now. Live mode reads the room_health, room_turns, and guest_reviews views.</p>':""}
+function reportNote(){
+  const b=reportBundle();
+  if(b.source==="example") return '<p class="wlnote"><span class="ex">EXAMPLE</span> '+bx("Example rows for this demo. Not a live hotel.","Filas de ejemplo para esta demostración. No es un hotel en vivo.")+'</p>';
+  if(typeof RoomReports==="undefined"||typeof RoomReports.notes!=="function") return "";
+  return RoomReports.notes(b,(typeof LANG!=="undefined"&&LANG==="es")?"es":"en",healthDays()).map(line=>'<p class="wlnote">'+escH(line)+'</p>').join("");
+}
 function healthPage(){
   if(!canSeeReports())return `<h2>Room Health</h2><div class="card">No rooms in this window.</div>`;
   const days=healthDays(),mode=healthMode(),rows=healthList(S.hotel,days,mode);
@@ -4103,7 +4134,7 @@ function roomHistoryCard(hotel,room,days){
   const line=(parts)=>`<div class="rhrow">${parts.filter(Boolean).join(" · ")}</div>`;
   const tickets=turns.filter(t=>t.ticket).map(t=>line([`<span class="raw">${escH(t.at.slice(5))}</span>`,`<span>${escH(t.ticket)}</span>`,t.open?"<span>Open</span>":"<span>Done</span>",t.repeat?"<span>Repeat</span>":""]));
   const ins=turns.filter(t=>t.inspector).map(t=>line([`<span class="raw">${escH(t.at.slice(5))}</span>`,t.passed===false?"<span>Fail</span>":"<span>Pass</span>",`<span class="raw">${t.clean==null?"":t.clean}</span>`,`<span class="raw">${escH(t.inspector)}</span>`,t.issues[0]?`<span>${escH(t.issues[0])}</span>`:""]));
-  const revs=reviews.map(r=>line([`<span class="raw">${escH(r.at.slice(5))}</span>`,`<span class="raw">${r.score}</span>`,r.tags[0]?`<span>${escH(r.tags[0])}</span>`:"",r.cleaner?`<span class="raw">${escH(r.cleaner)}</span>`:""]));
+  const revs=reviews.map(r=>line([`<span class="raw">${escH(r.at.slice(5))}</span>`,`<span class="raw">${r.score==null?"—":r.score}</span>`,r.tags[0]?`<span>${escH(r.tags[0])}</span>`:""]));
   const cleaned=turns.filter(t=>t.cleaner).map(t=>line([`<span class="raw">${escH(t.at.slice(5))}</span>`,`<span class="raw">${escH(t.cleaner)}</span>`]));
   const who=turns.filter(t=>t.inspector).map(t=>line([`<span class="raw">${escH(t.at.slice(5))}</span>`,`<span class="raw">${escH(t.inspector)}</span>`]));
   const block=(title,rows)=>`<h3>${title}</h3>${rows.join("")||"<div class=rhrow>None yet</div>"}`;
@@ -4122,9 +4153,10 @@ function reportHomeCards(){
   if(!(S.role==="GM"&&leader()))return "";
   const rooms=healthList(S.hotel,30,"clean").slice(0,5);
   const people=scoreRows(S.hotel,30).slice(0,5);
-  const roomLine=r=>`<button type="button" class="rhline" onclick="goHealth('${escH(r.room)}')"><b class="raw">${escH(r.room)}</b><span><b class="raw">${r.clean}</b><small>Clean</small></span><span><b class="raw">${r.tickets}</b><small>Tickets</small></span><span><b class="raw">${r.problem}</b><small>Problem</small></span></button>`;
+  const show=v=>v==null||v===""?"—":v;
+  const roomLine=r=>`<button type="button" class="rhline" onclick="goHealth('${escH(r.room)}')"><b class="raw">${escH(r.room)}</b><span><b class="raw">${show(r.clean)}</b><small>Clean</small></span><span><b class="raw">${show(r.tickets)}</b><small>Tickets</small></span><span><b class="raw">${show(r.problem)}</b><small>Problem</small></span></button>`;
   const personLine=s=>`<button type="button" class="rhline" onclick="goScore()"><b class="raw" style="flex:2;font-size:14px">${escH(s.name)}</b><span><b class="raw">${s.role==="Inspector"?s.inspected:s.cleaned}</b><small>${s.role==="Inspector"?"Inspected":"Cleaned"}</small></span><span><b class="raw">${s.rate}%</b><small>Fail %</small></span><span><b class="raw">${s.avg}</b><small>Avg</small></span></button>`;
-  return `<div class="card" id="healthTop"><div class="row"><h3 style="flex:1">Room Health</h3><button type="button" class="btn2" onclick="goHealth()">See all</button></div><p class="wlnote">Worst cleanliness · 30 days</p>${rooms.map(roomLine).join("")||"No rooms in this window."}</div><div class="card" id="scoreTop"><div class="row"><h3 style="flex:1">Cleaning Scorecard</h3><button type="button" class="btn2" onclick="goScore()">See all</button></div><p class="wlnote">30 days</p>${people.map(personLine).join("")||"No scorecard rows yet."}</div>`;
+  return `${reportNote()}<div class="card" id="healthTop"><div class="row"><h3 style="flex:1">Room Health</h3><button type="button" class="btn2" onclick="goHealth()">See all</button></div><p class="wlnote">Worst cleanliness · 30 days</p>${rooms.map(roomLine).join("")||"No rooms in this window."}</div><div class="card" id="scoreTop"><div class="row"><h3 style="flex:1">Cleaning Scorecard</h3><button type="button" class="btn2" onclick="goScore()">See all</button></div><p class="wlnote">30 days</p>${people.map(personLine).join("")||"No scorecard rows yet."}</div>`;
 }
 V.health=healthPage;
 V.score=scorePage;
