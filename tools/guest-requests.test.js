@@ -67,7 +67,9 @@ test("front desk, GM, AGM, and corporate can acknowledge; housekeeping cannot", 
   assert.equal(gr.canSeeHome("Front Desk"), true);
   assert.equal(gr.canSeeHome("GM"), true);
   assert.equal(gr.canSeeHome("AGM"), true);
-  assert.equal(gr.canSeeHome("Above Property"), true);
+  ["Above Property", "JR Corporate", "above_property", "corporate"].forEach((role) => {
+    assert.equal(gr.canSeeHome(role), false, role);
+  });
   assert.equal(gr.canSeeHome("Housekeeping"), false);
   assert.equal(gr.canSeeHome("Housekeeper"), false);
   assert.equal(gr.acknowledge(model, open.id, hk, "", NOW).ok, false);
@@ -288,7 +290,8 @@ test("the compact arrival-request link is a count and does not render the remark
   assert.doesNotMatch(waiting, /unacknowledged/);
   const src = fs.readFileSync(path.join(root, "home-focus.js"), "utf8");
   assert.match(src, /GuestRequests\.homeSlotHtml/);
-  assert.match(src, /!desk && !leader && window\.GuestRequests && GuestRequests\.homeHtml/);
+  assert.match(src, /!desk && !leader && arrivalOnHome\(\) && window\.GuestRequests && GuestRequests\.homeHtml/);
+  assert.match(src, /arrivalOnHome\(\) && window\.GuestRequests && GuestRequests\.homeHtml/);
 });
 
 test("a remote acknowledgment updates the live list and realtime stays off in tests", () => {

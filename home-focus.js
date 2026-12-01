@@ -340,6 +340,10 @@
     return "<button type=\"button\" class=\"hhq-gi\" id=\"hhqGi\" onclick=\"go('gi')\" aria-label=\"" + esc(label) + "\">" +
       example + "<span>" + esc(label) + "</span>" + badge + "<small>" + esc(detail) + "</small></button>";
   }
+  function hidesReservationHome(role) {
+    var key = role == null ? "" : String(role);
+    return key === "Above Property" || key === "JR Corporate" || key === "above_property" || key === "corporate";
+  }
   function checklistLinkHtml() {
     return "<section class=\"card hhq-gm-check\" id=\"hhqGmChecks\"><h3>" + esc(L("Today's checklists", "Listas de hoy")) + "</h3>" +
       "<button type=\"button\" class=\"btn\" onclick=\"go('gmc')\">" + esc(L("Open today's checklists", "Abrir las listas de hoy")) + "</button></section>";
@@ -532,6 +536,7 @@
     oooCardHtml: oooCardHtml,
     guestIssueCardHtml: guestIssueCardHtml,
     checklistLinkHtml: checklistLinkHtml,
+    hidesReservationHome: hidesReservationHome,
     canOpenTab: canOpenTab,
     liveCanOpenTab: liveCanOpenTab,
     openIssues: openIssues,
@@ -1159,6 +1164,12 @@
     if (anchor) anchor.insertAdjacentHTML("afterend", html);
     else todayBox.insertAdjacentHTML("beforeend", html);
   }
+  function arrivalOnHome() {
+    var role = roleNow();
+    if (hidesReservationHome(role)) return false;
+    if (root.GuestRequests && GuestRequests.canSeeHome) return !!GuestRequests.canSeeHome(role);
+    return true;
+  }
   function isGmAgmHome() {
     var role = roleNow();
     if (role !== "GM" && role !== "AGM") return false;
@@ -1297,7 +1308,7 @@
         }
         try { if (StaffBanners.refresh) StaffBanners.refresh(); } catch (eBan) {}
       }
-      if (!desk && !leader && window.GuestRequests && GuestRequests.homeHtml) {
+      if (!desk && !leader && arrivalOnHome() && window.GuestRequests && GuestRequests.homeHtml) {
         var reqHtml = GuestRequests.homeHtml();
         var todayBox = top.querySelector("#hhqToday");
         if (reqHtml && todayBox) {
@@ -1319,7 +1330,7 @@
         cluster.className = "hhq-fd-shortcuts";
         cluster.insertAdjacentHTML("beforeend", fdTipsHtml());
         cluster.insertAdjacentHTML("beforeend", '<div id="hhqFdLeads"></div>');
-        if (window.GuestRequests && GuestRequests.homeHtml) {
+        if (arrivalOnHome() && window.GuestRequests && GuestRequests.homeHtml) {
           var deskReq = GuestRequests.homeHtml();
           if (deskReq) cluster.insertAdjacentHTML("beforeend", deskReq);
         }

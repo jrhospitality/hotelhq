@@ -34,10 +34,14 @@
   var HOME_ROLES = {
     "Front Desk": 1, front_desk: 1,
     GM: 1, gm: 1,
+    AGM: 1, agm: 1
+  };
+  var ACK_ROLES = {
+    "Front Desk": 1, front_desk: 1,
+    GM: 1, gm: 1,
     AGM: 1, agm: 1,
     "Above Property": 1, above_property: 1, "JR Corporate": 1, corporate: 1
   };
-  var ACK_ROLES = HOME_ROLES;
   var sessionAcks = {};
   var liveHotel = "";
   var liveState = "";
