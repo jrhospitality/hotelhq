@@ -41,6 +41,7 @@ var STATIC = [
   "./quick-tiles.js",
   "./ack-fold.js",
   "./feed-freshness.js",
+  "./review-prompts.js",
   "./daily-briefing.js",
   "./shift-home.js",
   "./fd-daily-briefing.js",
