@@ -1664,7 +1664,7 @@ pmq:{total:[110,120,124][i],done:[38,52,29][i],days:66},roomsCleaned:[228,204,21
 fc:[0,1,2,3,4,5,6].map(d=>({d,occ:[68,74,88,92,81,63,58][(d+i)%7],arr:[42,55,71,78,60,38,30][(d+i)%7]}))}}
 if(!S){S={hotel:"MSPWE",role:"GM",tab:"home",uid:"",h:{}};Object.keys(HOTELS).forEach((k,i)=>S.h[k]=seed(k,i))}
 if(!S.uid)S.uid="";
-const save=()=>{sset(KEY,JSON.stringify(S));if(sbPush)queuePush()};const D=()=>S.h[S.hotel];const $=id=>document.getElementById(id);
+const save=()=>{if(window.HHQPreview&&HHQPreview.blocks("save"))return;sset(KEY,JSON.stringify(S));if(sbPush)queuePush()};const D=()=>S.h[S.hotel];const $=id=>document.getElementById(id);
 function occTodayText(h){try{if(typeof FeedFreshness!=="undefined"&&FeedFreshness.occTodayText)return FeedFreshness.occTodayText(h||S.hotel)}catch(e){}const fc=((S.h||{})[h||S.hotel]||{}).fc||[];return fc[0]&&fc[0].occ!=null?String(fc[0].occ)+"%":"—"}
 
 function go(t){if(meUser()&&t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t="home";if(meUser()&&t!="home"&&!navFor(S.role).includes(t)&&!tilesFor(S.role).includes(t)&&!(canSeeReports()&&(t==="health"||t==="score")))return;S.tab=t;save();render();scrollTo(0,0)}
@@ -5939,4 +5939,6 @@ const css=document.createElement("style");css.textContent=`
 <script src="photos-live.js"></script>
 <script src="room-pm.js"></script>
 <script src="tools/he-labor.js"></script>
-<script src="daily-labor.js"></script></body></html>
+<script src="daily-labor.js"></script>
+<script src="view-preview.js"></script>
+<script src="view-preview-wire.js"></script></body></html>
