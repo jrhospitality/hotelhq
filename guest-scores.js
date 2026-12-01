@@ -618,9 +618,12 @@ function fillScores(n, pct) {
   }
   function trackingLabel(kind, lang) {
     if (kind === "wave") return gsTx(lang, "Wave", "Ola");
-    if (kind === "trailing") return gsTx(lang, "Trailing period", "Período móvil");
-    if (kind === "rolling" || kind === "t6") return gsTx(lang, "Rolling period", "Período móvil");
+    if (kind === "trailing" || kind === "rolling" || kind === "t6") return gsTx(lang, "Trailing 6", "6 meses móviles");
     return gsTx(lang, "Tracking period", "Período de seguimiento");
+  }
+  function trackingMissingCopy(brand, lang) {
+    if (brand === "IHG" || brand === "Hilton") return gsTx(lang, "Trailing 6 is not loaded.", "Los 6 meses móviles no están cargados.");
+    return gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.");
   }
   function kindLabel(kind, lang) {
     if (kind === "wave" || kind === "trailing" || kind === "rolling" || kind === "t6") return trackingLabel(kind, lang);
@@ -735,11 +738,11 @@ function fillScores(n, pct) {
     }
     var blocks = model.blocks.map(function (block) {
       var mtdLabel = gsTx(lang, "Month to date", "Mes a la fecha");
-      var trackLabel = block.tracking ? trackingLabel(block.tracking.periodKind, lang) : gsTx(lang, "Tracking period", "Período de seguimiento");
+      var trackLabel = block.tracking ? trackingLabel(block.tracking.periodKind, lang) : "";
       var mtdCell = spotFigure(block.mtd, mtdLabel, lang, gsTx(lang, "Month to date is not loaded.", "El mes a la fecha no está cargado."));
       var trackCell = block.tracking
         ? spotFigure(block.tracking, trackLabel, lang, "")
-        : '<span class="gs-spot-fig gs-spot-missing"><span class="gs-spot-miss">' + escGs(gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.")) + "</span></span>";
+        : '<span class="gs-spot-fig gs-spot-missing"><span class="gs-spot-miss">' + escGs(trackingMissingCopy(model.brand, lang)) + "</span></span>";
       var closedCell = block.closed
         ? '<span class="gs-spot-grid gs-spot-closed">' + spotFigure(block.closed, monthTitle(block.closed.periodStart, lang), lang, "") + "</span>"
         : "";
@@ -779,7 +782,7 @@ function fillScores(n, pct) {
       var hasTrack = picked.rows.some(function (row) { return wanted.indexOf(row.periodKind) >= 0; });
       var hasMtd = picked.rows.some(function (row) { return row.periodKind === "mtd"; });
       if (hasMtd && !hasTrack) {
-        trackNote = "<p class=\"gs-note\">" + escGs(gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.")) + "</p>";
+        trackNote = "<p class=\"gs-note\">" + escGs(trackingMissingCopy(BRAND[hotel], lang)) + "</p>";
       }
     }
     var blocks = depts.map(function (dept) {

@@ -297,7 +297,26 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
   assert.match(weHtml, />November</);
   assert.match(weHtml, /Nov 1–Nov 30, 2026/);
   assert.match(weHtml, /n=42/);
-  assert.match(weHtml, /Tracking period is not loaded/);
+  assert.match(weHtml, /Trailing 6 is not loaded\./);
+  assert.equal(weHtml.includes("Tracking period is not loaded"), false);
+  const weEs = gs.spotlightHtml(gs.spotlightModel(weRows, "Above Property", "MSPWE", "es", chicagoDec1), "es", {});
+  assert.match(weEs, /Los 6 meses móviles no están cargados\./);
+  assert.match(weEs, /71\.4%/);
+  const storedT6 = gs.spotlightModel([
+    storedRow({ periodKind: "t6", periodStart: "2026-06-01", periodEnd: "2026-11-30", asOf: "2026-11-30", value: 66.6, n: 99 })
+  ], "Above Property", "MSPWE", "en", chicagoDec1);
+  assert.equal(storedT6.blocks[0].tracking.periodKind, "t6");
+  assert.equal(storedT6.blocks[0].tracking.value, 66.6);
+  const t6Html = gs.spotlightHtml(storedT6, "en", {});
+  assert.match(t6Html, />Trailing 6</);
+  assert.match(t6Html, /66\.6%/);
+  assert.match(t6Html, /n=99/);
+  assert.equal(t6Html.includes("Trailing 6 is not loaded"), false);
+  const rollingEs = gs.spotlightHtml(gs.spotlightModel([
+    storedRow({ hotel: "MSPAM", periodKind: "rolling", periodStart: "2026-06-01", periodEnd: "2026-11-30", asOf: "2026-11-30", value: 66.6, n: 99 })
+  ], "Above Property", "MSPAM", "es", chicagoDec1), "es", {});
+  assert.match(rollingEs, />6 meses móviles</);
+  assert.equal(rollingEs.includes("no están cargados"), false);
   assert.match(weHtml, /Medallia top-box, 8–10/);
   assert.match(weHtml, /Likely to Recommend/);
   assert.match(weHtml, /gsOpenDetail\('MSPWE'\)/);
@@ -404,7 +423,7 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
   const medallia = detail.split("HotelHQ top-box, 9–10")[0];
   assert.equal(medallia.includes("49.0%"), false);
   const weDetail = gs.departmentHtml(weRows, "GM", "MSPWE", "en");
-  assert.match(weDetail, /Tracking period is not loaded/);
+  assert.match(weDetail, /Trailing 6 is not loaded/);
   assert.match(weDetail, /71\.4%/);
   assert.equal(weDetail.includes(">Wave<"), false);
 
