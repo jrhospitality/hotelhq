@@ -134,6 +134,40 @@ test("live missed-checklist loading uses the app supabase client, not only windo
 });
 
 
+test("the hotel GM home keeps a Daily Briefing shell, and the portfolio does not", () => {
+  assert.equal(brief.showHomeBrief({ authRole: "GM", surfaceRole: "GM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "AGM", surfaceRole: "GM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "AGM", surfaceRole: "AGM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "Above Property", surfaceRole: "GM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "JR Corporate", surfaceRole: "AGM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "above_property", surfaceRole: "gm", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "GM", surfaceRole: "GM", portfolio: false }), true);
+  assert.equal(brief.showHomeBrief({ authRole: "Above Property", surfaceRole: "GM", portfolio: true }), false);
+  assert.equal(brief.showHomeBrief({ authRole: "JR Corporate", surfaceRole: "Above Property", portfolio: true }), false);
+  assert.equal(brief.showHomeBrief({ authRole: "Above Property", surfaceRole: "Front Desk", portfolio: false }), false);
+  assert.equal(brief.showHomeBrief({ authRole: "Front Desk", surfaceRole: "Front Desk", portfolio: false }), false);
+  assert.equal(brief.showHomeBrief({ authRole: "Housekeeping", surfaceRole: "GM", portfolio: false }), false);
+  const empty = brief.briefHomeHtml({ show: true, lang: "en" });
+  assert.match(empty, /id="hhqBrief"/);
+  assert.match(empty, /Daily Briefing/);
+  assert.match(empty, /Full briefing/);
+  assert.match(empty, /go\('dbrief'\)/);
+  assert.doesNotMatch(empty, /hhq-brief-grid/);
+  assert.doesNotMatch(empty, /all-clear|Nothing to report/i);
+  const es = brief.briefHomeHtml({ show: true, lang: "es", collapsed: true });
+  assert.match(es, /Resumen diario/);
+  assert.match(es, /Resumen completo/);
+  assert.match(es, /Mostrar/);
+  assert.equal(brief.briefHomeHtml({ show: false, lang: "en" }), "");
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../daily-briefing.js"), "utf8");
+  const fn = src.slice(src.indexOf("function inlineHtml"), src.indexOf("root.HHQBrief.inlineHtml"));
+  assert.match(fn, /showHomeBrief/);
+  assert.match(fn, /corporatePortfolioNow/);
+  assert.match(fn, /briefHomeHtml/);
+  assert.doesNotMatch(fn, /if \(!blocks\.length && !missed\) return ""/);
+  assert.doesNotMatch(fn, /role !== "GM" && role !== "AGM"/);
+});
+
 test("briefing arrivals and departures show remaining vs total when the feed has both", () => {
   const rows = brief.sections({ arrivals: 30, arrivalsRemaining: null, departures: 33, departuresRemaining: 0 });
   const travel = rows.find((row) => row.id === "travel");

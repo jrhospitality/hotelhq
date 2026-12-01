@@ -181,6 +181,17 @@ test("the check-in is one bilingual screen and table cells stay short", () => {
   assert.match(es, /Sin completar hoy/);
   assert.match(es, /No-show garantizado sin cargo/);
   assert.match(es, /Arrastrado/);
+  const scoped = na.homeActor(corp, { hotel: "MSPWE", role: "GM" });
+  assert.equal(scoped.role, "GM");
+  assert.equal(scoped.hotel, "MSPWE");
+  assert.equal(na.homeActor(corp, { hotel: "MSPWE", role: "AGM" }).role, "AGM");
+  assert.equal(na.homeActor(corp, {}).role, "Above Property");
+  assert.equal(na.homeActor(gm, { hotel: "MSPAM", role: "GM" }).hotel, "MSPWE");
+  assert.equal(na.homeActor(desk, { hotel: "MSPWE", role: "GM" }).role, "Front Desk");
+  const oneHotel = na.homeCard(model, scoped, "en");
+  assert.match(oneHotel, /MSPWE/);
+  assert.doesNotMatch(oneHotel, /MSPAM/);
+  assert.doesNotMatch(oneHotel, /MSPMS/);
   assert.match(na.homeCard(model, gm, "en"), /Not completed today/);
   assert.match(na.homeCard(model, gm, "en"), /GM and AGM complete this by 10:00 AM CT each day \(America\/Chicago\)/);
   assert.match(na.homeCard(model, agm, "en"), /10:00 AM CT each day \(America\/Chicago\)/);
@@ -213,6 +224,8 @@ test("live mode reads a HotelKey feed and keeps the sample check-in in demo", ()
   assert.match(sw, /night-audit\.js/);
   assert.match(sw, /hotelhq-static-v1/);
   assert.match(home, /NightAudit\.homeHtml/);
+  assert.match(src, /function homeHtml\(opts\)/);
+  assert.match(src, /homeActor\(currentActor\(\), opts\)/);
   assert.match(src, /!\s*demoUi\(\)/);
   assert.match(src, /source", "hotelkey"/);
   assert.doesNotMatch(src, /if \(typeof document === "undefined" \|\| !demoUi\(\)\) return/);
