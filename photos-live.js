@@ -454,6 +454,11 @@
       department: wrap.getAttribute("data-dept") || DEPT[entity],
       captureSource: isMobile() ? "camera" : "library"
     });
+    if (res && res.ok && !res.local && entity === "work_order" && res.row && res.row.uploaded_at && !res.row.stale && root.HHQWoDates && HHQWoDates.rememberPhoto && typeof D === "function") {
+      var bag = D();
+      var wo = bag && (bag.wo || []).find(function (row) { return String(row.sb_id || row.id) === String(entityId); });
+      if (wo) HHQWoDates.rememberPhoto(wo, res.row.uploaded_at);
+    }
     if (typeof render === "function") render();
     return res;
   }

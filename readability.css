@@ -274,4 +274,6 @@ body.is-login .card.login{
 }
 #side .sb-top .hotel-now b{color:#fff}
 body.is-login :focus-visible{outline:3px solid #176270;outline-offset:2px}
+.wo-when-block{flex:1 1 100%;margin-top:4px}
+.wo-when{color:var(--muted);font-size:var(--fs-sm);line-height:1.35}
 #hbt{font-size:14px;font-weight:700}
