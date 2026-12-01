@@ -85,19 +85,31 @@ test("empty states are bilingual and do not invent a market number", () => {
   assert.match(sw, /\.\/vendor\/chart\.umd\.min\.js/);
 });
 
-test("pace occupancy prefers the live HotelKey figure and labels last night's audit", () => {
+test("pace card keeps last night occupancy, ADR, and RevPAR and leaves out today's live occupancy", () => {
   const view = charts.paceOccupancyView({ today: 42.74, mtd: 58.7, ytd: 76.98 }, { occ: 47.86 });
-  assert.equal(view.todaySource, "live");
-  assert.equal(view.todayValue, 47.86);
   assert.equal(view.lastNight, 42.74);
   assert.equal(view.mtd, 58.7);
-  assert.equal(charts.fmtPct(view.todayValue), "47.9%");
+  assert.equal(view.ytd, 76.98);
+  assert.equal(view.live, 47.86);
   assert.equal(charts.fmtPct(view.lastNight), "42.7%");
   const auditOnly = charts.paceOccupancyView({ today: 42.74, mtd: 58.7, ytd: 76.98 }, null);
-  assert.equal(auditOnly.todaySource, "audit");
-  assert.equal(auditOnly.todayValue, 42.74);
+  assert.equal(auditOnly.lastNight, 42.74);
+  assert.equal(auditOnly.live, null);
   const src = fs.readFileSync(path.join(__dirname, "../decision-charts.js"), "utf8");
-  assert.match(src, /Last night \(night audit\)/);
-  assert.match(src, /Anoche \(auditoría\)/);
+  assert.match(src, /paceOccupancyView\(points && points\.lines && points\.lines\.occupancy, null\)/);
+  assert.match(src, /kpi\(occView\.lastNight != null \? fmtPct\(occView\.lastNight\) : "—", "Last night \(night audit\)", "Anoche \(auditoría\)", lang\)/);
+  assert.match(src, /ADR last night/);
+  assert.match(src, /RevPAR last night/);
+  assert.match(src, /Last night, month to date, and year to date come from the night audit\. Dollars use two decimals\./);
+  assert.match(src, /Anoche, el mes a la fecha y el año a la fecha salen de la auditoría nocturna\. Los dólares usan dos decimales\./);
+  assert.match(src, /Night audit occupancy/);
+  assert.match(src, /Ocupación de la auditoría/);
+  assert.match(src, /\[pace\.occView\.lastNight, pace\.occView\.mtd, pace\.occView\.ytd\]/);
   assert.doesNotMatch(src, /Occupancy today/);
+  assert.doesNotMatch(src, /Occupancy is the live HotelKey figure/);
+  assert.doesNotMatch(src, /La ocupación es la cifra en vivo de HotelKey/);
+  assert.doesNotMatch(src, /occupancyOf/);
+  assert.doesNotMatch(src, /occView\.todayValue/);
+  assert.doesNotMatch(src, /occView\.todaySource/);
+  assert.doesNotMatch(src, /occView\.live/);
 });
