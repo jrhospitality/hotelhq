@@ -491,6 +491,58 @@ function fillScores(n, pct) {
     var list = TRACKING_BY_BRAND[brand];
     return list ? list.slice() : ["trailing", "rolling", "t6"];
   }
+  function chicagoMonthStart(now) {
+    var text = typeof now === "string" ? now : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.slice(0, 8) + "01";
+    var date = now instanceof Date ? now : (text ? new Date(text) : new Date());
+    if (isNaN(date.getTime())) date = new Date();
+    try {
+      var fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" });
+      var parts = fmt.formatToParts(date);
+      var bag = {};
+      parts.forEach(function (part) {
+        if (part.type !== "literal") bag[part.type] = part.value;
+      });
+      if (bag.year && bag.month) return bag.year + "-" + bag.month + "-01";
+    } catch (e) {}
+    return date.toISOString().slice(0, 8) + "01";
+  }
+  function newerFact(current, row) {
+    if (!current) return row;
+    if (String(row.asOf) > String(current.asOf)) return row;
+    if (String(row.asOf) === String(current.asOf) && String(row.createdAt || "") > String(current.createdAt || "")) return row;
+    return current;
+  }
+  function currentMtd(facts, metric, method, monthStart) {
+    var found = null;
+    (facts || []).forEach(function (row) {
+      if (row.metric !== metric || row.periodKind !== "mtd" || row.calcMethod !== method) return;
+      if (String(row.periodStart || "").slice(0, 10) !== monthStart) return;
+      found = newerFact(found, row);
+    });
+    return found;
+  }
+  function closedMtd(facts, metric, method, monthStart) {
+    var found = null;
+    (facts || []).forEach(function (row) {
+      if (row.metric !== metric || row.periodKind !== "mtd" || row.calcMethod !== method) return;
+      var start = String(row.periodStart || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-01$/.test(start) || start >= monthStart) return;
+      if (!found || start > String(found.periodStart).slice(0, 10)) found = row;
+      else if (start === String(found.periodStart).slice(0, 10)) found = newerFact(found, row);
+    });
+    return found;
+  }
+  function monthTitle(iso, lang) {
+    var p = String(iso || "").slice(0, 10).split("-");
+    if (p.length < 2 || !p[0] || !p[1]) return "";
+    var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, 1));
+    try {
+      return d.toLocaleDateString(lang === "es" ? "es-MX" : "en-US", { month: "long", timeZone: "UTC" });
+    } catch (e) {
+      return p[0] + "-" + p[1];
+    }
+  }
   function pickFacts(facts, hotel) {
     var rows = [];
     (facts || []).forEach(function (row) {
@@ -604,12 +656,13 @@ function fillScores(n, pct) {
     });
     return found;
   }
-  function spotlightModel(rows, role, hotel, lang) {
+  function spotlightModel(rows, role, hotel, lang, now) {
     lang = lang === "es" ? "es" : "en";
+    var monthStart = chicagoMonthStart(now);
     var facts = latestFacts(rows).filter(function (row) { return row.hotel === hotel; });
     var metric = spotlightMetric(role, hotel, facts);
     var sample = facts.length > 0 && facts.every(function (row) { return !row.source || row.source === "example"; });
-    if (!metric) return { hotel: hotel, brand: BRAND[hotel] || "", metric: "", empty: true, sample: sample, blocks: [] };
+    if (!metric) return { hotel: hotel, brand: BRAND[hotel] || "", metric: "", monthStart: monthStart, empty: true, sample: sample, blocks: [] };
     var kinds = trackingKindsFor(BRAND[hotel]);
     var methods = [];
     facts.forEach(function (row) {
@@ -624,19 +677,21 @@ function fillScores(n, pct) {
       return a < b ? -1 : 1;
     });
     var blocks = methods.map(function (method) {
-      var mtd = factFor(facts, metric, "mtd", method);
+      var mtd = currentMtd(facts, metric, method, monthStart);
+      var closed = mtd ? null : closedMtd(facts, metric, method, monthStart);
       var tracking = null;
       kinds.forEach(function (kind) {
         if (tracking) return;
         var hit = factFor(facts, metric, kind, method);
         if (hit) tracking = hit;
       });
-      return { method: method, mtd: mtd, tracking: tracking, trackingMissing: !!mtd && !tracking };
-    }).filter(function (block) { return block.mtd || block.tracking; });
+      return { method: method, mtd: mtd, closed: closed, tracking: tracking, trackingMissing: !tracking };
+    }).filter(function (block) { return block.mtd || block.closed || block.tracking; });
     return {
       hotel: hotel,
       brand: BRAND[hotel] || "",
       metric: metric,
+      monthStart: monthStart,
       empty: !blocks.length,
       sample: sample,
       blocks: blocks
@@ -685,7 +740,10 @@ function fillScores(n, pct) {
       var trackCell = block.tracking
         ? spotFigure(block.tracking, trackLabel, lang, "")
         : '<span class="gs-spot-fig gs-spot-missing"><span class="gs-spot-miss">' + escGs(gsTx(lang, "Tracking period is not loaded.", "El período de seguimiento no está cargado.")) + "</span></span>";
-      return '<span class="gs-spot-method">' + escGs(methodLabel(block.method, lang)) + '</span><span class="gs-spot-grid">' + mtdCell + trackCell + "</span>";
+      var closedCell = block.closed
+        ? '<span class="gs-spot-grid gs-spot-closed">' + spotFigure(block.closed, monthTitle(block.closed.periodStart, lang), lang, "") + "</span>"
+        : "";
+      return '<span class="gs-spot-method">' + escGs(methodLabel(block.method, lang)) + '</span><span class="gs-spot-grid">' + mtdCell + trackCell + "</span>" + closedCell;
     }).join("");
     var fresh = opts.note ? '<span class="gs-spot-fresh">' + escGs(opts.note) + "</span>" : "";
     return '<button type="button" class="gs-spot" id="gsHome" onclick="' + click + '" aria-label="' + escGs(title + ", " + open) + '">' +
@@ -876,6 +934,7 @@ function fillScores(n, pct) {
     departmentHtml: departmentHtml,
     latestFacts: latestFacts,
     trackingKindsFor: trackingKindsFor,
+    chicagoMonthStart: chicagoMonthStart,
     spotlightModel: spotlightModel,
     spotlightHtml: spotlightHtml
   };
@@ -1171,7 +1230,7 @@ function fillScores(n, pct) {
     var data = bundle();
     if (data.origin === "loading") return spotlightHtml({ hotel: hotel, loading: true, empty: false, blocks: [] }, lang, {});
     var rows = (data.periods || []).filter(function (row) { return row.hotel === hotel; });
-    var model = spotlightModel(rows, role, hotel, lang);
+    var model = spotlightModel(rows, role, hotel, lang, new Date());
     if (model.empty && !isLeader(role)) return "";
     if (data.origin === "example" && !model.empty) model.sample = true;
     return spotlightHtml(model, lang, { note: scoreFreshness(rows, lang) });
@@ -1363,6 +1422,7 @@ function fillScores(n, pct) {
     ".gs-spot-metric{font-size:20px;font-weight:800;color:#1c2430;line-height:1.25}",
     ".gs-spot-method{display:block;margin-top:4px;font-size:15px;font-weight:800;color:#0c3d5c}",
     ".gs-spot-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}",
+    ".gs-spot-closed{grid-template-columns:1fr}",
     ".gs-spot-fig{display:flex;flex-direction:column;justify-content:center;min-height:108px;padding:12px;background:#fff;border:1px solid #d5dde6;border-left:6px solid #0c3d5c;border-radius:12px}",
     ".gs-spot-fig b{font-size:40px;line-height:1;font-weight:800;color:#1c2430;letter-spacing:-.03em;font-variant-numeric:tabular-nums}",
     ".gs-spot-fig span{display:block;margin-top:6px;font-size:16px;font-weight:800;color:#1c2430}",

@@ -1534,9 +1534,11 @@
         if (el.id === "gsHome") {
           var todayBox = top.querySelector("#hhqToday") || document.getElementById("hhqToday");
           if (todayBox) {
-            var backBtn = todayBox.querySelector(".hhq-back");
-            if (backBtn) backBtn.insertAdjacentElement("afterend", el);
-            else todayBox.insertAdjacentElement("afterbegin", el);
+            var kpis = todayBox.querySelector(".hhq-kpis");
+            var day = todayBox.querySelector(".hhq-day");
+            if (kpis) kpis.insertAdjacentElement("afterend", el);
+            else if (day) day.insertAdjacentElement("afterend", el);
+            else todayBox.appendChild(el);
             return;
           }
         }

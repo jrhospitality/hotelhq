@@ -266,6 +266,9 @@ function storedRow(overrides) {
 }
 
 test("the home spotlight uses stored month-to-date and a stored wave only", () => {
+  const chicagoDec1 = "2026-12-01T18:00:00.000Z";
+  assert.equal(gs.chicagoMonthStart(chicagoDec1), "2026-12-01");
+  assert.equal(gs.chicagoMonthStart("2026-12-01T05:00:00.000Z"), "2026-11-01");
   assert.deepEqual(gs.trackingKindsFor("IHG"), ["trailing", "rolling", "t6"]);
   assert.deepEqual(gs.trackingKindsFor("Hilton"), ["trailing", "rolling", "t6"]);
   assert.deepEqual(gs.trackingKindsFor("Marriott"), ["wave"]);
@@ -275,18 +278,25 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
     storedRow({ periodKind: "ytd", periodStart: "2026-01-01", value: 67.37, n: 567 }),
     storedRow({ periodKind: "mtd", periodStart: "2026-10-01", periodEnd: "2026-10-31", asOf: "2026-10-31", value: 10, n: 1, createdAt: "2026-10-31T12:00:00.000Z" })
   ];
-  const we = gs.spotlightModel(weRows, "Above Property", "MSPWE", "en");
+  const we = gs.spotlightModel(weRows, "Above Property", "MSPWE", "en", chicagoDec1);
   assert.equal(we.empty, false);
+  assert.equal(we.monthStart, "2026-12-01");
   assert.equal(we.metric, "itr");
   assert.equal(we.blocks.length, 1);
   assert.equal(we.blocks[0].method, "topbox_8_10");
-  assert.equal(we.blocks[0].mtd.value, 71.43);
-  assert.equal(we.blocks[0].mtd.n, 42);
+  assert.equal(we.blocks[0].mtd, null);
+  assert.equal(we.blocks[0].closed.value, 71.43);
+  assert.equal(we.blocks[0].closed.n, 42);
+  assert.equal(we.blocks[0].closed.periodStart, "2026-11-01");
   assert.equal(we.blocks[0].tracking, null);
   assert.equal(we.blocks[0].trackingMissing, true);
   const weHtml = gs.spotlightHtml(we, "en", {});
   assert.match(weHtml, /71\.4%/);
-  assert.match(weHtml, /Month to date/);
+  assert.match(weHtml, /Month to date is not loaded\./);
+  assert.equal(weHtml.includes(">Month to date<"), false);
+  assert.match(weHtml, />November</);
+  assert.match(weHtml, /Nov 1–Nov 30, 2026/);
+  assert.match(weHtml, /n=42/);
   assert.match(weHtml, /Tracking period is not loaded/);
   assert.match(weHtml, /Medallia top-box, 8–10/);
   assert.match(weHtml, /Likely to Recommend/);
@@ -294,6 +304,19 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
   assert.equal(weHtml.includes("67.4%"), false);
   assert.equal(weHtml.includes("HotelHQ top-box"), false);
   assert.equal(weHtml.includes("10.0%"), false);
+  const withDecember = gs.spotlightModel(weRows.concat([
+    storedRow({ periodStart: "2026-12-01", periodEnd: "2026-12-01", asOf: "2026-12-01", value: null, n: 0, createdAt: "2026-12-01T13:25:00.000Z" })
+  ]), "Above Property", "MSPWE", "en", chicagoDec1);
+  assert.equal(withDecember.blocks[0].mtd.periodStart, "2026-12-01");
+  assert.equal(withDecember.blocks[0].mtd.value, null);
+  assert.equal(withDecember.blocks[0].mtd.n, 0);
+  assert.equal(withDecember.blocks[0].closed, null);
+  const decemberHtml = gs.spotlightHtml(withDecember, "en", {});
+  assert.match(decemberHtml, />Month to date</);
+  assert.match(decemberHtml, /No score yet/);
+  assert.equal(decemberHtml.includes("71.4%"), false);
+  assert.equal(decemberHtml.includes("Month to date is not loaded"), false);
+  assert.equal(decemberHtml.includes(">November<"), false);
 
   const stale = gs.spotlightHtml(we, "en", { note: "Not current, last updated Nov 30, 2026, 12:39 PM CT" });
   assert.match(stale, /Not current, last updated Nov 30, 2026, 12:39 PM CT/);
@@ -317,7 +340,7 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
       periodStart: "2026-01-01", periodEnd: "2026-12-01", asOf: "2026-12-01", value: 55.7, n: 623
     })
   ];
-  const ms = gs.spotlightModel(msRows, "GM", "MSPMS", "es");
+  const ms = gs.spotlightModel(msRows, "GM", "MSPMS", "es", chicagoDec1);
   assert.equal(ms.blocks[0].method, "topbox_9_10");
   assert.equal(ms.blocks[0].mtd.value, null);
   assert.equal(ms.blocks[0].tracking.periodKind, "wave");
@@ -336,32 +359,36 @@ test("the home spotlight uses stored month-to-date and a stored wave only", () =
   assert.equal(msHtml.includes("Medallia"), false);
   assert.equal(msHtml.includes("no está cargado"), false);
 
-  const none = gs.spotlightHtml(gs.spotlightModel([], "Above Property", "MSPAM", "en"), "en", {});
+  const none = gs.spotlightHtml(gs.spotlightModel([], "Above Property", "MSPAM", "en", chicagoDec1), "en", {});
   assert.match(none, /No guest scores are loaded for this hotel/);
   assert.match(none, /gsOpenDetail\('MSPAM'\)/);
   assert.equal(/\d+\.\d%/.test(none), false);
 
-  const esNone = gs.spotlightHtml(gs.spotlightModel([], "agm", "MSPAM", "es"), "es", {});
+  const esNone = gs.spotlightHtml(gs.spotlightModel([], "agm", "MSPAM", "es", chicagoDec1), "es", {});
   assert.match(esNone, /No hay calificaciones cargadas para este hotel/);
 
-  const hk = gs.spotlightModel(weRows, "Housekeeper", "MSPWE", "en");
+  const hk = gs.spotlightModel(weRows, "Housekeeper", "MSPWE", "en", chicagoDec1);
   assert.equal(hk.empty, true);
   const clean = gs.spotlightModel([
     storedRow({ metric: "room_cleanliness", value: 80, n: 10 })
-  ], "Housekeeper", "MSPWE", "en");
+  ], "Housekeeper", "MSPWE", "en", chicagoDec1);
   assert.equal(clean.metric, "room_cleanliness");
-  assert.equal(clean.blocks[0].mtd.value, 80);
+  assert.equal(clean.blocks[0].mtd, null);
+  assert.equal(clean.blocks[0].closed.value, 80);
+  assert.match(gs.spotlightHtml(clean, "en", {}), /Month to date is not loaded/);
+  assert.match(gs.spotlightHtml(clean, "en", {}), />November</);
 
   const desk = gs.spotlightModel(weRows.concat([
     storedRow({ metric: "overall_experience", value: 64.29, n: 42, goal: 83 })
-  ]), "Front Desk", "MSPWE", "en");
+  ]), "Front Desk", "MSPWE", "en", chicagoDec1);
   assert.equal(desk.metric, "overall_experience");
-  assert.equal(desk.blocks[0].mtd.value, 64.29);
+  assert.equal(desk.blocks[0].mtd, null);
+  assert.equal(desk.blocks[0].closed.value, 64.29);
 
   const both = gs.spotlightModel([
     storedRow({ value: 81, n: 10 }),
     storedRow({ calcMethod: "topbox_9_10", value: 64, n: 10 })
-  ], "gm", "MSPWE", "en");
+  ], "gm", "MSPWE", "en", chicagoDec1);
   const bothHtml = gs.spotlightHtml(both, "en", {});
   const nine = bothHtml.split("HotelHQ top-box, 9–10");
   assert.equal(nine.length, 2);
