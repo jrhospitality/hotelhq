@@ -100,8 +100,10 @@ test("pace card keeps last night occupancy, ADR, and RevPAR and leaves out today
   assert.match(src, /kpi\(occView\.lastNight != null \? fmtPct\(occView\.lastNight\) : "—", "Last night \(night audit\)", "Anoche \(auditoría\)", lang\)/);
   assert.match(src, /ADR last night/);
   assert.match(src, /RevPAR last night/);
-  assert.match(src, /Last night, month to date, and year to date come from the night audit\. Dollars use two decimals\./);
-  assert.match(src, /Anoche, el mes a la fecha y el año a la fecha salen de la auditoría nocturna\. Los dólares usan dos decimales\./);
+  assert.match(src, /Last night occupancy, ADR, and RevPAR come from the night audit\. Rooms booked last night are that day's HotelKey bookings minus cancellations\./);
+  assert.match(src, /Los cuartos reservados anoche son las reservas de HotelKey de ese día menos las cancelaciones\./);
+  assert.match(src, /bookedYesterdayDisplay/);
+  assert.match(src, /bookedYesterdayKpi/);
   assert.match(src, /Night audit occupancy/);
   assert.match(src, /Ocupación de la auditoría/);
   assert.match(src, /\[pace\.occView\.lastNight, pace\.occView\.mtd, pace\.occView\.ytd\]/);
@@ -112,4 +114,33 @@ test("pace card keeps last night occupancy, ADR, and RevPAR and leaves out today
   assert.doesNotMatch(src, /occView\.todayValue/);
   assert.doesNotMatch(src, /occView\.todaySource/);
   assert.doesNotMatch(src, /occView\.live/);
+  assert.doesNotMatch(src, /room night/i);
+  assert.doesNotMatch(src, /Same Day Bookings/);
+  const fresh = charts.bookedYesterdayKpi({
+    stale: false, net: 77, booked: 86, cancelled: 9, dateEn: "Nov 30, 2026", dateEs: "30 nov 2026"
+  }, "en");
+  assert.match(fresh, /data-kpi="booked-yesterday"/);
+  assert.match(fresh, />77</);
+  assert.match(fresh, /86 booked − 9 cancelled/);
+  assert.match(fresh, /Rooms booked last night · Nov 30, 2026/);
+  assert.doesNotMatch(fresh, /room night/i);
+  const es = charts.bookedYesterdayKpi({
+    stale: false, net: 77, booked: 86, cancelled: 9, dateEn: "Nov 30, 2026", dateEs: "30 nov 2026"
+  }, "es");
+  assert.match(es, /Cuartos reservados anoche · 30 nov 2026/);
+  assert.match(es, /86 reservados − 9 cancelados/);
+  const stale = charts.bookedYesterdayKpi({
+    stale: true,
+    dateEn: "Nov 30, 2026",
+    dateEs: "30 nov 2026",
+    noteEn: "Not current, last updated Nov 30, 2026, 11:10 PM CT",
+    noteEs: "No está actualizado, última actualización 30 nov 2026, 11:10 p.m. CT",
+    net: 77,
+    booked: 86,
+    cancelled: 9
+  }, "en");
+  assert.match(stale, /Not current, last updated Nov 30, 2026, 11:10 PM CT/);
+  assert.doesNotMatch(stale, />77</);
+  assert.doesNotMatch(stale, /86 booked/);
+  assert.equal(charts.bookedYesterdayKpi(null, "en"), "");
 });

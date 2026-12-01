@@ -141,42 +141,8 @@
     }
     return item;
   }
-  function sameDayDetail(row) {
-    var en = ["Actual today"];
-    var es = ["Actual de hoy"];
-    if (row.mtd != null && row.mtd !== "") {
-      en.push("MTD " + formatCount(row.mtd));
-      es.push("Mes " + formatCount(row.mtd));
-    }
-    if (row.ytd != null && row.ytd !== "") {
-      en.push("YTD " + formatCount(row.ytd));
-      es.push("Año " + formatCount(row.ytd));
-    }
-    return { en: en.join(" · "), es: es.join(" · ") };
-  }
-  function sameDayItem(snap) {
-    var row = snap && snap.sameDay;
-    if (!row) return null;
-    var item = {
-      kpi: "same-day",
-      n: "",
-      en: "Same Day Bookings" + (row.dateEn ? " · " + row.dateEn : ""),
-      es: "Reservas del mismo día" + (row.dateEs ? " · " + row.dateEs : "")
-    };
-    if (row.stale) {
-      item.noteEn = row.noteEn || row.note || "";
-      item.noteEs = row.noteEs || row.note || "";
-      return item;
-    }
-    if (row.actual == null || row.actual === "") return null;
-    item.n = formatCount(row.actual);
-    var detail = sameDayDetail(row);
-    item.detailEn = detail.en;
-    item.detailEs = detail.es;
-    return item;
-  }
   function gmFeedItems(snap) {
-    return [bookedItem(snap), sameDayItem(snap)].filter(Boolean);
+    return [bookedItem(snap)].filter(Boolean);
   }
   function countOutOfOrder(rooms) {
     var ooo = 0;
@@ -381,7 +347,7 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
   function gmHomeOrder() {
-    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "same_day", "dirty", "parking", "ar"];
+    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
   }
   function leaderKpiModel(model) {
     model = model || { items: [] };
@@ -710,7 +676,6 @@
     }
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var bookedToday = F && F.bookedTodayDisplay ? F.bookedTodayDisplay(hotel, lang) : null;
-    var sameDay = F && F.sameDayDisplay ? F.sameDayDisplay(hotel, lang) : null;
     var noLiveFeed = occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(hotel));
     var out = countOutOfOrder(rooms);
     var liveOoo = live && live.ooo != null ? live.ooo : null;
@@ -734,7 +699,6 @@
       issues: openWo + esc,
       occNote: occNote,
       bookedToday: bookedToday,
-      sameDay: sameDay,
       noLiveFeed: noLiveFeed,
       occText: occ == null ? (noLiveFeed ? L("No live feed", "Sin datos en vivo") : "") : ""
     };
