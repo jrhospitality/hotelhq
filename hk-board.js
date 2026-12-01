@@ -34,13 +34,46 @@
   }
   function L(en, es, lang) { return langNow(lang) === "es" ? es : en; }
   function hotelOk(hotel) { return HOTELS.indexOf(hotel) >= 0; }
-  function canManage(role) {
+  function roleAllows(role) {
     if (root.HHQ && typeof HHQ.can === "function") return !!HHQ.can(role, "board.hk");
     var r = String(role || "");
     return r === "Housekeeping" || r === "hk_lead" || r === "HK Lead"
       || r === "Exec Housekeeper" || r === "Executive Housekeeper"
       || r === "GM" || r === "AGM" || r === "Above Property" || r === "JR Corporate"
       || r === "gm" || r === "agm" || r === "above_property" || r === "corporate";
+  }
+  function currentHotel() {
+    try {
+      if (typeof S !== "undefined" && S && S.hotel) return String(S.hotel);
+    } catch (e) {}
+    return "";
+  }
+  function signedProfile() {
+    try {
+      if (typeof meUser === "function") return meUser();
+    } catch (e) {}
+    return null;
+  }
+  function sameRole(role, person) {
+    if (!role || !person || !person.role) return true;
+    if (String(person.role) === String(role)) return true;
+    if (root.HHQ && typeof HHQ.norm === "function") return HHQ.norm(person.role) === HHQ.norm(role);
+    return false;
+  }
+  function flagAllows(person) {
+    if (!person || person.can_build_hk_board !== true) return false;
+    if (person.active === false) return false;
+    var key = String(person.role || "");
+    if (key !== "Housekeeper" && key !== "housekeeper") return false;
+    var here = currentHotel();
+    if (here) return !!person.hotel && person.hotel === here;
+    return true;
+  }
+  function canManage(role, person) {
+    if (roleAllows(role)) return true;
+    var who = arguments.length >= 2 ? person : signedProfile();
+    if (!who || !sameRole(role, who)) return false;
+    return flagAllows(who);
   }
   function isHousekeeper(person) {
     if (!person) return false;

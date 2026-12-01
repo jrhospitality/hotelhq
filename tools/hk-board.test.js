@@ -39,6 +39,32 @@ test("leads and corporate can pick housekeepers, front desk cannot", () => {
   assert.equal(hhq.can("Housekeeping", "board.hk"), true);
   assert.equal(hhq.can("Executive Housekeeper", "board.hk"), true);
   assert.equal(hhq.can("Front Desk", "board.hk"), false);
+  assert.equal(hhq.can("Housekeeper", "board.hk"), false);
+});
+
+test("only an allowed housekeeper at the current hotel can build the board", () => {
+  const allowed = { role: "Housekeeper", can_build_hk_board: true, active: true, hotel: "MSPWE" };
+  assert.equal(board.canManage("Housekeeper", allowed), true);
+  assert.equal(board.canManage("housekeeper", Object.assign({}, allowed, { role: "housekeeper" })), true);
+  assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { can_build_hk_board: false })), false);
+  assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { can_build_hk_board: null })), false);
+  assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { active: false })), false);
+  assert.equal(board.canManage("Front Desk", { role: "Front Desk", can_build_hk_board: true, active: true, hotel: "MSPWE" }), false);
+  assert.equal(board.canManage("Housekeeping", { role: "Housekeeping", can_build_hk_board: true, active: true, hotel: "MSPWE" }), true);
+  assert.equal(hhq.can("Front Desk", "board.hk"), false);
+  assert.equal(hhq.can("Housekeeper", "revenue.see"), false);
+  assert.equal(hhq.can("Housekeeper", "ar.invoice"), false);
+  const prev = global.S;
+  global.S = { hotel: "MSPWE" };
+  try {
+    assert.equal(board.canManage("Housekeeper", allowed), true);
+    assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { hotel: "MSPAM" })), false);
+    assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { hotel: "MSPMS" })), false);
+    assert.equal(board.canManage("Housekeeper", Object.assign({}, allowed, { hotel: "" })), false);
+  } finally {
+    if (prev === undefined) delete global.S;
+    else global.S = prev;
+  }
 });
 
 test("the hotel list is housekeepers plus the lead, and on-shift people start selected", () => {
@@ -148,4 +174,38 @@ test("migration is additive, the script is wired, and example names stay example
   assert.doesNotMatch(blob, /@gmail/i);
   assert.doesNotMatch(blob, /\bSSN\b|\bpassport\b/i);
   assert.doesNotMatch(blob, /\bLarry\b|\bChris\b|\bJay\b/);
+});
+
+test("the builder flag is additive and does not grant a person in the repo", () => {
+  const sql = read("supabase/migrations/20261201_hk_board_builder.sql");
+  const code = sql.split("\n").filter((line) => !/^\s*--/.test(line)).join("\n");
+  assert.match(sql, /add column if not exists can_build_hk_board boolean default false/);
+  assert.match(sql, /hk_board_pools_builder_select/);
+  assert.match(sql, /hk_board_pools_builder_insert/);
+  assert.match(sql, /hk_board_pools_builder_update/);
+  assert.match(sql, /hk_reassignments_builder_insert/);
+  assert.match(sql, /private\.my_hotel\(\)/);
+  assert.match(sql, /'housekeeper'::public\.app_role/);
+  assert.match(sql, /protect_hk_board_flag/);
+  assert.match(sql, /\$1::uuid/);
+  assert.doesNotMatch(code, /update\s+public\.profiles/i);
+  assert.doesNotMatch(code, /can_build_hk_board\s*=\s*true/);
+  assert.doesNotMatch(code, /set\s+active\s*=\s*true/i);
+  assert.doesNotMatch(sql, /drop table/i);
+  assert.doesNotMatch(sql, /drop column/i);
+  assert.doesNotMatch(sql, /delete from/i);
+  assert.doesNotMatch(sql, /MSPAM|MSPMS|Hampton|SpringHill/i);
+  assert.doesNotMatch(sql, /@gmail/i);
+  assert.doesNotMatch(sql, /\bLarry\b|\bChris\b|\bJay\b/);
+  const html = read("index.html");
+  assert.match(html, /can_build_hk_board/);
+  assert.match(html, /HHQRooms\.assigneeNames/);
+  assert.match(html, /HHQHkBoard\.canManage\(authRole\(\)\)/);
+  assert.match(html, /GM:\["home","rooms","sched","my","wo","labor"\]/);
+  const ux = read("ux.js");
+  assert.match(ux, /GM:\["home","greq","wo","labor"\]/);
+  assert.match(ux, /Room board/);
+  assert.match(ux, /go\('rooms'\)/);
+  const guides = read("help-guides.js");
+  assert.match(guides, /unless that account is allowed to build the board/);
 });

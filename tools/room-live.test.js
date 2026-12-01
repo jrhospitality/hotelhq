@@ -42,6 +42,25 @@ test("a remote room keeps the attendant already on this phone", () => {
   assert.equal(named.pri, "normal");
 });
 
+test("assignment names fall back to the signed-in directory when profile rows are hidden", () => {
+  const profiles = [{ user_id: "lead-1", name: "Lead Example" }];
+  const users = [
+    { user_id: "lead-1", name: "Lead Example" },
+    { user_id: "hk-1", id: "hk-1", name: "Alex Example" },
+    { id: "local-1", name: "Sam Example" }
+  ];
+  const names = rooms.assigneeNames(profiles, users);
+  assert.equal(names["lead-1"], "Lead Example");
+  assert.equal(names["hk-1"], "Alex Example");
+  assert.equal(names["local-1"], "Sam Example");
+  const preferred = rooms.assigneeNames(
+    [{ user_id: "hk-1", name: "Directory should not replace this" }],
+    [{ user_id: "hk-1", name: "Other Example" }]
+  );
+  assert.equal(preferred["hk-1"], "Directory should not replace this");
+  assert.deepEqual(rooms.assigneeNames([], []), {});
+});
+
 test("realtime does not start unless live mode is on", () => {
   assert.equal(rooms.start(), null);
   rooms.stop();

@@ -104,6 +104,18 @@
     var person = people.find(function (row) { return row.user_id === id || row.id === id; });
     return person ? person.name : "";
   }
+  function assigneeNames(profiles, users) {
+    var names = {};
+    (profiles || []).forEach(function (row) {
+      if (row && row.user_id && row.name) names[row.user_id] = row.name;
+    });
+    (users || []).forEach(function (row) {
+      if (!row || !row.name) return;
+      var id = row.user_id || row.id;
+      if (id && !names[id]) names[id] = row.name;
+    });
+    return names;
+  }
   function today() {
     return typeof ld === "function" ? ld() : "";
   }
@@ -241,6 +253,7 @@
     assignmentPatch: assignmentPatch,
     applyRoom: applyRoom,
     applyAssignment: applyAssignment,
+    assigneeNames: assigneeNames,
     start: start,
     stop: stop,
     install: install
