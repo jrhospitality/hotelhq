@@ -351,6 +351,9 @@
   var pulled = false;
   var idMap = {};
 
+  function deskRole(role) {
+    return role === "Front Desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit";
+  }
   function L(en, es) { return (typeof LANG !== "undefined" && LANG === "es") ? es : en; }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -473,7 +476,7 @@
     if (who.role === "Above Property" && S.role === "GM") return corpCard(state, year, hotels, today);
     if ((who.role === "GM" || who.role === "AGM") && S.role === "GM") return hotelCard(state, year, hotels[0], today);
     if (who.role === "Maintenance" && S.role === "Maintenance") return hotelCard(state, year, hotels[0], today);
-    if (who.role === "Front Desk" && S.role === "Front Desk") return snowCard(state, year, hotels[0], today);
+    if (deskRole(who.role)) return "";
     return "";
   }
   function hotelCard(state, year, hotel, today) {
@@ -521,7 +524,7 @@
         + L("The next checklist is assigned on October 15. JR Corporate can move that date.", "La próxima lista se asigna el 15 de octubre. JR Corporate puede mover esa fecha.")
         + (canDates(who) ? defaultsForm(state) : "") + syncNote() + "</div></div>";
     }
-    if (who.role === "Front Desk") return snowPage(state, year, who.hotel, who, today);
+    if (deskRole(who.role)) return "";
     if (who.role === "Above Property" && !ui.drill) return portfolio(state, year, who, today);
     var hotel = who.role === "Above Property" ? ui.drill : who.hotel;
     return checklist(state, year, hotel, who, today);
@@ -1042,7 +1045,10 @@
     var prevTiles = tilesFor;
     root.tilesFor = function (role) {
       var list = prevTiles(role) || [];
-      if ((role === "GM" || role === "Maintenance" || role === "Front Desk") && list.indexOf("winter") < 0) list = list.concat(["winter"]);
+      if (role === "Front Desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit") {
+        return list.filter(function (id) { return id !== "winter"; });
+      }
+      if ((role === "GM" || role === "Maintenance") && list.indexOf("winter") < 0) list = list.concat(["winter"]);
       return list;
     };
   }
