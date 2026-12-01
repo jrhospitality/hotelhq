@@ -347,7 +347,11 @@
     if (!isDemo() && live) {
       /* Screen copy is the bundled Front Desk list, so a click uses the same steps as the card. */
       if (official && official.items) {
-        live.items = official.items;
+        var shown = official;
+        try {
+          if (root.MspweFdLists && root.MspweFdLists.shownList) shown = root.MspweFdLists.shownList(official) || official;
+        } catch (e2) {}
+        live.items = (shown && shown.items) || official.items;
         if (official.shift) live.shift = official.shift;
       }
       return live;

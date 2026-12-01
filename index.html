@@ -1685,7 +1685,7 @@ if(!S.uid)S.uid="";
 const save=()=>{if(window.HHQPreview&&HHQPreview.blocks("save"))return;sset(KEY,JSON.stringify(S));if(sbPush)queuePush()};const D=()=>S.h[S.hotel];const $=id=>document.getElementById(id);
 function occTodayText(h){try{if(typeof FeedFreshness!=="undefined"&&FeedFreshness.occTodayText)return FeedFreshness.occTodayText(h||S.hotel)}catch(e){}const fc=((S.h||{})[h||S.hotel]||{}).fc||[];return fc[0]&&fc[0].occ!=null?String(fc[0].occ)+"%":"—"}
 
-function deskRole(role){return role==="Front Desk"||role==="Night Audit"||role==="Night Auditor"||role==="night_audit"}
+function deskRole(role){return role==="Front Desk"||role==="front_desk"||role==="Night Audit"||role==="Night Auditor"||role==="night_audit"}
 function go(t){var fd=typeof authRole==="function"&&(authRole()==="Front Desk"||authRole()==="front_desk"||deskRole(authRole()));if(meUser()&&S.role==="Front Desk"&&t==="sched")return;if(meUser()&&deskRole(authRole())&&t==="winter")return;if(meUser()&&fd&&(t==="check"||t==="ckhub"||t==="walk"||t==="gmc"))t="home";else if(meUser()&&t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t="home";if(meUser()&&t!="home"&&!navFor(S.role).includes(t)&&!tilesFor(S.role).includes(t)&&!(canSeeReports()&&(t==="health"||t==="score")))return;S.tab=t;save();render();scrollTo(0,0)}
 const V={
 home(){const d=D(),r=S.role,ow=d.wo.filter(woOpen).length,dirty=d.rooms.filter(x=>x.s.endsWith("D")).length,low=d.inv.filter(x=>x.oh<x.par*.5).length;

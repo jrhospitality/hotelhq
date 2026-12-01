@@ -77,6 +77,39 @@ test("a person sees only the Golden Valley front desk list assigned to them", ()
   assert.equal(lists.keepItem({ def: "Front Desk", grp: "1st Shift - AM Check list" }, "MSPAM"), true);
 });
 
+test("snow removal and salt stay hidden until a real Golden Valley snow or freezing-rain day", () => {
+  assert.equal(lists.weatherNow(), null);
+  lists.lists().forEach((list) => {
+    const shown = lists.shownList(list);
+    assert.equal(shown.items.some((item) => item.en === "Snow removal" || item.en === "Put down salt"), false);
+    assert.equal(shown, list);
+  });
+  const demo = { source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: true, demo: true, ex: 1 };
+  assert.equal(lists.realSnowDay(demo), false);
+  assert.equal(lists.realSnowDay({ source: "briefing", hotel: "MSPWE", date: "2026-12-01", snow: true }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: false, freezingRain: false }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPAM", date: "2026-12-01", snow: true }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPWE", date: "today", snow: true }), false);
+  const snow = { source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: true };
+  const ice = { source: "nws", hotel: "MSPWE", date: "2026-12-02", freezingRain: true };
+  assert.equal(lists.realSnowDay(snow), true);
+  assert.equal(lists.realSnowDay(ice), true);
+  const am = lists.shownList(lists.byShift("AM"), snow);
+  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(am.items.some((item) => item.n === 12), false);
+  assert.equal(am.items[am.items.length - 3].en, "Print emergency reports");
+  assert.deepEqual(am.items.slice(-2).map((item) => [item.n, item.en, item.es]), [
+    [46, "Snow removal", "Remoción de nieve"],
+    [47, "Put down salt", "Poner sal"]
+  ]);
+  assert.equal(/sand/i.test(am.items.slice(-2).map((item) => item.en + item.es).join(" ")), false);
+  assert.deepEqual(lists.shownList(lists.byShift("PM"), ice).items.slice(-2).map((item) => item.n), [32, 33]);
+  assert.deepEqual(lists.shownList(lists.byShift("Night Audit"), snow).items.slice(-2).map((item) => [item.n, item.en]), [
+    [36, "Snow removal"],
+    [37, "Put down salt"]
+  ]);
+});
+
 test("Golden Valley home shows only that person's assignments; other hotels keep the team list", () => {
   const daily = require("../daily-assign.js");
   const rows = daily.plan(daily.exampleInput("2026-11-25"));

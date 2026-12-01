@@ -81,7 +81,41 @@
   }
   function forViewer(viewer) {
     var list = byId(assignedId(viewer));
-    return list ? [list] : [];
+    return list ? [shownList(list)] : [];
+  }
+  var SNOW_N = { 8: [46, 47], 9: [32, 33], 10: [36, 37] };
+  function snowPair(list) {
+    var nums = SNOW_N[Number(list && list.id)];
+    if (!nums) return [];
+    return [
+      { n: nums[0], en: "Snow removal", es: "Remoción de nieve" },
+      { n: nums[1], en: "Put down salt", es: "Poner sal" }
+    ];
+  }
+  function realSnowDay(condition) {
+    if (!condition || typeof condition !== "object") return false;
+    if (condition.demo === true || condition.example === true || condition.ex === true || condition.ex === 1) return false;
+    if (String(condition.source || "").trim().toLowerCase() !== "nws") return false;
+    if (condition.hotel && String(condition.hotel) !== "MSPWE") return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(condition.date || ""))) return false;
+    return condition.snow === true || condition.freezingRain === true;
+  }
+  function weatherNow() {
+    /* Hotels have no coordinates, and there is no weather table.
+       The daily briefing weather line is typed text, including example copy.
+       realSnowDay accepts only a structured National Weather Service
+       condition for MSPWE on a Chicago calendar date. */
+    return null;
+  }
+  function shownList(list, condition) {
+    if (!list) return list;
+    if (condition === undefined) condition = weatherNow();
+    if (!realSnowDay(condition)) return list;
+    var have = {};
+    (list.items || []).forEach(function (item) { if (item && item.n != null) have[item.n] = true; });
+    var extra = snowPair(list).filter(function (item) { return !have[item.n]; });
+    if (!extra.length) return list;
+    return Object.assign({}, list, { items: (list.items || []).concat(extra) });
   }
   function canSeeAllChecklists(viewer) {
     try {
@@ -149,7 +183,7 @@
   function alignLive(list) {
     var official = byId(list && list.id);
     if (!official || !official.items) return list;
-    list.items = official.items;
+    list.items = shownList(official).items;
     if (official.shift) list.shift = official.shift;
     return list;
   }
@@ -160,11 +194,11 @@
       var liveRows = [];
       try { if (typeof D === "function") liveRows = D().sbLists || []; } catch (e) {}
       var stored = CI.loadResults ? CI.loadResults(list) : null;
-      return CI.listCardHtml(list, lang || "en", pickResults(list, liveRows, stored));
+      return CI.listCardHtml(shownList(list), lang || "en", pickResults(list, liveRows, stored));
     }
     var es = lang === "es";
     var title = es ? list.name_es : list.name_en;
-    var rows = (list.items || []).map(function (item, i) {
+    var rows = ((shownList(list).items) || []).map(function (item, i) {
       if (item && item.type === "amount" && root.DrawerCount && root.DrawerCount.checklistRow) {
         return root.DrawerCount.checklistRow({ id: list.id, shift: list.shift }, item, i);
       }
@@ -183,6 +217,10 @@
     assignedShift: assignedShift,
     assignedId: assignedId,
     forViewer: forViewer,
+    snowPair: snowPair,
+    realSnowDay: realSnowDay,
+    weatherNow: weatherNow,
+    shownList: shownList,
     pickResults: pickResults,
     alignLive: alignLive,
     showLiveList: showLiveList,
@@ -246,7 +284,7 @@
           if (typeof S !== "undefined" && !canSeeAllChecklists(viewerNow())) {
             var desk = viewerNow();
             var fd = desk.role === "Front Desk" || desk.role === "front_desk";
-            if (S.tab === "check" || (fd && (S.tab === "ckhub" || S.tab === "walk"))) S.tab = "home";
+            if (S.tab === "check" || (fd && (S.tab === "ckhub" || S.tab === "walk" || S.tab === "winter"))) S.tab = "home";
           }
         } catch (e) {}
         var out = prevRender.apply(this, arguments);
@@ -255,7 +293,7 @@
             document.querySelectorAll("[onclick*=\"go('check')\"]").forEach(function (el) { el.remove(); });
             var desk = viewerNow();
             if (desk.role === "Front Desk" || desk.role === "front_desk") {
-              document.querySelectorAll("[onclick*=\"go('ckhub')\"],[onclick*=\"go('walk')\"]").forEach(function (el) { el.remove(); });
+              document.querySelectorAll("[onclick*=\"go('ckhub')\"],[onclick*=\"go('walk')\"],[onclick*=\"go('winter')\"]").forEach(function (el) { el.remove(); });
             }
           }
         } catch (e2) {}

@@ -171,6 +171,10 @@
   function canCheck(actor) {
     return !!(actor && actor.hotel && (actor.role === "GM" || actor.role === "AGM" || actor.role === "Maintenance"));
   }
+  function hidesWinter(role) {
+    role = String(role || "");
+    return role === "Front Desk" || role === "front_desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit";
+  }
   function canSnow(actor) {
     return canCheck(actor) || !!(actor && actor.hotel && actor.role === "Front Desk");
   }
@@ -352,7 +356,7 @@
   var idMap = {};
 
   function deskRole(role) {
-    return role === "Front Desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit";
+    return role === "Front Desk" || role === "front_desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit";
   }
   function L(en, es) { return (typeof LANG !== "undefined" && LANG === "es") ? es : en; }
   function esc(s) {
@@ -701,7 +705,7 @@
     var phone = withPhone ? '<label>' + L("Snow removal company number at the front desk", "Número de la compañía de remoción de nieve en recepción")
       + '<input id="wn-phone" value="' + esc(row.snowPhone || "") + '" placeholder="' + esc(L("Phone number", "Teléfono")) + '" onchange="WN.phone(this.value)"></label>' : "";
     var shown = row.snowPhone ? '<p><a href="tel:' + esc(String(row.snowPhone).replace(/[^\d+]/g, "")) + '">' + esc(row.snowPhone) + "</a></p>" : "<small>" + L("The number has not been posted yet.", "El número aún no está publicado.") + "</small>";
-    var form = edit || (actor() && actor().role === "Front Desk") ? snowForm() : "";
+    var form = edit ? snowForm() : "";
     if (isHistory(load(), ui.year || activeYear(load(), todayISO()), todayISO())) form = "";
     return '<div class="wn-recur" id="wn-snow"><b>' + L("Snow removal visit log", "Bitácora de visitas de nieve") + "</b>"
       + (withPhone && edit ? phone : shown) + form
@@ -1045,7 +1049,7 @@
     var prevTiles = tilesFor;
     root.tilesFor = function (role) {
       var list = prevTiles(role) || [];
-      if (role === "Front Desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit") {
+      if (role === "Front Desk" || role === "front_desk" || role === "Night Audit" || role === "Night Auditor" || role === "night_audit") {
         return list.filter(function (id) { return id !== "winter"; });
       }
       if ((role === "GM" || role === "Maintenance") && list.indexOf("winter") < 0) list = list.concat(["winter"]);
