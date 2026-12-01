@@ -7,26 +7,33 @@ const guides = require("../help-guides.js");
 const root = path.join(__dirname, "..");
 
 test("four day-one guides stay inside real screens and carry both languages", () => {
-  assert.deepEqual(guides.GUIDES.map((guide) => guide.id), ["front_desk", "housekeeping", "maintenance", "gm"]);
+  assert.deepEqual(guides.GUIDES.slice(0, 4).map((guide) => guide.id), ["front_desk", "housekeeping", "maintenance", "gm"]);
+  assert.deepEqual(guides.GUIDES.slice(4).map((guide) => guide.id), ["guest_request", "hk_board", "maint_ticket", "breakfast", "corporate"]);
   const blob = JSON.stringify(guides.GUIDES);
   assert.equal(blob.includes("@"), false);
   assert.equal(/\b\d{4,6}\b/.test(blob), false);
   assert.equal(/sb_publishable_|eyJ/.test(blob), false);
+  assert.equal(/hotel effectiveness/i.test(blob), false);
   guides.GUIDES.forEach((guide) => {
     assert.ok(guide.title.en && guide.title.es);
-    assert.ok(guides.mediaOk(guide.video.en));
-    assert.ok(guides.mediaOk(guide.video.es));
-    ["en", "es"].forEach((lang) => {
-      const caps = guides.captionsFor(guide, lang);
-      assert.ok(guides.mediaOk(caps.en));
-      assert.ok(guides.mediaOk(caps.es));
-      assert.equal(fs.existsSync(path.join(root, guide.video[lang])), true, guide.video[lang]);
-      assert.equal(fs.existsSync(path.join(root, caps.en)), true);
-      assert.equal(fs.existsSync(path.join(root, caps.es)), true);
-    });
+    const filmed = !!(guide.video && guides.mediaOk(guide.video.en) && guides.mediaOk(guide.video.es));
+    if (filmed) {
+      ["en", "es"].forEach((lang) => {
+        const caps = guides.captionsFor(guide, lang);
+        assert.ok(guides.mediaOk(caps.en));
+        assert.ok(guides.mediaOk(caps.es));
+        assert.equal(fs.existsSync(path.join(root, guide.video[lang])), true, guide.video[lang]);
+        assert.equal(fs.existsSync(path.join(root, caps.en)), true);
+        assert.equal(fs.existsSync(path.join(root, caps.es)), true);
+      });
+    } else {
+      assert.equal(guide.video, undefined);
+    }
     const ids = guide.sections.map((section) => section.id);
-    assert.equal(ids.includes("pin"), true);
-    assert.equal(ids.includes("home"), true);
+    if (filmed) {
+      assert.equal(ids.includes("pin"), true);
+      assert.equal(ids.includes("home"), true);
+    }
     guide.sections.forEach((section) => {
       assert.ok(section.body.en.length > 40);
       assert.ok(section.body.es.length > 40);
@@ -43,6 +50,30 @@ test("four day-one guides stay inside real screens and carry both languages", ()
   assert.match(lead.body.en, /Ready to Inspect/);
   assert.match(lead.body.es, /Pass/);
   assert.match(guides.guideById("housekeeping").sections.find((section) => section.id === "laundry").body.en, /Load done/);
+  const page = guides.pageHtml("en", { role: "GM" });
+  ["Guest request", "Build the housekeeping board", "Create a maintenance ticket", "Breakfast attendant", "JR Corporate home"].forEach((title) => {
+    assert.match(page, new RegExp(title));
+  });
+  const board = page.split('id="help-hk_board"')[1].split("</details>")[0];
+  assert.equal(board.includes("help-watch"), false);
+  assert.equal(board.includes("<video"), false);
+  assert.match(page, /media\/help\/gm-en\.mp4/);
+  assert.match(guides.pageHtml("es", { role: "Front Desk" }), /Solicitud de huésped/);
+  const request = guides.answer("How do I create a guest request?", { lang: "en", role: "Front Desk" });
+  assert.equal(request.guideId, "guest_request");
+  assert.equal(request.sectionId, "create");
+  assert.equal(request.video, "");
+  const built = guides.answer("How do I build the housekeeping board?", { lang: "en", role: "Housekeeping" });
+  assert.equal(built.guideId, "hk_board");
+  const ticket = guides.answer("How do I create a maintenance ticket?", { lang: "en", role: "Maintenance" });
+  assert.equal(ticket.guideId, "maint_ticket");
+  assert.equal(ticket.sectionId, "create");
+  const hidden = guides.answer("What is ADR on the Today row?", { lang: "en", role: "Front Desk" });
+  assert.equal(hidden.known, false);
+  const shown = guides.answer("What is ADR on the Today row?", { lang: "en", role: "GM" });
+  assert.equal(shown.sectionId, "whocansee");
+  assert.equal(guides.pageHtml("en", { role: "Front Desk" }).includes("Parking capture"), false);
+  assert.match(guides.pageHtml("en", { role: "AGM" }), /Parking capture/);
 });
 
 test("answers quote one guide section in the question language and refuse the rest", () => {
