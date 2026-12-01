@@ -303,7 +303,7 @@ test("the GM daily briefing is placed above the Today row and stays visible in t
 });
 
 test("GM and AGM home order is briefing through labor, then the lower KPIs", () => {
-  assert.deepEqual(home.gmHomeOrder(), ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "dirty", "parking", "ar"]);
+  assert.deepEqual(home.gmHomeOrder(), ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "same_day", "dirty", "parking", "ar"]);
   const snap = { occ: 50.4, adr: 93.97, arr: 12, dep: 9, dirty: 4, issues: 9, ooo: 2, oos: 1 };
   const model = home.leaderKpiModel(home.todayModel("GM", snap));
   assert.deepEqual(model.items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty"]);
@@ -368,4 +368,113 @@ test("today shows live ADR to leaders only, and arrivals or departures with rema
   assert.match(src, /minmax\(0,1fr\)/);
   assert.match(src, /@media\(min-width:640px\)\{\.hhq-kpis\.hhq-slim\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}\}/);
   assert.match(src, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("GM and AGM at Golden Valley see booked today and last closed same-day bookings", () => {
+  const snap = {
+    occ: 53.85,
+    adr: 95.25,
+    arr: 18,
+    dep: 26,
+    depRemaining: 0,
+    dirty: 69,
+    issues: 4,
+    ooo: 0,
+    bookedToday: { booked: 19, forToday: 3, forFuture: 16 },
+    sameDay: { actual: 27, mtd: 344, ytd: 3421, dateEn: "Nov 30, 2026", dateEs: "30 nov 2026", stale: false, auditDate: "2026-11-30" }
+  };
+  const gm = home.todayModel("GM", snap);
+  assert.deepEqual(gm.items.map((item) => item.en), [
+    "Occupancy", "ADR", "Arrivals", "Departures", "Booked today",
+    "Same Day Bookings · Nov 30, 2026", "Dirty", "Out of order", "Open issues"
+  ]);
+  assert.equal(gm.items.find((item) => item.en === "Arrivals").n, "18");
+  assert.equal(gm.items.find((item) => item.en === "Booked today").n, "19");
+  assert.equal(gm.items.find((item) => item.en === "Booked today").detailEn, "3 for today · 16 for future");
+  const same = gm.items.find((item) => item.kpi === "same-day");
+  assert.equal(same.n, "27");
+  assert.equal(same.detailEn, "Actual today · MTD 344 · YTD 3,421");
+  assert.equal(same.detailEs, "Actual de hoy · Mes 344 · Año 3,421");
+  const shown = home.leaderKpiModel(gm);
+  assert.deepEqual(shown.items.map((item) => item.en), [
+    "Occupancy", "ADR", "Arrivals", "Departures", "Booked today",
+    "Same Day Bookings · Nov 30, 2026", "Dirty"
+  ]);
+  const agm = home.todayModel("AGM", snap);
+  assert.equal(agm.items.some((item) => item.en === "Booked today"), true);
+  assert.equal(home.todayModel("Front Desk", snap).items.some((item) => item.kpi === "booked-today" || item.kpi === "same-day"), false);
+  assert.equal(home.todayModel("Housekeeping", snap).items.some((item) => item.kpi === "booked-today"), false);
+  assert.equal(home.todayModel("JR Corporate", snap).items.some((item) => item.en === "Booked today" || item.kpi === "same-day"), false);
+  assert.equal(home.todayModel("Above Property", snap).items.some((item) => item.kpi === "booked-today" || item.kpi === "same-day"), false);
+  const plain = home.todayModel("GM", { occ: 70, adr: 100, arr: 10, dep: 8, dirty: 1, issues: 0, ooo: 0 });
+  assert.equal(plain.items.some((item) => item.en === "Booked today" || item.kpi === "same-day"), false);
+  assert.deepEqual(plain.items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty", "Out of order", "Open issues"]);
+  const html = home.kpiHtml(gm);
+  assert.match(html, /data-kpi="booked-today"/);
+  assert.match(html, /data-kpi="same-day"/);
+  assert.match(html, />19<\/b>/);
+  assert.match(html, /3 for today · 16 for future/);
+  assert.match(html, /Actual today · MTD 344 · YTD 3,421/);
+  assert.match(html, /Same Day Bookings · Nov 30, 2026/);
+  assert.doesNotMatch(html, /room night/i);
+  assert.doesNotMatch(html, /\bLY\b|last year/i);
+  assert.doesNotMatch(html, /cancelled/i);
+  assert.doesNotMatch(html, /6,021|6021/);
+  global.LANG = "es";
+  try {
+    const es = home.kpiHtml(home.todayModel("AGM", snap));
+    assert.match(es, /Reservado hoy/);
+    assert.match(es, /3 para hoy · 16 para el futuro/);
+    assert.match(es, /Reservas del mismo día · 30 nov 2026/);
+    assert.match(es, /Actual de hoy · Mes 344 · Año 3,421/);
+    assert.doesNotMatch(es, /room night/i);
+  } finally {
+    delete global.LANG;
+  }
+  const staleSnap = {
+    occ: 53.85,
+    adr: 95.25,
+    arr: 18,
+    dep: 26,
+    dirty: 1,
+    issues: 0,
+    ooo: 0,
+    occNote: "Not current, last updated Dec 1, 2026, 10:00 AM CT",
+    bookedToday: {
+      stale: true,
+      booked: 19,
+      forToday: 3,
+      forFuture: 16,
+      noteEn: "Not current, last updated Dec 1, 2026, 10:00 AM CT",
+      noteEs: "No está actualizado, última actualización 1 dic 2026, 10:00 a.m. CT"
+    },
+    sameDay: {
+      stale: true,
+      actual: 27,
+      mtd: 344,
+      ytd: 3421,
+      dateEn: "Nov 30, 2026",
+      dateEs: "30 nov 2026",
+      noteEn: "Not current, last updated Nov 30, 2026, 12:00 PM CT",
+      noteEs: "No está actualizado, última actualización 30 nov 2026, 12:00 p.m. CT"
+    }
+  };
+  const stale = home.todayModel("GM", staleSnap);
+  const staleHtml = home.kpiHtml(stale);
+  assert.match(staleHtml, /data-kpi="booked-today"/);
+  assert.match(staleHtml, /Not current, last updated Dec 1, 2026, 10:00 AM CT/);
+  assert.match(staleHtml, /Not current, last updated Nov 30, 2026, 12:00 PM CT/);
+  assert.match(staleHtml, /Same Day Bookings · Nov 30, 2026/);
+  assert.doesNotMatch(staleHtml, /data-kpi="booked-today"[^>]*>[^<]*<b>19<\/b>/);
+  assert.doesNotMatch(staleHtml, /3 for today/);
+  assert.doesNotMatch(staleHtml, /16 for future/);
+  assert.doesNotMatch(staleHtml, />27</);
+  assert.doesNotMatch(staleHtml, /344/);
+  assert.doesNotMatch(staleHtml, /3,421/);
+  assert.doesNotMatch(staleHtml, /room night/i);
+  const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  assert.match(focus, /bookedTodayDisplay/);
+  assert.match(focus, /sameDayDisplay/);
+  assert.doesNotMatch(focus, /room night/i);
+  assert.doesNotMatch(focus, /hotelkey_live_reservation_activity/);
 });

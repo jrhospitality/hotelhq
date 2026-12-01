@@ -49,11 +49,12 @@
       items = [row(occText, "Occupancy", "Ocupación")];
       if (seesRevenue(role)) items.push(row(adrText(snap), "ADR", "ADR"));
       items = items.concat(moveItems(snap));
+      if (role === "GM" || role === "AGM") items = items.concat(gmFeedItems(snap));
       items.push(row(num(snap.dirty), "Dirty", "Sucios"));
       items.push(row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos", "wo"));
     }
     if (seesDirty(role, items)) items = insertAfterDirty(items, snap);
-    return { noteEn: "", noteEs: "", items: items.slice(0, 8), note: snap.occNote || "" };
+    return { noteEn: "", noteEs: "", items: items.slice(0, 10), note: snap.occNote || "" };
   }
   function num(v) { return v == null || v === "" ? 0 : v; }
   function seesRevenue(role) {
@@ -98,6 +99,84 @@
       { n: feedCountText(snap.arr, snap.arrRemaining, snap), en: "Arrivals", es: "Llegadas" },
       { n: feedCountText(snap.dep != null ? snap.dep : snap.departures, snap.depRemaining, snap), en: "Departures", es: "Salidas" }
     ];
+  }
+  function formatCount(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return "";
+    var rounded = Math.round(v);
+    try { return new Intl.NumberFormat("en-US").format(rounded); } catch (e) { return String(rounded); }
+  }
+  function bookedDetail(box) {
+    var en = [];
+    var es = [];
+    if (box.forToday != null && box.forToday !== "") {
+      en.push(formatCount(box.forToday) + " for today");
+      es.push(formatCount(box.forToday) + " para hoy");
+    }
+    if (box.forFuture != null && box.forFuture !== "") {
+      en.push(formatCount(box.forFuture) + " for future");
+      es.push(formatCount(box.forFuture) + " para el futuro");
+    }
+    return { en: en.join(" · "), es: es.join(" · ") };
+  }
+  function bookedItem(snap) {
+    var box = snap && snap.bookedToday;
+    if (!box) return null;
+    if (box.stale) {
+      return {
+        kpi: "booked-today",
+        n: "",
+        en: "Booked today",
+        es: "Reservado hoy",
+        noteEn: box.noteEn || box.note || "",
+        noteEs: box.noteEs || box.note || ""
+      };
+    }
+    if (box.booked == null || box.booked === "") return null;
+    var item = { kpi: "booked-today", n: formatCount(box.booked), en: "Booked today", es: "Reservado hoy" };
+    var detail = bookedDetail(box);
+    if (detail.en) {
+      item.detailEn = detail.en;
+      item.detailEs = detail.es;
+    }
+    return item;
+  }
+  function sameDayDetail(row) {
+    var en = ["Actual today"];
+    var es = ["Actual de hoy"];
+    if (row.mtd != null && row.mtd !== "") {
+      en.push("MTD " + formatCount(row.mtd));
+      es.push("Mes " + formatCount(row.mtd));
+    }
+    if (row.ytd != null && row.ytd !== "") {
+      en.push("YTD " + formatCount(row.ytd));
+      es.push("Año " + formatCount(row.ytd));
+    }
+    return { en: en.join(" · "), es: es.join(" · ") };
+  }
+  function sameDayItem(snap) {
+    var row = snap && snap.sameDay;
+    if (!row) return null;
+    var item = {
+      kpi: "same-day",
+      n: "",
+      en: "Same Day Bookings" + (row.dateEn ? " · " + row.dateEn : ""),
+      es: "Reservas del mismo día" + (row.dateEs ? " · " + row.dateEs : "")
+    };
+    if (row.stale) {
+      item.noteEn = row.noteEn || row.note || "";
+      item.noteEs = row.noteEs || row.note || "";
+      return item;
+    }
+    if (row.actual == null || row.actual === "") return null;
+    item.n = formatCount(row.actual);
+    var detail = sameDayDetail(row);
+    item.detailEn = detail.en;
+    item.detailEs = detail.es;
+    return item;
+  }
+  function gmFeedItems(snap) {
+    return [bookedItem(snap), sameDayItem(snap)].filter(Boolean);
   }
   function countOutOfOrder(rooms) {
     var ooo = 0;
@@ -302,7 +381,7 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
   function gmHomeOrder() {
-    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "dirty", "parking", "ar"];
+    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "same_day", "dirty", "parking", "ar"];
   }
   function leaderKpiModel(model) {
     model = model || { items: [] };
@@ -468,11 +547,19 @@
     var four = model.items.length >= 4 ? " hhq-kpis-4" : "";
     return "<div class=\"hhq-kpis hhq-slim" + four + "\">" + model.items.map(function (item) {
       var label = L(item.en, item.es);
+      var bits = [];
+      if (item.n != null && item.n !== "") bits.push("<b>" + esc(item.n) + "</b>");
+      if (item.detailEn || item.detailEs) bits.push("<small class=\"hhq-kpi-detail\">" + esc(L(item.detailEn, item.detailEs)) + "</small>");
+      var note = (item.noteEn || item.noteEs) ? L(item.noteEn || item.note, item.noteEs || item.note) : (item.note || "");
+      if (note) bits.push("<small class=\"hhq-stale-note\">" + esc(note) + "</small>");
+      bits.push("<span>" + esc(label) + "</span>");
+      var inner = bits.join("");
       var clickable = item.go && allow(item.go);
       if (clickable) {
-        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + kpiClick(item.go, { hotel: item.hotel, filter: item.filter }) + "\" aria-label=\"" + esc(label) + "\"><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></button>";
+        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + kpiClick(item.go, { hotel: item.hotel, filter: item.filter }) + "\" aria-label=\"" + esc(label) + "\">" + inner + "</button>";
       }
-      return "<div><b>" + esc(item.n) + "</b><span>" + esc(label) + "</span></div>";
+      var attr = item.kpi ? " data-kpi=\"" + esc(item.kpi) + "\"" : "";
+      return "<div" + attr + ">" + inner + "</div>";
     }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
   }
   function statCardHtml(card, canOpen) {
@@ -614,6 +701,9 @@
       var last = F.lastUpdatedFor ? F.lastUpdatedFor("hotelkey_live", hotel) : (picked && picked.observedAt);
       occNote = F.staleNote(last, typeof LANG !== "undefined" ? LANG : "en").text;
     }
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    var bookedToday = F && F.bookedTodayDisplay ? F.bookedTodayDisplay(hotel, lang) : null;
+    var sameDay = F && F.sameDayDisplay ? F.sameDayDisplay(hotel, lang) : null;
     var noLiveFeed = occ == null && !(F && F.demoNow && F.demoNow()) && (!F || !F.hasLiveFeed || !F.hasLiveFeed(hotel));
     var out = countOutOfOrder(rooms);
     var liveOoo = live && live.ooo != null ? live.ooo : null;
@@ -636,6 +726,8 @@
       oos: oos,
       issues: openWo + esc,
       occNote: occNote,
+      bookedToday: bookedToday,
+      sameDay: sameDay,
       noLiveFeed: noLiveFeed,
       occText: occ == null ? (noLiveFeed ? L("No live feed", "Sin datos en vivo") : "") : ""
     };
@@ -1485,6 +1577,7 @@
     ".hhq-kpis b{display:block;font-size:22px;line-height:1.15}",
     ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{overflow:visible}",
     ".hhq-kpis span{display:block;font-size:12px;color:#55606f;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}",
+    ".hhq-kpis small{display:block;margin-top:2px;color:#55606f;font-size:11px;line-height:1.3;font-weight:700}",
     ".hhq-kpis button.hhq-kpi-go,.hhq-cmp-go,.hhq-hotel-issues,.hhq-hotel-main{border:0;font:inherit;color:inherit;cursor:pointer;background:transparent}",
     ".hhq-kpis button.hhq-kpi-go{width:100%}",
     ".hhq-kpis button.hhq-kpi-go:focus-visible,.hhq-cmp-go:focus-visible,.hhq-hotel-issues:focus-visible,.hhq-hotel-main:focus-visible{outline:2px solid #14365d;outline-offset:2px}",
