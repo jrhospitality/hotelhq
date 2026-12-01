@@ -97,6 +97,8 @@ function patchDemoShell(demoDir) {
       "navigator.serviceWorker.register(\"sw.js\",{scope:scope})",
       "navigator.serviceWorker.register(\"sw.js\",{scope:scope,updateViaCache:\"none\"})"
     );
+    // The shared shell is titled HotelHQ for the live site. The example copy keeps Prototype.
+    html = replaceAll(html, "<title>HotelHQ</title>", "<title>HotelHQ (Prototype)</title>");
     fs.writeFileSync(indexPath, html);
   }
   const promptPath = path.join(demoDir, "pwa-install.js");
@@ -187,6 +189,12 @@ function assertDemoPwa(site, demoDir, key) {
     }
     if (rootIndex.includes("/demo$")) {
       fail("Refusing to point the live app scope at the demo.");
+    }
+    const liveTitle = (rootIndex.match(/<title>([^<]*)<\/title>/) || [])[1] || "";
+    const demoTitle = (demoIndex.match(/<title>([^<]*)<\/title>/) || [])[1] || "";
+    if (/prototype|prototipo/i.test(liveTitle)) fail("Live tab title still says Prototype.");
+    if (liveTitle === "HotelHQ" && demoTitle && demoTitle !== "HotelHQ (Prototype)") {
+      fail("Demo tab title no longer says Prototype.");
     }
   }
   const demoPrompt = path.join(demoDir, "pwa-install.js");

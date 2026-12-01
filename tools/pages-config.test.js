@@ -145,6 +145,11 @@ test("the demo build is installable and the live shell stays put", () => {
   assert.match(demoIndex, /\/demo\$/);
   assert.match(before["index.html"].toString("utf8"), /updateViaCache:"none"/);
   assert.doesNotMatch(before["index.html"].toString("utf8"), /\/demo\$/);
+  assert.match(before["index.html"].toString("utf8"), /<title>HotelHQ<\/title>/);
+  assert.doesNotMatch(before["index.html"].toString("utf8"), /<title>[^<]*(Prototype|prototipo)/i);
+  assert.match(demoIndex, /<title>HotelHQ \(Prototype\)<\/title>/);
+  assert.match(demoIndex, /function paintTitle\(\)\{document\.title=authMode==="live"\?t\("HotelHQ"\):t\("HotelHQ \(Prototype\)"\)\}/);
+  assert.match(demoIndex, /badge\.hidden=authMode==="live"/);
   const prompt = fs.readFileSync(path.join(dir, "demo", "pwa-install.js"), "utf8");
   assert.match(prompt, /hhq_demo_pwa_install_hide_until/);
   assert.match(prompt, /beforeinstallprompt/);

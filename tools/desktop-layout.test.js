@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
@@ -52,4 +53,50 @@ test("service worker cache version moved so clients pick up the desktop build", 
   assert.match(sw, /\.\/more-menu\.js/);
   assert.match(sw, /\.\/home-focus\.js/);
   assert.doesNotMatch(sw, /hotelhq-shell-v1"/);
+});
+
+test("live mode drops Prototype from the tab title and the sidebar EXAMPLE badge", () => {
+  const html = read("index.html");
+  assert.match(html, /<title>HotelHQ<\/title>/);
+  assert.doesNotMatch(html, /<title>[^<]*(Prototype|prototipo)/i);
+  assert.match(html, /name="apple-mobile-web-app-title" content="HotelHQ"/);
+  const fn = html.match(/function paintTitle\(\)\{document\.title=authMode==="live"\?t\("HotelHQ"\):t\("HotelHQ \(Prototype\)"\)\}/);
+  const badgeLine = html.match(/const badge=\$\("sbex"\);badge\.hidden=authMode==="live";badge\.textContent=authMode==="live"\?"":t\("EXAMPLE"\)/);
+  assert.ok(fn, "paintTitle");
+  assert.ok(badgeLine, "sidebar badge");
+  assert.match(html, /applyConfigMode\(\);\npaintTitle\(\);/);
+  assert.match(html, /function render\(\)\{\n  paintTitle\(\);/);
+  assert.ok(html.includes('if($("hex")){$("hex").hidden=authMode==="live";$("hex").textContent=t("EXAMPLE")}'));
+  assert.match(html, /demo\?'<span class="ex">EXAMPLE<\/span>':""/);
+  assert.match(html, /"HotelHQ \(Prototype\)":"HotelHQ \(prototipo\)"/);
+  assert.match(html, /Roster \(EXAMPLE\)/);
+  assert.match(html, /EXAMPLE standards/);
+  assert.match(html, /Example data/);
+  assert.doesNotMatch(html, /document\.title=t\("HotelHQ \(Prototype\)"\)/);
+  assert.doesNotMatch(html, /\$\("sbex"\)\.textContent=t\("EXAMPLE"\)/);
+
+  function paint(mode, lang) {
+    const ctx = {
+      authMode: mode,
+      LANG: lang,
+      I18N: { es: { "HotelHQ (Prototype)": "HotelHQ (prototipo)", EXAMPLE: "EJEMPLO" } },
+      document: { title: "" },
+      el: { hidden: false, textContent: "stale" }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(
+      "function $(id){return el}" +
+      "function t(key){return LANG==='es'&&I18N.es[key]!=null?I18N.es[key]:key}" +
+      fn[0] +
+      badgeLine[0] +
+      ";paintTitle();",
+      ctx
+    );
+    return { title: ctx.document.title, hidden: ctx.el.hidden, text: ctx.el.textContent };
+  }
+
+  assert.deepEqual(paint("live", "en"), { title: "HotelHQ", hidden: true, text: "" });
+  assert.deepEqual(paint("live", "es"), { title: "HotelHQ", hidden: true, text: "" });
+  assert.deepEqual(paint("demo", "en"), { title: "HotelHQ (Prototype)", hidden: false, text: "EXAMPLE" });
+  assert.deepEqual(paint("demo", "es"), { title: "HotelHQ (prototipo)", hidden: false, text: "EJEMPLO" });
 });
