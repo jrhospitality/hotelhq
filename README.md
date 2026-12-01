@@ -15,6 +15,16 @@ Sales-lead mail is sent by the `sales-lead-email` Edge Function over Gmail SMTP 
 - `HOTELHQ_GMAIL_USER` — mailbox login, and the From address
 - `HOTELHQ_GMAIL_APP_PASSWORD` — Google app password for that mailbox
 
+After the email attempt, a saved MSPWE lead is appended to the Google Sheet tab `Leads`. The function reads column A and skips a Lead ID that is already there. Hampton (`MSPAM`) and SpringHill (`MSPMS`) are not written to that sheet. If the sheet call fails, `email_status` stays whatever the mail attempt stored, and the function does not send the message again. Set this secret the same way, and do not commit the JSON:
+
+- `HOTELHQ_GOOGLE_SERVICE_ACCOUNT_JSON` — Google service-account key JSON. Share the spreadsheet with that account as an editor.
+
+The spreadsheet id is in `supabase/functions/sales-lead-email/sheet-row.mjs`. GitHub Pages does not deploy Edge Functions. Deploy this function separately, with JWT verification left on:
+
+```
+supabase functions deploy sales-lead-email
+```
+
 Supabase also injects `SUPABASE_URL` and the service-role key. Those stay out of git too.
 
 Ask HotelHQ still answers from `help-guides.js` on the device, in English or Spanish. Demo mode never calls out. On the live site the button may also call the `ask-hotelhq` Edge Function, which may quote only those guides plus an FAQ that starts empty. The function does not read guest data, P&L, labor, reservations, staff names, or PINs, and it does not log the question. If the function is missing, has no key, fails, or times out, the button keeps the on-device quote. `supabase/functions/ask-hotelhq/corpus.mjs` is that guide text for the function. When a guide section changes, update the corpus so it matches `help-guides.js`.

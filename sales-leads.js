@@ -2,7 +2,8 @@
    The property and the staff name are filled in. The guest needs a phone or an
    email. Demo rows use fake contacts (example.test, 555-010 numbers) and say so.
    With Supabase on, save_sales_lead writes the row, then the sales-lead-email
-   function mails the hotel's sales manager through Gmail SMTP. A failed send
+   function mails the hotel's sales manager through Gmail SMTP. For MSPWE it
+   also appends that saved lead to the Leads sheet. A failed send
    keeps the lead and flags it "Email not sent". A reply stores responded_at and shows
    a Responded badge. JR Corporate's Sales Leads by Hotel card is built here and
    home-focus.js parks it under More, not on the home surface. */
