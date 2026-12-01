@@ -98,7 +98,8 @@ test("the previewed role is the role the page already uses, so a non-leader hide
   preview.start(gm, agm);
   const assistant = preview.subject();
   assert.equal(assistant.role, "AGM");
-  assert.equal(assistant.viewRole, "GM");
+  assert.equal(assistant.viewRole, "AGM");
+  assert.notEqual(assistant.viewRole, "GM");
   assert.equal(home.seesRevenue(assistant.role), true);
   assert.equal(hhq.can(assistant.role, "leader.viewAs"), true);
   preview.stop();
@@ -108,12 +109,40 @@ test("the previewed role is the role the page already uses, so a non-leader hide
   preview.start(corp, corpAlias);
   const corporate = preview.subject();
   assert.equal(corporate.role, "Above Property");
-  assert.equal(corporate.viewRole, "GM");
+  assert.equal(corporate.viewRole, "Above Property");
   assert.equal(corporate.hotel, "");
   assert.equal(home.hidesReservationHome(corporate.role), true);
   assert.equal(requests.canSeeHome(corporate.role), false);
   assert.equal(home.seesRevenue(corporate.role), true);
+  assert.equal(home.corporateSurface(corporate.viewRole), true);
   preview.stop();
+});
+
+test("an Above Property preview is not rendered as a GM, and a GM preview keeps the GM home", () => {
+  preview.stop();
+  const opened = preview.start(corp, corpAlias);
+  assert.equal(opened.ok, true);
+  const corporate = preview.subject();
+  assert.equal(corporate.role, "Above Property");
+  assert.equal(corporate.viewRole, "Above Property");
+  assert.notEqual(corporate.viewRole, "GM");
+  assert.equal(corporate.hotel, "");
+  assert.equal(home.corporateSurface(corporate.viewRole), true);
+  assert.equal(home.corporateSurface("JR Corporate"), true);
+  assert.equal(home.corporateSurface("Front Desk"), false);
+  assert.equal(home.corporateSurface("AGM"), false);
+  preview.stop();
+  preview.start(corp, gm);
+  const leader = preview.subject();
+  assert.equal(leader.role, "GM");
+  assert.equal(leader.viewRole, "GM");
+  assert.equal(leader.hotel, "MSPWE");
+  assert.equal(home.corporateSurface(leader.viewRole), true);
+  preview.stop();
+  const wire = fs.readFileSync(path.join(root, "view-preview-wire.js"), "utf8");
+  const focus = fs.readFileSync(path.join(root, "home-focus.js"), "utf8");
+  assert.match(wire, /sub\.role !== "GM" && S\.role === "GM"/);
+  assert.match(focus, /corporateSurface\(role\)/);
 });
 
 test("preview blocks saves, acknowledgements, punches, checklists, and approvals", () => {

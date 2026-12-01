@@ -65,7 +65,7 @@
     };
   }
   function withView(row) {
-    row.viewRole = LEADERS[row.role] ? "GM" : row.role;
+    row.viewRole = row.role;
     return row;
   }
   function copy(row) {
