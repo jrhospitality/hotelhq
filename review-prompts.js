@@ -18,7 +18,8 @@
   ];
   var TICKET_PHRASES = [
     "not working", "does not work", "did not work", "out of order", "no hot water",
-    "air conditioning", "a/c", "no funciona", "no funciono", "sin agua caliente", "aire acondicionado"
+    "air conditioning", "a/c", "no funciona", "no funciono", "sin agua caliente", "aire acondicionado",
+    "leaf blower"
   ];
   var NOISE_WORDS = ["noise", "loud", "ruido", "ruidoso"];
   var AMBIENT_WORDS = ["interstate", "highway", "freeway", "traffic", "street", "airport", "autopista", "carretera", "trafico", "aeropuerto"];
@@ -82,9 +83,36 @@
     for (var p = 0; p < TICKET_PHRASES.length; p++) if (hasPhrase(text, TICKET_PHRASES[p])) return true;
     return false;
   }
+  function wordList(text) {
+    return fold(text).split(/[^a-z0-9]+/).filter(Boolean);
+  }
   function ambientNoiseOnly(text) {
-    if (!hasAny(text, AMBIENT_WORDS) || !hasAny(text, NOISE_WORDS)) return false;
-    return !otherDefect(text);
+    if (otherDefect(text)) return false;
+    var pieces = String(text || "").split(/[.!?\n;]+/);
+    var tokens = [];
+    pieces.forEach(function (piece, sentence) {
+      wordList(piece).forEach(function (word) {
+        tokens.push({ word: word, sentence: sentence });
+      });
+    });
+    function linked(index) {
+      var here = tokens[index];
+      for (var k = 0; k < tokens.length; k++) {
+        if (AMBIENT_WORDS.indexOf(tokens[k].word) < 0) continue;
+        if (tokens[k].sentence === here.sentence) return true;
+        if (Math.abs(k - index) <= 3) return true;
+      }
+      return false;
+    }
+    var linkedNoise = false;
+    var freeNoise = false;
+    for (var i = 0; i < tokens.length; i++) {
+      if (NOISE_WORDS.indexOf(tokens[i].word) < 0) continue;
+      if (linked(i)) linkedNoise = true;
+      else freeNoise = true;
+    }
+    if (freeNoise) return false;
+    return linkedNoise;
   }
   function vagueSignal(text) {
     if (hasAny(text, VAGUE_WORDS)) return true;

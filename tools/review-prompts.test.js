@@ -196,6 +196,43 @@ test("ambient outside noise is not a ticket, and hotel noise still is", () => {
   }), []);
   assert.equal(guests.ticket, true);
   assert.equal(guests.followup, "apologize");
+  var airport = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 7,
+    scale: 10,
+    comment: "Great location near the airport. The people next door were loud all night."
+  }), []);
+  assert.equal(airport.ticket, true);
+  assert.equal(airport.followup, "apologize");
+  var streetTv = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 8,
+    scale: 10,
+    comment: "Easy to find on the street. The TV was loud and the signal was bad."
+  }), []);
+  assert.equal(streetTv.ticket, true);
+  var highwayLow = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 3,
+    scale: 10,
+    comment: "The highway noise kept us up."
+  }), []);
+  assert.equal(highwayLow.ticket, false);
+  assert.equal(highwayLow.followup, "apologize");
+  var blower = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 7,
+    scale: 10,
+    comment: "A leaf blower ran outside the window for an hour."
+  }), []);
+  assert.equal(blower.ticket, true);
+  var both = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 7,
+    scale: 10,
+    comment: "The interstate is nearby. The refrigerator did not work."
+  }), []);
+  assert.equal(both.ticket, true);
 });
 
 test("only the last 7 Chicago days are suggested, from either stored date", () => {
