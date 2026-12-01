@@ -19,9 +19,9 @@ function memoryStorage() {
 
 test("every Golden Valley front desk step is a checkbox, with figures on count steps", () => {
   const expected = {
-    AM: { checkbox: 32, number: 9, text: 1, amount: 2, photo: 0, photoFlag: 2 },
-    PM: { checkbox: 18, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 3 },
-    "Night Audit": { checkbox: 25, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 3 }
+    AM: { checkbox: 31, number: 9, text: 1, amount: 2, photo: 0, photoFlag: 2 },
+    PM: { checkbox: 17, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 3 },
+    "Night Audit": { checkbox: 24, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 3 }
   };
   lists.lists().forEach((list) => {
     const kinds = items.countKinds(list.items);
