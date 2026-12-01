@@ -23,7 +23,7 @@ h2{font-size:18px;margin:4px 0 10px}h3{font-size:15px;margin:0 0 8px}
 .tile small{display:block;color:#667;font-weight:400;margin-top:4px}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi div,.kpi button.kpi-go{background:#eef3fa;border-radius:8px;padding:8px;text-align:center;border:0;width:100%;font:inherit;color:inherit;cursor:pointer}.kpi b{display:block;font-size:20px}.kpi button.kpi-go:focus-visible,.hhq-issue-link:focus-visible{outline:2px solid #14365d;outline-offset:2px}.hhq-issue-link{background:none;border:0;padding:0;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;text-align:left}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:5}
-nav button{flex:1;min-width:0;border:0;border-radius:0;background:none;min-height:64px;font-size:11px;line-height:1.15;padding:4px;white-space:normal;overflow-wrap:anywhere}nav button.on{color:#14365d;font-weight:700;border-top:3px solid #14365d}nav button span{display:block;font-size:22px}
+nav button{flex:1;min-width:0;border:0;border-radius:0;background:none;min-height:64px;font-size:11px;line-height:1.15;padding:6px 4px 4px;white-space:normal;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px}nav button.on{color:#14365d;font-weight:700;border-top:3px solid #14365d}nav button>span:not(.badge){display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;margin:0;font-size:22px;line-height:1}nav button>span:not(.badge) .i,nav button>span:not(.badge) svg.i{width:22px;height:22px;flex:none}
 .btn{background:#14365d;color:#fff;border:0;font-weight:600}.btn2{background:#e6ebf2;border:0}.row{display:flex;gap:8px;align-items:center;margin:6px 0}.row>*{flex:1;min-width:0}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #eee;text-align:left}
 .pill{display:inline-block;padding:3px 8px;border-radius:12px;font-size:12px;font-weight:600}
@@ -182,8 +182,8 @@ body.rail-open{--rw:248px}
 body.is-login{padding-left:0}
 header{position:sticky;top:0}
 nav{top:0;bottom:0;right:auto;width:var(--rw);flex-direction:column;border-top:0;border-right:1px solid #d5dbe6;overflow-y:auto;padding:8px 6px;gap:4px}
-nav button{flex:none;min-height:64px;font-size:12.5px;border-radius:10px;border-top:0!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#1d2433}
-nav button span{font-size:22px;display:block}
+nav button{flex:none;min-height:64px;font-size:12.5px;border-radius:10px;border-top:0!important;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;color:#1d2433;padding-top:8px}
+nav button>span:not(.badge){font-size:22px}
 nav button em{font-style:normal;display:block}
 nav button.on{background:#e3edfa;color:#14365d;font-weight:700;box-shadow:inset 4px 0 0 #14365d}
 nav button:hover{background:#eef3fa}
@@ -344,7 +344,7 @@ nav{background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -8px
 nav button{color:var(--muted);font-weight:600}
 nav button.on{color:var(--accent);background:var(--accent-soft);border-top:0;box-shadow:inset 0 2px 0 var(--accent);font-weight:700}
 nav button span.i,nav button span .i{display:flex;justify-content:center}
-span.i{display:inline-flex;align-items:center;justify-content:center;line-height:0;vertical-align:-.15em}
+span.i{display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;line-height:0;vertical-align:-.15em;flex:none}
 span.i svg,svg.i{width:1.15em;height:1.15em;display:block}
 table{font-size:14px}
 th,td{border-bottom:1px solid var(--line)}
