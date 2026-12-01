@@ -408,6 +408,7 @@ body.sb-mini #side .sb-top{padding:8px}
 <script src="name-match.js"></script>
 <script src="hotel-scope.js"></script>
 <script src="guest-loop.js"></script>
+<script src="inventory.js"></script>
 <script>
 const HOTELS={MSPWE:"MSPWE · HIE&S Golden Valley",MSPAM:"MSPAM · Hampton Inn & Suites MSP Airport/MOA",MSPMS:"MSPMS · SpringHill Suites MSP Airport/MOA"};
 // Example directory only. Demo mode at /hotelhq/demo/ uses this list and never calls Supabase.
@@ -645,7 +646,7 @@ function snap(){
       insp:(d.insp||[]).map(x=>({key:lid(x),sig:[x.room,x.score,x.notes,(x.failed||[]).join(",")].join("|"),sb_id:x.sb_id||null})),
       pm:(d.pm||[]).map(p=>({key:lid(p),sig:[p.a,p.f,p.due,p.done].join("|"),sb_id:p.sb_id||null})),
       notes:(d.notes||[]).map(n=>({key:lid(n),sig:[n.sh,n.t].join("|"),sb_id:n.sb_id||null})),
-      inv:(d.inv||[]).map(x=>({key:x.it,sig:[x.par,x.oh,x.u].join("|"),sb_id:x.sb_id||null})),
+      inv:(d.inv||[]).map(x=>({key:window.HHQInv?HHQInv.key(x):x.it,sig:[x.par,x.oh,x.u,x.dept||"",x.cat||""].join("|"),sb_id:x.sb_id||null})),
       orders:(d.orders||[]).map(o=>({key:lid(o),sig:[o.st,o.items].join("|"),sb_id:o.sb_id||null})),
       walk:{sig:JSON.stringify(d.walk||[]),sb_id:(d.sbWalkId||null)},
       lists:(d.sbLists||[]).map(l=>({key:String(l.id),sig:JSON.stringify(l.results||{}),sb_id:l.run_id||null})),
@@ -692,7 +693,7 @@ function lid(obj){if(!obj.lid)obj.lid="l"+Math.random().toString(36).slice(2,10)
 function liveOf(hotel,kind,item){
   const d=S.h[hotel];
   if(kind==="wo")return (d.wo||[]).find(w=>String(w.id)===item.key);
-  if(kind==="inv")return (d.inv||[]).find(x=>x.it===item.key);
+  if(kind==="inv")return (d.inv||[]).find(x=>(window.HHQInv?HHQInv.key(x):x.it)===item.key);
   const list={insp:d.insp,pm:d.pm,notes:d.notes,orders:d.orders}[kind]||[];
   return list.find(x=>x.lid===item.key);
 }
@@ -701,7 +702,10 @@ function woBody(h,w){const text=ftPlain(w,w.t);const row={hotel_id:h,department:
 function inspBody(h,x){return {hotel_id:h,department:"housekeeping",room_number:String(x.room||""),score:x.score===""||x.score==null?null:Number(x.score),failed_items:x.failed||[],notes:ftPlain(x,x.notes)}}
 function pmBody(h,p){const due=dueIso(p.due);const row={hotel_id:h,department:"maintenance",asset:p.a||"PM",frequency:p.f||null,done:!!p.done};if(due)row.due_date=due;return row}
 function noteBody(h,n){return {hotel_id:h,department:writeDept("front_desk"),shift:n.sh||"",body:ftPlain(n,n.t)}}
-function invBody(h,x){return {hotel_id:h,department:writeDept("housekeeping"),item:x.it,unit:x.u||null,par:x.par==null?null:Number(x.par),on_hand:x.oh==null?null:Number(x.oh)}}
+function invBody(h,x){const body=HHQInv.rowBody(h,x);if(!body.department)body.department=writeDept("housekeeping");return body}
+function setInvOh(i,value){const row=(D().inv||[])[i];if(!row)return;const v=String(value==null?"":value).trim();if(v==="")row.oh=null;else{const n=Number(v);row.oh=Number.isFinite(n)?n:null}save();render()}
+function invLowCount(){const list=(D().inv||[]);return (window.HHQInv?HHQInv.lowItems(list):list.filter(x=>x.par!=null&&x.oh!=null&&x.oh<x.par*.5)).length}
+function invItemName(x){if(LANG==="es"){if(x.it_es)return x.it_es;const hit=I18N.es[x.it];if(hit&&hit!==x.it)return hit}return x.it||""}
 function orderBody(h,o){return {hotel_id:h,department:writeDept("housekeeping"),lines:[{text:o.items||""}],status:o.st||"Draft"}}
 async function syncRooms(hotel,before,after){
   const prev=new Map(((before&&before.rooms)||[]).map(x=>[x.key,x]));
@@ -899,8 +903,8 @@ async function hydrate(){
     d._pmRows=pms;
     const notes=await dbSelect("shift_notes",{eq:{hotel_id:h}});
     if(notes.length)d.notes=notes.map(n=>Object.assign({sh:n.shift||"",by:names[n.created_by]||"Staff",t:n.body||"",at:hhmm(n.created_at),sb_id:n.id},ftPick(n)));
-    const inv=await dbSelect("inventory_items",{eq:{hotel_id:h}});
-    if(inv.length)d.inv=inv.map(x=>({it:x.item,par:Number(x.par)||0,oh:Number(x.on_hand)||0,u:x.unit||"",sb_id:x.id}));
+    const inv=await dbSelect("inventory_items",{eq:{hotel_id:h,active:true},limit:5000});
+    if(inv.length)d.inv=inv.map(x=>HHQInv.fromRow(x));
     const pos=await dbSelect("purchase_orders",{eq:{hotel_id:h}});
     if(pos.length)d.orders=pos.map(o=>({at:String(o.created_at||"").slice(0,10),st:o.status||"Draft",items:(Array.isArray(o.lines)?o.lines.map(l=>l.text||l.item||"").filter(Boolean).join(", "):""),sb_id:o.id}));
     const tpls=await dbSelect("checklist_templates",{eq:{hotel_id:h}});
@@ -1669,7 +1673,7 @@ function occTodayText(h){try{if(typeof FeedFreshness!=="undefined"&&FeedFreshnes
 
 function go(t){if(meUser()&&t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t="home";if(meUser()&&t!="home"&&!navFor(S.role).includes(t)&&!tilesFor(S.role).includes(t)&&!(canSeeReports()&&(t==="health"||t==="score")))return;S.tab=t;save();render();scrollTo(0,0)}
 const V={
-home(){const d=D(),r=S.role,ow=d.wo.filter(woOpen).length,dirty=d.rooms.filter(x=>x.s.endsWith("D")).length,low=d.inv.filter(x=>x.oh<x.par*.5).length;
+home(){const d=D(),r=S.role,ow=d.wo.filter(woOpen).length,dirty=d.rooms.filter(x=>x.s.endsWith("D")).length,low=invLowCount();
 let k=(r=="GM"&&leader())?`<div class="card"><h3>GM Dashboard</h3><div class="kpi"><button type="button" class="kpi-go" onclick="hhqOpenIssues({tab:'wo'})" aria-label="Open work orders"><b>${ow}</b>Open WOs</button><div><b>${dirty}</b>Dirty rooms</div><div><b>${low}</b>Low stock</div><div><b>${d.pm.filter(p=>!pdn(p)).length}</b>PMs due</div><div><b class="${lv()>0?'bad':'good'}">${lv()>0?'+':''}${lv()}</b>Labor var hrs</div><div><b>${occTodayText()}</b>Occ today</div><button type="button" class="kpi-go" onclick="hhqOpenIssues({tab:'gi'})" aria-label="${LANG==='es'?'Quejas abiertas':'Guest issues'}"><b class="${typeof giOpen==='function'&&giOpen().length?'bad':'good'}">${typeof giOpen==='function'?giOpen().length:0}</b>${LANG==='es'?'Quejas abiertas':'Guest issues'}</button></div><div class="kpi" style="margin-top:8px" onclick="go('gmc')">${["Daily","Weekly","Monthly"].map(x=>`<div><b>${gpct(x)}%</b>GM ${x}</div>`).join("")}</div></div>${typeof fdCoverageCard==="function"?fdCoverageCard(S.hotel):""}
 ${reportHomeCards()}${missingDataPanel()}
 <div class="card"><h3><button type="button" class="hhq-issue-link" onclick="hhqOpenIssues({tab:'wo'})">Open issues</button></h3>${d.wo.filter(woOpen).map(w=>`<div class="li" style="flex-wrap:wrap"><span class="pill ${w.p=='High'?'VD':'OD'}">${w.p}</span><span style="flex:1;min-width:0">${w.room}: ${noteHtml("home-"+w.id,w,w.t)}</span></div>`).join("")}</div>`:
@@ -1694,8 +1698,8 @@ notes(){const d=D();return `<h2>Shift Notes & Handoff</h2><div class="card"><sel
 <div class="card"><h3>Log</h3>${d.notes.map((n,i)=>`<div class="li" style="flex-wrap:wrap"><div style="flex:1;min-width:0"><b>${n.sh}</b> · ${n.by} · ${n.at}<br>${noteHtml("note"+i,n,n.t)}</div></div>`).join("")}</div>`},
 check(){const its=ITEMS().filter(x=>!x.key.startsWith("GM-")&&(S.role=="GM"||x.def==S.role)),g=[...new Set(its.map(x=>x.grp))];return `<h2>Checklists</h2>${chkNoteCard()}${sbCheckCard()}<small>${t("Auto-assigned to on-shift staff by role")}${S.role=="Front Desk"?" "+t("and shift"):""}; ${t("resets each period.")}</small>${keyLogCard()}${g.map(gr=>{const a=its.filter(x=>x.grp==gr),q=a[0].src;return `<div class="card"><h3>${gr} <span class="pill ${q?'VC':'OD'}">${q?'Imported from Quore':'EXAMPLE'}</span></h3><small>${t(a[0].per)} · ${pk(a[0].per)}${a[0].shift?" · "+a[0].shift+" "+t("shift"):""} · ${a.filter(x=>isD(x.key,x.per)).length}/${a.length} ${t("done")}</small>${a.map(itRow).join("")}</div>`}).join("")}`},
 walk(){const d=D(),k=pk("Weekly"),w=(d.wk||{})[k]||{},all=Object.values(walkAreas()).flat(),dn=all.filter(x=>(w[enOf(x)]||{}).d).length;return `<h2>Property Walk</h2><div class="card"><b>Guide for Weekly Walk</b> <span class="pill VC">Imported from Quore</span><br><small>${k} · ${t("everybody")} · ${dn}/${all.length} ${t("areas")}</small><div style="background:#eee;border-radius:5px;margin-top:4px"><div class="bar" style="width:${100*dn/all.length}%"></div></div></div>${Object.entries(walkAreas()).map(([h,its])=>`<div class="card"><h3>${h}</h3>${its.map(x=>{const en=enOf(x),v=w[en]||{};return `<div class="li" style="flex-wrap:wrap"><label style="flex:1;display:flex;gap:10px;align-items:center"><input type="checkbox" ${v.d?'checked':''} onchange="wkT('${E(en)}',this.checked)">${escH(bi(x))}</label>${(v.iss||v.text_en||v.text_es)?`<div style="flex:1 1 100%">${v.wo?`<small class="bad">WO created: </small>`:""}${noteHtml("wk"+E(en),v,v.iss||"")}</div>`:`<input style="flex:1 1 100%;font-size:14px;min-height:38px" placeholder="Issue? (creates work order)" onchange="wkI('${E(en)}',this.value)">`}</div>`}).join("")}</div>`).join("")}`},
-inv(){const d=D();return `<h2>Inventory vs Par</h2><div class="card"><table><tr><th>Item</th><th>Par</th><th>On hand</th><th></th></tr>${d.inv.map((x,i)=>`<tr><td>${x.it}</td><td>${x.par}</td><td><input style="width:70px" type="number" value="${x.oh}" onchange="D().inv[${i}].oh=+this.value;save();render()"></td><td class="${x.oh<x.par*.5?'bad':'good'}">${x.oh<x.par*.5?'LOW':'OK'}</td></tr>`).join("")}</table><button class="btn" style="width:100%;margin-top:8px" onclick="go('order')">Create order from low stock</button></div>`},
-order(){const d=D(),low=d.inv.filter(x=>x.oh<x.par*.5);return `<h2>Ordering</h2><div class="card"><h3>Suggested (below 50% of par)</h3>${low.map(x=>`<div class="li">${t(x.it)}: ${t("order")} <b>${x.par-x.oh}</b> ${t("to reach par")}</div>`).join("")||"Nothing low"}<button class="btn" style="width:100%" onclick="mkO()">Submit order request</button></div>
+inv(){return `<h2>Inventory vs Par</h2>${HHQInv.render(D().inv,LANG,invItemName)}<button class="btn" style="width:100%;margin-top:8px" onclick="go('order')">Create order from low stock</button>`},
+order(){const d=D(),low=window.HHQInv?HHQInv.lowItems(d.inv):d.inv.filter(x=>x.par!=null&&x.oh!=null&&x.oh<x.par*.5);return `<h2>Ordering</h2><div class="card"><h3>Suggested (below 50% of par)</h3>${low.map(x=>{const list=window.HHQInv?HHQInv.listLabel({dept:x.dept||"",cat:x.cat||""},LANG):"";const qty=window.HHQInv?HHQInv.orderLine(x,LANG).qty:(x.par-x.oh);return `<div class="li">${list?`<span class="raw">${escH(list)}</span> · `:""}<span class="raw">${escH(invItemName(x))}</span>: ${t("order")} <b class="raw">${qty}</b> ${t("to reach par")}</div>`}).join("")||"Nothing low"}<button class="btn" style="width:100%" onclick="mkO()">Submit order request</button></div>
 <div class="card"><h3>Order requests</h3>${d.orders.map((o,i)=>`<div class="li"><div>#${i+1} · ${o.at} · <b>${o.st}</b><br><small>${o.items}</small></div>${S.role=='GM'&&o.st=='Pending GM approval'?`<button class="btn" onclick="D().orders[${i}].st='Approved';save();render()">Approve</button>`:''}</div>`).join("")||"None yet"}</div>`},
 labor(){const d=D();
 const check=leader()?`<div class="card"><h3>${t("Daily targets")} (${d.fc[0].occ}% ${B("forecast occupancy","ocupación pronosticada")} ≈ ${Math.round(d.fc[0].occ*.9)} ${t("occupied rooms")})</h3><table class="fit"><tr><th>Dept</th><th>Min/occ rm</th><th>Fixed hrs</th><th>Target hrs</th></tr>${[["HK",30,8],["FD",6,24],["MT",3,8]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td><b class="raw">${(Math.round(d.fc[0].occ*.9)*x[1]/60+x[2]).toFixed(1)}</b></td></tr>`).join("")}</table></div>
@@ -1825,7 +1829,7 @@ function addT(){const tp=+$("tt").value,ty=$("th").value;if(!tp)return;LD().temp
 function issBox(a){return `<div class="card"><h3>Report issue → work order</h3><div class="row"><input id="iss" placeholder="What's wrong?"><button class="btn" style="flex:0 0 90px" onclick="rIss('iss','${a}')">Report</button></div></div>`;}function supBox(){return `<div class="card"><h3>Request supplies</h3><div class="row"><input id="sup" placeholder="Item & qty"><button class="btn" style="flex:0 0 90px" onclick="rSup('sup')">Request</button></div><small>Goes to GM ordering approval.</small></div>`;}
 function tp(v){const h=$("hpanel");h.hidden=v===0?true:!h.hidden;$("hcar").textContent=h.hidden?"▾":"▴"}
 function hkProg(n){const d=D(),a=d.rooms.filter(x=>x.hk==n&&(x.s.match(/VD|OD|RFI/)||x.x||x.t1)),dn=a.filter(x=>x.t1||x.s=="RFI").length,ip=a.filter(x=>x.t0&&!x.t1).length,xx=a.filter(x=>x.x).length;return `<div class="kpi"><div><b>${dn}/${a.length}</b>Done</div><div><b>${ip}</b>In progress</div><div><b class="${xx?'bad':''}">${xx}</b>DND/Refused</div></div><div style="background:#eee;border-radius:5px;margin-top:6px"><div class="bar" style="width:${a.length?100*dn/a.length:0}%"></div></div>`}
-function hkLeadHome(){const d=D(),hs=[...new Set(d.rooms.map(x=>x.hk))],rfi=d.rooms.filter(x=>x.s=="RFI").length,oe=(d.esc||[]).filter(x=>x.st!="Resolved"&&x.st!="Acknowledged").length,hk=d.labor.filter(x=>x.d=="HK").reduce((a,x)=>a+x.a,0);return `<div class="card"><h3>HK Lead · today</h3><div class="kpi"><div><b>${d.rooms.filter(x=>x.s.match(/VD|OD/)).length}</b>Dirty</div><div><b>${rfi}</b>RFI to inspect</div><div><b class="${oe?'bad':''}">${oe}</b>Escalations</div><div><b>${d.rooms.filter(x=>x.s.match(/VD|OD/)&&!onS("Housekeeper").some(s=>s.n==x.hk)).length}</b>Unassigned*</div><div><b>${(hk*60/d.roomsCleaned).toFixed(1)}</b>MPR wk</div><div><b>${d.inv.filter(x=>x.oh<x.par*.5).length}</b>Low stock</div></div><small>*assigned to someone off shift</small></div>
+function hkLeadHome(){const d=D(),hs=[...new Set(d.rooms.map(x=>x.hk))],rfi=d.rooms.filter(x=>x.s=="RFI").length,oe=(d.esc||[]).filter(x=>x.st!="Resolved"&&x.st!="Acknowledged").length,hk=d.labor.filter(x=>x.d=="HK").reduce((a,x)=>a+x.a,0);return `<div class="card"><h3>HK Lead · today</h3><div class="kpi"><div><b>${d.rooms.filter(x=>x.s.match(/VD|OD/)).length}</b>Dirty</div><div><b>${rfi}</b>RFI to inspect</div><div><b class="${oe?'bad':''}">${oe}</b>Escalations</div><div><b>${d.rooms.filter(x=>x.s.match(/VD|OD/)&&!onS("Housekeeper").some(s=>s.n==x.hk)).length}</b>Unassigned*</div><div><b>${(hk*60/d.roomsCleaned).toFixed(1)}</b>MPR wk</div><div><b>${invLowCount()}</b>Low stock</div></div><small>*assigned to someone off shift</small></div>
 <div class="card"><h3>Per-attendant progress</h3><table><tr><th>Attendant</th><th>Done</th><th>In prog</th><th>DND/Ref</th><th>Avg min</th></tr>${hs.map(n=>{const a=d.rooms.filter(x=>x.hk==n&&(x.s.match(/VD|OD|RFI/)||x.x||x.t1)),m=a.filter(x=>x.mins);return `<tr><td>${n}${onS("Housekeeper").some(s=>s.n==n)?"":" <small>(off)</small>"}</td><td>${a.filter(x=>x.t1||x.s=="RFI").length}/${a.length}</td><td>${a.filter(x=>x.t0&&!x.t1).length}</td><td>${a.filter(x=>x.x).length}</td><td>${m.length?Math.round(m.reduce((s,x)=>s+x.mins,0)/m.length):"-"}</td></tr>`}).join("")}</table></div>`}
 function parseRoomSig(sig){
   const parts=String(sig||"").split("|");
@@ -2050,7 +2054,7 @@ function addWoComment(i){const el=$("woc"+i);if(!el)return;const text=el.value.t
 function chkNoteCard(){const d=D(),rows=(d.chkNotes||[]).map((n,i)=>`<div class="li" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><small>${escH(n.by||"")} · ${escH(n.at||"")}</small><br>${noteHtml("ck"+i,n,n.text||"")}</span></div>`).join("");return `<div class="card"><h3>Checklist notes</h3>${rows}<div class="row"><input id="ckn" placeholder="Checklist note"><button type="button" class="btn" onclick="addChkNote()">Save</button></div></div>`}
 function addChkNote(){const el=$("ckn");if(!el)return;const text=el.value.trim();if(!text)return;const d=D();d.chkNotes=d.chkNotes||[];d.chkNotes.unshift(Object.assign({by:cw(),at:now(),text},ftCapture(text)));save();render()}
 function walkIss(i,v){const d=D();d.walk[i][2]=v;if(v)d.wo.unshift({id:d.wo.length+1,room:d.walk[i][0],t:v+" (from property walk)",p:"Med",s:"Open",photo:""});save()}
-function mkO(){const d=D(),low=d.inv.filter(x=>x.oh<x.par*.5);if(!low.length)return;d.orders.unshift({at:new Date().toLocaleDateString(localeTag()),st:"Pending GM approval",items:low.map(x=>`${x.it} ×${x.par-x.oh}`).join(", ")});save();render()}
+function mkO(){const d=D(),low=window.HHQInv?HHQInv.lowItems(d.inv):d.inv.filter(x=>x.par!=null&&x.oh!=null&&x.oh<x.par*.5);if(!low.length)return;d.orders.unshift({at:new Date().toLocaleDateString(localeTag()),st:"Pending GM approval",items:low.map(x=>window.HHQInv?HHQInv.orderLine(x,"en").text:`${x.it} ×${x.par-x.oh}`).join(", ")});save();render()}
 I18N.es["No hotel is assigned to this sign-in."]="Esta entrada no tiene un hotel asignado.";
 function enforceAccess(){
   // Client-side filtering only, not real security, until a backend with real auth is added.
