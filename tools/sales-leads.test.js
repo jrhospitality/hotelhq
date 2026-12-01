@@ -222,6 +222,140 @@ test("the response migration is additive and hotel-scoped", () => {
   bodies.forEach((body) => assert.match(body, /set search_path = ''/));
 });
 
+test("MSPWE sheet rows match the Leads tab and skip an id already there", async () => {
+  const sheet = await import("../supabase/functions/sales-lead-email/sheet-row.mjs");
+  assert.equal(sheet.SHEET_ID, "1qrSrdGd5ZaLIE0aA7ssC3yeQIgQaibqsgSaN87gHWuc");
+  assert.equal(sheet.SHEET_TAB, "Leads");
+  assert.equal(sheet.SHEET_HOTEL, "MSPWE");
+  assert.equal(sheet.SHEET_HEADERS.length, 17);
+  assert.deepEqual(sheet.SHEET_HEADERS.slice(0, 2), ["Lead ID", "Submitted (CT)"]);
+  assert.equal(sheet.SHEET_HEADERS[14], "Email Status");
+  assert.equal(sheet.SHEET_HEADERS[15], "Responded");
+  assert.equal(sheet.submittedCt("2026-12-01T20:56:57.000Z"), "2026-12-01 2:56 PM CT");
+  assert.equal(sheet.submittedCt("2026-12-01T18:00:00.000Z"), "2026-12-01 12:00 PM CT");
+  assert.equal(sheet.submittedCt("2026-12-01T06:05:00.000Z"), "2026-12-01 12:05 AM CT");
+  assert.equal(sheet.sheetHotel("MSPWE"), true);
+  assert.equal(sheet.sheetHotel(" MSPWE "), true);
+  assert.equal(sheet.sheetHotel("MSPAM"), false);
+  assert.equal(sheet.sheetHotel("MSPMS"), false);
+  assert.equal(sheet.sheetHasLead(["Lead ID", "2"], 2), true);
+  assert.equal(sheet.sheetHasLead(["Lead ID", 2], "2"), true);
+  assert.equal(sheet.sheetHasLead(["Lead ID", "2"], 3), false);
+  const row = sheet.leadSheetValues({
+    id: 9,
+    created_at: "2026-12-01T20:56:57.000Z",
+    hotel: "MSPWE",
+    contact_first: "Alex",
+    contact_last: "Example",
+    contact_phone: "(555) 010-0142",
+    contact_email: "alex.example@example.test",
+    needs: ["Local Negotiated Rate", "Group Block"],
+    needs_other: null,
+    group_start: "2026-12-10",
+    group_end: "2026-12-12",
+    notes: "FAKE dinner",
+    created_by_name: "Jordan Lee",
+    status: "New",
+    responded_at: null
+  }, "sent");
+  assert.equal(row.length, 17);
+  assert.equal(row[0], 9);
+  assert.equal(row[1], "2026-12-01 2:56 PM CT");
+  assert.equal(row[7], "Local Negotiated Rate, Group Block");
+  assert.equal(row[8], "");
+  assert.equal(row[14], "sent");
+  assert.equal(row[15], false);
+  assert.equal(row[16], "");
+  const read = sheet.sheetReadUrl();
+  const append = sheet.sheetAppendUrl();
+  assert.match(read, /\/spreadsheets\/1qrSrdGd5ZaLIE0aA7ssC3yeQIgQaibqsgSaN87gHWuc\/values\//);
+  assert.match(read, /Leads!A/);
+  assert.match(append, /:append\?valueInputOption=RAW&insertDataOption=INSERT_ROWS$/);
+  assert.doesNotMatch(append, /USER_ENTERED/);
+  const sheetSrc = fs.readFileSync(path.join(__dirname, "../supabase/functions/sales-lead-email/sheet-row.mjs"), "utf8");
+  assert.doesNotMatch(sheetSrc, /@/);
+  assert.doesNotMatch(sheetSrc, /BEGIN PRIVATE KEY/);
+  assert.doesNotMatch(sheetSrc, /MSPAM|MSPMS/);
+});
+
+test("the email function appends only MSPWE and still refuses a 204 body", () => {
+  assert.match(fn, /new Response\(null,/);
+  assert.match(fn, /status:\s*204/);
+  assert.doesNotMatch(fn, /OPTIONS"\)\s*return json/);
+  assert.match(fn, /Deno\.env\.get\("HOTELHQ_GOOGLE_SERVICE_ACCOUNT_JSON"\)/);
+  assert.match(fn, /https:\/\/www\.googleapis\.com\/auth\/spreadsheets/);
+  assert.match(fn, /if \(!sheetHotel\(oneLine\(lead\.hotel\)\)\) return "skipped"/);
+  assert.match(fn, /return "no_credentials"/);
+  assert.match(fn, /return "exists"/);
+  const mark = fn.indexOf('email_status: sent ? "sent" : "failed"');
+  const append = fn.indexOf("appendMspweLead(lead, sent ? \"sent\" : \"failed\")");
+  assert.ok(mark > 0 && append > mark);
+  assert.equal(fn.split(".update(").length - 1, 2);
+  assert.match(fn, /catch \(_sheet\) \{\s*sheet = "error";/);
+  assert.doesNotMatch(fn, /"private_key"\s*:\s*"/);
+  assert.doesNotMatch(fn, /AIza[0-9A-Za-z_-]{20,}/);
+});
+
+test("opening the page does not email, and submit emails only the new id", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../sales-leads.js"), "utf8");
+  const invokes = src.match(/functions\.invoke\(\s*"sales-lead-email"/g) || [];
+  assert.equal(invokes.length, 2);
+  function between(start, end) {
+    const i = src.indexOf(start);
+    assert.ok(i >= 0, start);
+    const j = end ? src.indexOf(end, i + start.length) : src.length;
+    return src.slice(i, j === -1 ? src.length : j);
+  }
+  assert.doesNotMatch(between("function ensureRemote()", "function appLive()"), /sales-lead-email|functions\.invoke/);
+  assert.doesNotMatch(between("function current()", "api.currentState"), /sales-lead-email|functions\.invoke/);
+  assert.doesNotMatch(between("function reloadRemote()", "root.slInput"), /sales-lead-email/);
+  assert.doesNotMatch(src.slice(src.indexOf("setTimeout(function")), /sales-lead-email/);
+  const resend = between("root.slResend = function", "root.slSubmit = function");
+  assert.match(resend, /retry:\s*true/);
+  assert.match(resend, /functions\.invoke\("sales-lead-email", \{ body: \{ id: Number\(id\), retry: true \} \}/);
+  assert.equal((src.match(/slResend\(/g) || []).length, 1);
+  assert.match(src, /onclick=\\"slResend\('/);
+  const submit = between("root.slSubmit = function", "if (typeof M");
+  assert.match(submit, /var hotel = hotelNow\(actor\)/);
+  assert.match(submit, /p_hotel: hotel/);
+  assert.match(submit, /save_sales_lead/);
+  assert.match(submit, /functions\.invoke\("sales-lead-email", \{ body: \{ id: r\.data \} \}/);
+  const saveAt = submit.indexOf("save_sales_lead");
+  const guardAt = submit.indexOf("if (r.error || r.data == null)");
+  const invokeAt = submit.indexOf('functions.invoke("sales-lead-email"');
+  assert.ok(saveAt < guardAt && guardAt < invokeAt);
+  assert.doesNotMatch(submit, /id:\s*2\b/);
+  assert.equal(sl.canCapture("Front Desk"), true);
+  assert.equal(sl.canManage("Front Desk"), false);
+  const pending = {
+    id: 2,
+    hotel: "MSPWE",
+    example: false,
+    createdByName: "Jordan Lee",
+    contactFirst: "Alex",
+    contactLast: "Example",
+    contactPhone: "(555) 010-0142",
+    contactEmail: "alex.example@example.test",
+    needs: ["Group Block"],
+    needsOther: "",
+    groupStart: "",
+    groupEnd: "",
+    notes: "FAKE",
+    status: "New",
+    emailStatus: "pending",
+    createdAt: TODAY,
+    updatedAt: TODAY,
+    respondedAt: "",
+    respondedBy: ""
+  };
+  const state = { origin: "supabase", leads: [pending], routes: { MSPWE: [], MSPAM: [], MSPMS: [] } };
+  const desk = sl.listHtml(state, { lang: "en", hotel: "MSPWE", filter: "All", canCapture: true, canManage: false, origin: "supabase" });
+  assert.doesNotMatch(desk, /slResend/);
+  const manager = sl.listHtml(state, { lang: "en", hotel: "MSPWE", filter: "All", canCapture: true, canManage: true, origin: "supabase" });
+  assert.match(manager, /onclick="slResend\('2'\)"/);
+  assert.doesNotMatch(manager, /slResend\(\)/);
+});
+
 test("GM home count only includes New leads from this week", () => {
   const demo = sl.buildDemo(TODAY);
   const html = sl.homeCardHtml(demo, {
