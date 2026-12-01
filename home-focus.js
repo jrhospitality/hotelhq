@@ -3,9 +3,12 @@
    to show are omitted. On Front Desk (and Night Audit), a Daily Briefing card sits at the top after Today, above Local Tips. Local Tips, Sales
    Leads, Guest Requests, and New Request sit just after urgent alerts and
    any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
-   other roles. GM and AGM home is briefing, night audit, today's checklists,
-   out of order, guest issues, chargebacks, labor, then occupancy through AR.
-   Nothing is removed from its own screen. */
+   other roles. The GM and AGM hotel home starts with the night audit check,
+   then the Daily Briefing, today's checklists, out of order, guest issues,
+   chargebacks, and labor, then Today through AR. Above Property sees that
+   same hotel home when drilled into a hotel or previewing a GM or AGM.
+   The portfolio home does not get a hotel briefing. Nothing is removed from
+   its own screen. */
 (function (root) {
   "use strict";
 
@@ -348,7 +351,7 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
   function gmHomeOrder() {
-    return ["briefing", "night_audit", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
+    return ["night_audit", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
   }
   function leaderKpiModel(model) {
     model = model || { items: [] };
@@ -639,6 +642,7 @@
     if (role && !corporateSurface(role)) return false;
     return !S.hhqDrill;
   }
+  root.HHQHome.corporatePortfolioNow = corporatePortfolio;
   function seenHotels() {
     var own = "";
     try { var u = meUser(); own = (u && u.hotel) || ""; } catch (e) {}
@@ -1235,9 +1239,18 @@
     return true;
   }
   function isGmAgmHome() {
-    var role = roleNow();
-    if (role !== "GM" && role !== "AGM") return false;
-    if (isFrontDeskRole(role)) return false;
+    var auth = roleNow();
+    var surface = "";
+    try { surface = (typeof S !== "undefined" && S.role) || ""; } catch (e) { surface = ""; }
+    if (root.HHQBrief && HHQBrief.showHomeBrief) {
+      return !!HHQBrief.showHomeBrief({
+        authRole: auth,
+        surfaceRole: surface || auth,
+        portfolio: corporatePortfolio()
+      });
+    }
+    if (auth !== "GM" && auth !== "AGM") return false;
+    if (isFrontDeskRole(auth)) return false;
     if (corporatePortfolio()) return false;
     return true;
   }
@@ -1264,20 +1277,26 @@
     };
   }
   function placeGmBrief(top) {
-    if (!top || !top.insertAdjacentHTML) return;
-    var role = "";
-    try { role = authRole() || ""; } catch (e) { role = ""; }
-    if (role !== "GM" && role !== "AGM") return;
-    if (corporatePortfolio()) return;
+    if (!top || !top.insertAdjacentHTML || !isGmAgmHome()) return;
+    var auditOpts = null;
+    var auth = "";
+    try { auth = authRole() || ""; } catch (e) { auth = ""; }
+    if (auth === "Above Property" || auth === "JR Corporate" || auth === "above_property" || auth === "corporate") {
+      var hotel = "";
+      var surface = "";
+      try { hotel = S.hotel || ""; surface = S.role || ""; } catch (e2) {}
+      if (/^[A-Z0-9]+$/.test(String(hotel))) auditOpts = { hotel: hotel, role: surface === "AGM" ? "AGM" : "GM" };
+    }
+    var audit = (window.NightAudit && NightAudit.homeHtml) ? (NightAudit.homeHtml(auditOpts) || "") : "";
     var brief = (window.HHQBrief && HHQBrief.inlineHtml) ? (HHQBrief.inlineHtml() || "") : "";
-    var audit = (window.NightAudit && NightAudit.homeHtml) ? (NightAudit.homeHtml() || "") : "";
     var checks = (window.DailyAssign && DailyAssign.homeHtml) ? (DailyAssign.homeHtml() || "") : "";
     if (!checks) checks = checklistLinkHtml();
     var ooo = oooCardHtml(liveSnap(), liveCanOpenTab);
     var gi = guestIssueCardHtml(guestIssueCounts());
     var cb = (window.Chargebacks && Chargebacks.homeHtml) ? (Chargebacks.homeHtml() || "") : "";
     var labor = (window.DailyLabor && DailyLabor.homeHtml) ? (DailyLabor.homeHtml() || "") : "";
-    var above = brief + audit + checks + ooo + gi + cb + labor;
+    // Night audit stays above Today. The scores card is inserted under the Today KPIs.
+    var above = audit + brief + checks + ooo + gi + cb + labor;
     var todayBox = top.querySelector ? top.querySelector("#hhqToday") : null;
     if (above) {
       if (todayBox) todayBox.insertAdjacentHTML("beforebegin", above);
@@ -1495,6 +1514,11 @@
           else top.appendChild(el);
           return;
         }
+        if (leader && (el.id === "naHome" || (el.querySelector && el.querySelector("#naHome")))) {
+          if (el.id === "naHome") el.remove();
+          else el.querySelector("#naHome").remove();
+          if (el.id === "naHome" || !el.parentNode) return;
+        }
         if (el.id === "gsHome") {
           var todayBox = top.querySelector("#hhqToday") || document.getElementById("hhqToday");
           if (todayBox) {
@@ -1523,6 +1547,11 @@
     folding = true;
     try {
       stray.forEach(function (el) {
+        if (isGmAgmHome() && document.getElementById("naHome") && (el.id === "naHome" || (el.querySelector && el.querySelector("#naHome")))) {
+          if (el.id === "naHome") { el.remove(); return; }
+          el.querySelector("#naHome").remove();
+          if (!el.parentNode) return;
+        }
         if (isQuiet(el)) el.remove();
         else body.appendChild(wrap(el));
       });

@@ -187,7 +187,50 @@
     return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3>" + list + doneHtml + "</section>";
   }
 
-  var api = { sections: sections, demoMissed: demoMissed, demoAckedSample: demoAckedSample, withoutAcknowledged: withoutAcknowledged, missedHtml: missedHtml };
+  function aliasBriefRole(role) {
+    var key = role == null ? "" : String(role);
+    var map = {
+      "JR Corporate": "Above Property",
+      corporate: "Above Property",
+      above_property: "Above Property",
+      gm: "GM",
+      agm: "AGM"
+    };
+    return map[key] || key;
+  }
+  function showHomeBrief(input) {
+    input = input || {};
+    if (input.portfolio) return false;
+    var auth = aliasBriefRole(input.authRole);
+    var surface = aliasBriefRole(input.surfaceRole);
+    if (auth === "GM" || auth === "AGM") return true;
+    return auth === "Above Property" && (surface === "GM" || surface === "AGM");
+  }
+  function briefHomeHtml(opts) {
+    opts = opts || {};
+    if (!opts.show) return "";
+    var es = opts.lang === "es";
+    var title = es ? "Resumen diario" : "Daily Briefing";
+    var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(es ? "Resumen completo" : "Full briefing") + "</button>";
+    var missed = opts.missed || "";
+    var reviews = opts.reviews || "";
+    if (opts.collapsed) {
+      var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(es ? "Mostrar" : "Show") + "</span></button>";
+      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + missed + reviews + "</section>";
+    }
+    var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(es ? "Ocultar" : "Collapse") + "</button>" + full + "</div>";
+    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + missed + reviews + "</section>";
+  }
+
+  var api = {
+    sections: sections,
+    demoMissed: demoMissed,
+    demoAckedSample: demoAckedSample,
+    withoutAcknowledged: withoutAcknowledged,
+    missedHtml: missedHtml,
+    showHomeBrief: showHomeBrief,
+    briefHomeHtml: briefHomeHtml
+  };
   root.HHQBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
@@ -509,24 +552,21 @@
     }, function () {});
   };
   function inlineHtml() {
-    var role = "";
-    try { role = authRole(); } catch (e) { role = ""; }
-    if (role !== "GM" && role !== "AGM") return "";
+    var auth = "";
+    var surface = "";
+    var portfolio = false;
+    try { auth = authRole() || ""; } catch (e) { auth = ""; }
+    try { surface = (typeof S !== "undefined" && S.role) || ""; } catch (e2) { surface = ""; }
+    try { portfolio = !!(root.HHQHome && HHQHome.corporatePortfolioNow && HHQHome.corporatePortfolioNow()); } catch (e3) { portfolio = false; }
+    if (!showHomeBrief({ authRole: auth, surfaceRole: surface || auth, portfolio: portfolio })) return "";
     var hotel = hotelOf();
     if (!hotel) return "";
     var blocks = sections(gather(hotel));
     var missed = missedBlock(hotel);
     var reviews = reviewBlock(hotel);
-    var title = L("Daily Briefing", "Resumen diario");
-    if (!blocks.length && !missed && !reviews) return "";
-    var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(L("Full briefing", "Resumen completo")) + "</button>";
-    if (collapsed()) {
-      var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(L("Show", "Mostrar")) + "</span></button>";
-      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + (missed || "") + reviews + "</section>";
-    }
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var grid = blocks.length ? '<div class="hhq-brief-grid">' + blocks.map(compact).join("") + "</div>" : "";
-    var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(L("Collapse", "Ocultar")) + "</button>" + full + "</div>";
-    return '<section class="hhq-brief" id="hhqBrief">' + bar + grid + missed + reviews + "</section>";
+    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, missed: missed || "", reviews: reviews || "" });
   }
   root.HHQBrief.inlineHtml = inlineHtml;
 

@@ -93,6 +93,16 @@
     if (isCorporate(role)) return HOTELS.slice();
     return HOTELS.indexOf(hotel) >= 0 ? [hotel] : [];
   }
+  function homeActor(actor, opts) {
+    actor = actor || { role: "", hotel: "", name: "" };
+    opts = opts || {};
+    if (!opts.hotel || !isCorporate(actor.role) || HOTELS.indexOf(opts.hotel) < 0) return actor;
+    return {
+      role: opts.role === "AGM" || opts.role === "agm" ? "AGM" : "GM",
+      hotel: opts.hotel,
+      name: actor.name || ""
+    };
+  }
   function canAct(actor, hotel) {
     actor = actor || {};
     return hotelsFor(actor.role, actor.hotel).indexOf(hotel) >= 0;
@@ -851,7 +861,7 @@
   }
   var api = {
     HOTELS: HOTELS, CATEGORIES: CATEGORIES, RULES: RULES, DEFAULT_DUE: DEFAULT_DUE, DUE_CHOICES: DUE_CHOICES, TZ: TZ,
-    isLeader: isLeader, isCorporate: isCorporate, hotelsFor: hotelsFor, canAct: canAct, demoUi: demoUi,
+    isLeader: isLeader, isCorporate: isCorporate, hotelsFor: hotelsFor, homeActor: homeActor, canAct: canAct, demoUi: demoUi,
     checkinDate: checkinDate, zonedParts: zonedParts, dueInstant: dueInstant, addDays: addDays,
     buildDemo: buildDemo, applySaved: applySaved, userOverlay: userOverlay,
     itemsForCheckin: itemsForCheckin, openItems: openItems, summary: summary, categorySummary: categorySummary,
@@ -1386,8 +1396,8 @@
     var sample = feedForHotel(exampleFeed(), view.hotel);
     return arNight(actor, view.hotel, lang) + checkinHtml(bundle(), actor, view) + feedHtml(sample, lang, { role: revenueViewerRole() });
   }
-  function homeHtml() {
-    var actor = currentActor();
+  function homeHtml(opts) {
+    var actor = homeActor(currentActor(), opts);
     if (!isLeader(actor.role)) return "";
     if (!demoUi()) return liveHomeHtml(actor, langNow());
     return homeCard(bundle(), actor, langNow());
