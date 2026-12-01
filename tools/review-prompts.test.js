@@ -123,8 +123,57 @@ test("overall scores stay on their own scale and a missing scale is not a low IT
     scale: null,
     comment: "The stay was ordinary."
   }), []);
-  assert.equal(bare.followup, "more");
+  assert.equal(bare, null);
   assert.equal(rp.isLow(rp.scoreParts(survey({ scoreKind: "overall", score: 2, scale: null }))), false);
+});
+
+test("a high score with no defect and no praise name is not a card, and a vague note is not a ticket", () => {
+  assert.equal(rp.suggest(survey({
+    scoreKind: "overall",
+    score: 10,
+    scale: 10,
+    comment: "Everything about the stay was fine."
+  }), [porter]), null);
+  var vague = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 10,
+    scale: 10,
+    comment: "There was a problem during the stay."
+  }), [porter]);
+  assert.equal(vague.ticket, false);
+  assert.equal(vague.followup, "more");
+  assert.equal(vague.praise.length, 0);
+  var lowVague = rp.suggest(survey({
+    itr: 4,
+    comment: "There was a problem during the stay."
+  }), []);
+  assert.equal(lowVague.ticket, false);
+  assert.equal(lowVague.followup, "apologize");
+  assert.equal(lowVague.undecided.some((item) => item.code === "ticket-kind"), true);
+  var mixed = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 10,
+    scale: 10,
+    comment: "Sample Porter was rude and also wonderful."
+  }), [porter]);
+  assert.equal(mixed, null);
+  var midComplaint = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 7,
+    scale: 10,
+    comment: "One complaint: the desk was rude."
+  }), [porter]);
+  assert.equal(midComplaint.ticket, false);
+  assert.equal(midComplaint.followup, "apologize");
+  assert.equal(midComplaint.praise.length, 0);
+  var clear = rp.suggest(survey({
+    scoreKind: "overall",
+    score: 10,
+    scale: 10,
+    comment: "No complaints. Sample Porter was wonderful."
+  }), [porter]);
+  assert.equal(clear.praise.length, 1);
+  assert.equal(clear.followup, null);
 });
 
 test("only the last 7 Chicago days are suggested, from either stored date", () => {

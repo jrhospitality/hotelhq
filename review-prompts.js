@@ -30,10 +30,11 @@
   ];
   var COMPLAINT_WORDS = [
     "rude", "unhelpful", "ignored", "worst", "terrible", "horrible", "awful", "disappointed",
-    "refund", "complaint", "upset", "angry",
-    "grosero", "grosera", "maleducado", "maleducada", "nunca", "peor", "pesimo", "decepcion",
-    "queja", "molesto", "molesta", "enojado", "enojada"
+    "upset", "angry", "complaint", "refund",
+    "grosero", "grosera", "maleducado", "maleducada", "peor", "pesimo",
+    "queja", "decepcion", "molesto", "molesta", "enojado", "enojada"
   ];
+  var NEGATIONS = { no: 1, not: 1, never: 1, without: 1, wasnt: 1, isnt: 1, didnt: 1, dont: 1, cannot: 1, cant: 1 };
   var ROOM_SKIP = { na: 1, "n/a": 1, none: 1, unknown: 1, null: 1, undefined: 1, "-": 1, tbd: 1, guest: 1 };
 
   function tx(lang, en, es) { return lang === "es" ? es : en; }
@@ -105,6 +106,23 @@
     if (parts.kind === "itr") return parts.scale === 10 && parts.score >= 0 && parts.score <= 6;
     if (parts.kind === "overall" && parts.scale === 10) return parts.score >= 0 && parts.score <= 6;
     if (parts.kind === "overall" && parts.scale === 5) return parts.score >= 0 && parts.score <= 2;
+    return false;
+  }
+  function isHigh(parts) {
+    if (!parts || parts.score == null || parts.scale == null) return false;
+    if (parts.scale === 10) return parts.score >= 9;
+    if (parts.scale === 5) return parts.score >= 5;
+    return false;
+  }
+  function readsAsComplaint(text) {
+    var words = fold(text).split(/[^a-z0-9]+/).filter(Boolean);
+    for (var i = 0; i < words.length; i++) {
+      if (COMPLAINT_WORDS.indexOf(words[i]) < 0) continue;
+      var negated = false;
+      var start = Math.max(0, i - 4);
+      for (var j = start; j < i; j++) if (NEGATIONS[words[j]]) negated = true;
+      if (!negated) return true;
+    }
     return false;
   }
   function scoreLabel(parts) {
@@ -203,17 +221,18 @@
     var room = roomOf(survey);
     var parts = scoreParts(survey);
     var low = isLow(parts);
+    var high = isHigh(parts);
     var specific = ticketSignal(comment + " " + tagText(survey));
     var vague = !specific && vagueSignal(comment);
-    var ticket = specific || vague;
+    var ticket = specific;
     var praiseWords = hasAny(comment, PRAISE_WORDS);
-    var complaintWords = hasAny(comment, COMPLAINT_WORDS);
+    var complaint = readsAsComplaint(comment);
     var named = praiseMatches(comment, staff, survey.hotel);
-    var issue = complaintWords || low || specific;
-    var praise = (!issue && praiseWords) ? named : [];
+    var apologize = low || specific || (complaint && !high);
+    var praise = (praiseWords && !low && !specific && !complaint) ? named : [];
     var followup = null;
-    if (complaintWords || low || specific) followup = "apologize";
-    else if (vague || (!praiseWords && !ticket)) followup = "more";
+    if (apologize) followup = "apologize";
+    else if (vague) followup = "more";
     if (!ticket && !praise.length && !followup) return null;
     var en = [];
     var es = [];
@@ -238,20 +257,15 @@
         es: "Una calificación baja no dice si el seguimiento es de mantenimiento u otra cosa."
       });
     }
-    if (vague && ticket) {
-      en.push("The comment does not name a specific problem.");
-      es.push("El comentario no nombra un problema concreto.");
-      undecided.push({
-        code: "specific",
-        en: "A ticket may be needed, but the comment is not specific.",
-        es: "Puede hacer falta un ticket, pero el comentario no es concreto."
-      });
+    if (vague && !low) {
+      en.push("The comment is not specific, so this is only a request for more information.");
+      es.push("El comentario no es concreto, así que esto es solo un pedido de más información.");
     }
     if (praise.length) {
       var names = joinNames(praise);
       en.push("Praise " + names + " only if you decide they earned it. Points are not posted from here.");
       es.push("Elogia a " + names + " solo si decides que lo merecen. Desde aquí no se publican puntos.");
-    } else if (named.length && issue) {
+    } else if (named.length && (low || specific || (complaint && !high))) {
       en.push("The comment names " + joinNames(named) + ". Points are not suggested.");
       es.push("El comentario nombra a " + joinNames(named) + ". No se sugieren puntos.");
       undecided.push({
