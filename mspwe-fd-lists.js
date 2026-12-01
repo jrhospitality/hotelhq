@@ -222,12 +222,12 @@
       var prevRender = render;
       render = function () {
         try {
-          if (typeof S !== "undefined" && S.tab === "check" && !canSeeAllChecklists(viewerNow())) S.tab = "home";
+          if (typeof S !== "undefined" && (S.tab === "check" || S.tab === "ckhub") && !canSeeAllChecklists(viewerNow())) S.tab = "home";
         } catch (e) {}
         var out = prevRender.apply(this, arguments);
         try {
           if (!canSeeAllChecklists(viewerNow()) && typeof document !== "undefined" && document.querySelectorAll) {
-            document.querySelectorAll("[onclick*=\"go('check')\"]").forEach(function (el) { el.remove(); });
+            document.querySelectorAll("[onclick*=\"go('check')\"],[onclick*=\"go('ckhub')\"]").forEach(function (el) { el.remove(); });
           }
         } catch (e2) {}
         return out;

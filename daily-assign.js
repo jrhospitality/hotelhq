@@ -709,6 +709,42 @@
     try { localStorage.setItem(DONE_KEY, JSON.stringify(bag)); } catch (e) {}
     if (typeof render === "function") render();
   };
+  root.DailyAssign.finishMineWalk = function () {
+    var viewer = viewerNow();
+    if (!viewer || !viewer.hotel || !viewer.id) return;
+    var role = viewer.role || "";
+    try { if (typeof authRole === "function") role = authRole() || role; } catch (e) {}
+    if (role !== "GM" && role !== "AGM" && role !== "Above Property" && role !== "JR Corporate") return;
+    var date = todayIso();
+    var key = "walk|" + viewer.hotel + "|" + viewer.id + "|" + date;
+    if (!remoteOn()) {
+      root.DailyAssign.finish(key);
+      return;
+    }
+    var row = (cache.rows || []).filter(function (item) {
+      return item && item.kind === "walk" && item.hotel === viewer.hotel && item.date === date && item.employee === viewer.id && !item.completed;
+    })[0];
+    if (row && row.id) {
+      root.DailyAssign.finish(row.key || key);
+      return;
+    }
+    if (!sb || !sb.from) return;
+    sb.from("daily_assignments")
+      .select("id,completed_at")
+      .eq("hotel_id", viewer.hotel)
+      .eq("work_date", date)
+      .eq("kind", "walk")
+      .eq("employee", viewer.id)
+      .limit(1)
+      .then(function (res) {
+        var hit = res && res.data && res.data[0];
+        if (!hit || !hit.id || hit.completed_at || !sb.rpc) return;
+        sb.rpc("complete_daily_assignment", { p_id: hit.id }).then(function () {
+          cache = { key: "", rows: null, loading: false, error: false };
+          if (typeof render === "function") render();
+        }, function () {});
+      }, function () {});
+  };
 
   var css = document.createElement("style");
   css.textContent = "#dailyAssign ul{list-style:none;margin:8px 0 0;padding:0}#dailyAssign li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dailyAssign small{display:block;color:#5c6570;font-weight:650}#dailyAssign .da-bad small{color:#9a3412;font-weight:800}#dailyAssign .da-done small{color:#067647}#dailyAssign .da-actions{display:flex;gap:6px}#dailyAssign h3{margin:8px 0 0}";

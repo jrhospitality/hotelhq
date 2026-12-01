@@ -89,6 +89,11 @@ test("Golden Valley assigns the walk on weekdays when the GM has no schedule dat
   const noFlag = daily.exampleInput(WED);
   noFlag.hotels[0].walkWeekdayFallback = false;
   assert.equal(row(daily.plan(noFlag), "mspwe-gm"), undefined);
+  const thu = daily.plan(daily.exampleInput("2026-11-26"));
+  assert.equal(row(thu, "mspwe-gm").date, "2026-11-26");
+  assert.equal(row(thu, "mspwe-gm").completed, false);
+  assert.equal(row(thu, "mspwe-agm").completed, false);
+  assert.notEqual(row(thu, "mspwe-gm").key, avery.key);
 });
 
 test("overdue starts at the end of the shift, and leaders see completion in both languages", () => {
