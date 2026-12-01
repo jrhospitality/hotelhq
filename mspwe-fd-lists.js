@@ -101,10 +101,9 @@
     return condition.snow === true || condition.freezingRain === true;
   }
   function weatherNow() {
-    /* Hotels have no coordinates, and there is no weather table.
-       The daily briefing weather line is typed text, including example copy.
-       realSnowDay accepts only a structured National Weather Service
-       condition for MSPWE on a Chicago calendar date. */
+    try {
+      if (root.FdWeather && typeof root.FdWeather.weatherNow === "function") return root.FdWeather.weatherNow();
+    } catch (e) {}
     return null;
   }
   function shownList(list, condition) {
