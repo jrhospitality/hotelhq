@@ -5,6 +5,8 @@ const fs = require("node:fs");
 const path = require("path");
 
 require("../data/mspwe-fd-lists.js");
+require("../daily-assign.js");
+require("../shift-pick.js");
 const lists = require("../mspwe-fd-lists.js");
 const items = require("../checklist-items.js");
 
@@ -138,7 +140,11 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(compact, /ck-compact/);
   assert.match(compact, /ck-compact-label/);
   assert.match(compact, /Jordan Lee \(EX\)/);
-  assert.equal(compact.includes('type="checkbox"'), false);
+  assert.match(compact, /type="checkbox"/);
+  assert.match(compact, /ChecklistItems\.toggle\(8,0,this\.checked\)/);
+  const compactLabel = compact.slice(compact.indexOf("<label"), compact.indexOf("</label>"));
+  assert.match(compactLabel, /type="checkbox"/);
+  assert.match(compactLabel, /Proper uniform and name tag/);
   const opened = items.rowHtml(list, uniform, 0, { done: true, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "en", expand: true });
   assert.match(opened, /type="checkbox"/);
   assert.match(opened, /ck-collapse/);
@@ -166,7 +172,120 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(src, /column-span:\s*all/);
   assert.match(src, /max-width:none/);
   assert.match(src, /NOCOLS\.push\("check"\)/);
-  assert.match(src, /#app\.cols \.ck-card button\.ck-row\.ck-compact,/);
-  assert.match(src, /button\.ck-row\.ck-compact\{display:flex;flex-direction:row;flex-wrap:nowrap/);
-  assert.match(src, /\.ck-compact-main\{[^}]*display:inline-flex/);
+  assert.match(src, /label\.ck-hit/);
+  assert.match(src, /width:28px;height:28px/);
+  assert.match(src, /white-space:normal/);
+  assert.match(src, /\.ck-compact-main\{[^}]*display:flex/);
+  assert.match(src, /prefers-reduced-motion:reduce/);
+  const cardFn = src.slice(src.indexOf("function listCardHtml"), src.indexOf("function liveLists"));
+  assert.equal(cardFn.includes("celebrate"), false);
+});
+
+function fdViewer() {
+  return { id: "mspwe-fd", user_id: "mspwe-fd", name: "Jordan Lee", role: "Front Desk", hotel: "MSPWE" };
+}
+function fillDone(list, item) {
+  const row = { done: true, value: null, text: "", photo: "" };
+  if (item.type === "amount") row.value = item.count === "drop" ? 0 : 300;
+  else if (item.type === "number") row.value = 1;
+  else if (item.type === "text") row.text = "None";
+  return row;
+}
+
+test("tapping the checkbox or the item row checks that item, and not someone else's list", () => {
+  const fd = fdViewer();
+  global.meUser = () => fd;
+  const am = lists.byShift("AM");
+  const pm = lists.byShift("PM");
+  const uniform = am.items.find((item) => item.n === 1);
+  const open = items.rowHtml(am, uniform, 0, { done: false }, { lang: "en" });
+  const hit = open.slice(open.indexOf("<label"), open.indexOf("</label>"));
+  assert.match(hit, /type="checkbox"/);
+  assert.match(hit, /onchange="ChecklistItems\.toggle\(8,0,this\.checked\)"/);
+  assert.match(hit, /Proper uniform and name tag/);
+  assert.equal(open.includes("<audio"), false);
+  const es = items.rowHtml(am, uniform, 0, { done: false }, { lang: "es" });
+  assert.match(es, /Uniforme adecuado y gafete con nombre/);
+  assert.equal(items.mayToggle(am, fd), true);
+  assert.equal(items.mayToggle(pm, fd), false);
+  assert.equal(items.mayToggle({ id: 4, department: "housekeeping" }, fd), true);
+  assert.equal(items.mayToggle(am, { id: "mspwe-gm", role: "GM", hotel: "MSPWE" }), true);
+  assert.equal(items.mayToggle(pm, { id: "mspwe-agm", role: "AGM", hotel: "MSPWE" }), true);
+  assert.equal(items.mayToggle(am, { id: "corp", role: "Above Property", hotel: "MSPWE" }), true);
+  global.HHQPreview = { active: () => true, blocks: () => true };
+  assert.equal(items.mayToggle(am, fd), false);
+  delete global.HHQPreview;
+  const pmBefore = pm.results;
+  items.toggle(9, 0, true);
+  assert.equal(pm.results, pmBefore);
+  items.setValue(9, 1, "300");
+  assert.equal(pm.results, pmBefore);
+  delete am.results;
+  items.toggle(8, 0, true);
+  assert.equal(items.resultOf(am, uniform, am.results).done, true);
+  items.toggle(8, 0, false);
+  assert.equal(items.resultOf(am, uniform, am.results).done, false);
+  delete am.results;
+  delete global.meUser;
+});
+
+test("a front desk home card is only that person's list, with Print emergency and no Authorized Payment", () => {
+  const fd = fdViewer();
+  const html = lists.homeCardsHtml(fd, "en");
+  assert.match(html, /mspweFdList-8/);
+  assert.equal(html.includes("mspweFdList-9"), false);
+  assert.equal(html.includes("mspweFdList-10"), false);
+  assert.match(html, /ChecklistItems\.toggle\(8,/);
+  assert.equal(html.includes("ChecklistItems.toggle(9,"), false);
+  assert.equal(html.includes("ChecklistItems.toggle(10,"), false);
+  assert.equal(html.includes("Authorized Payment"), false);
+  assert.match(html, /Print emergency reports/);
+  const es = lists.homeCardsHtml(fd, "es");
+  assert.match(es, /Imprimir reportes de emergencia/);
+  assert.match(es, /Uniforme adecuado y gafete con nombre/);
+  assert.equal(lists.homeCardsHtml({ id: "mspwe-gm", role: "GM", hotel: "MSPWE" }, "en"), "");
+});
+
+test("celebration fires once when the checklist becomes done, and not when an already-done list is shown", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../checklist-items.js"), "utf8");
+  assert.equal(src.includes("new Audio"), false);
+  assert.equal(src.includes(".mp3"), false);
+  assert.equal(items.celebrationCopy("en").title, "Checklist complete");
+  assert.equal(items.celebrationCopy("es").title, "Lista completa");
+  const list = lists.byShift("AM");
+  const last = list.items[list.items.length - 1];
+  assert.equal(last.en, "Print emergency reports");
+  items.resetCelebrations();
+  const done = {};
+  list.items.forEach((item) => { done[items.itemKey(item)] = fillDone(list, item); });
+  const before = Object.assign({}, done);
+  delete before[items.itemKey(last)];
+  assert.equal(items.runComplete(list, before), false);
+  assert.equal(items.runComplete(list, done), true);
+  assert.equal(items.celebrateTransition(list, true, true), false);
+  assert.equal(items.celebrationCount(), 0);
+  assert.equal(items.lastCelebration(), null);
+  assert.equal(items.celebrateTransition(list, false, true), true);
+  assert.equal(items.celebrationCount(), 1);
+  assert.equal(items.lastCelebration().id, 8);
+  assert.equal(items.celebrateTransition(list, true, true), false);
+  assert.equal(items.celebrateTransition(list, false, true), false);
+  assert.equal(items.celebrationCount(), 1);
+  assert.equal(items.celebrateTransition(list, true, false), false);
+  assert.equal(items.celebrateTransition(list, false, true), true);
+  assert.equal(items.celebrationCount(), 2);
+  items.resetCelebrations();
+  assert.equal(items.celebrateTransition(list, true, true), false);
+  assert.equal(items.celebrationCount(), 0);
+  global.meUser = () => fdViewer();
+  list.results = before;
+  items.resetCelebrations();
+  items.toggle(8, list.items.length - 1, true);
+  assert.equal(items.runComplete(list, list.results), true);
+  assert.equal(items.celebrationCount(), 1);
+  items.toggle(8, list.items.length - 1, true);
+  assert.equal(items.celebrationCount(), 1);
+  delete list.results;
+  delete global.meUser;
+  items.resetCelebrations();
 });
