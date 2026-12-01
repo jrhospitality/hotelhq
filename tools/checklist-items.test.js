@@ -20,8 +20,8 @@ function memoryStorage() {
 test("every Golden Valley front desk step is a checkbox, with figures on count steps", () => {
   const expected = {
     AM: { checkbox: 32, number: 9, text: 1, amount: 2, photo: 0, photoFlag: 2 },
-    PM: { checkbox: 18, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 3 },
-    "Night Audit": { checkbox: 25, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 3 }
+    PM: { checkbox: 19, number: 8, text: 1, amount: 3, photo: 0, photoFlag: 3 },
+    "Night Audit": { checkbox: 26, number: 5, text: 1, amount: 3, photo: 0, photoFlag: 3 }
   };
   lists.lists().forEach((list) => {
     const kinds = items.countKinds(list.items);
@@ -49,6 +49,8 @@ test("a list is not complete until required checks, figures, and drop photos are
   assert.equal(items.isComplete(uniform, { done: false }), false);
   assert.equal(items.isComplete(start, { done: true }), false);
   assert.equal(items.isComplete(start, { done: true, value: 300 }), false);
+  assert.equal(items.isComplete(start, { done: true, value: 300 }, list), true);
+  assert.equal(items.isComplete(start, { done: true, value: 300 }, { id: 4, department: "maintenance" }), false);
   assert.equal(items.isComplete(start, { done: true, value: 300, photo: "data:image/jpeg;base64,xx" }), true);
   assert.equal(items.isComplete(start, { done: true, value: 0, photo: "data:image/jpeg;base64,xx" }), true);
   assert.equal(items.isComplete(drop, { done: true, value: 0 }), true);
@@ -67,8 +69,12 @@ test("a list is not complete until required checks, figures, and drop photos are
   });
   assert.equal(items.canComplete(list, results), true);
   results[items.itemKey(drop)] = { done: true, value: 12, photo: "" };
-  assert.equal(items.canComplete(list, results), false);
+  assert.equal(items.canComplete(list, results), true);
+  assert.equal(items.missing(list.items, results, list).length, 0);
+  assert.equal(items.isComplete(drop, { done: true, value: 12, photo: "" }, { id: 4, department: "maintenance" }), false);
   assert.equal(items.missing(list.items, results).map((item) => item.n).join(), "23");
+  results[items.itemKey(notes)] = { done: true, text: "" };
+  assert.equal(items.canComplete(list, results), false);
 });
 
 test("demo results store who and when, and the card has checkboxes and entry fields", () => {
@@ -91,10 +97,20 @@ test("demo results store who and when, and the card has checkboxes and entry fie
   assert.match(es, /habitaciones OOS\/OOO/);
   assert.match(es, /pasos necesitan una marca, una cifra o una foto/);
   const amountHtml = items.rowHtml(list, list.items.find((row) => row.n === 2), 1, { done: true, value: 300 }, { lang: "en" });
-  assert.match(amountHtml, /inputmode="decimal"/);
+  assert.match(amountHtml, /ck-compact/);
   assert.match(amountHtml, /\$300\.00/);
+  assert.equal(amountHtml.includes("Photo required"), false);
+  const blocked = items.rowHtml({ id: 4, department: "maintenance" }, list.items.find((row) => row.n === 2), 1, { done: true, value: 300 }, { lang: "en" });
+  assert.match(blocked, /inputmode="decimal"/);
+  assert.match(blocked, /Photo required/);
   const dropHtml = items.rowHtml(lists.byShift("PM"), lists.byShift("PM").items.find((row) => row.n === 23), 22, { done: true, value: 40 }, { lang: "en" });
-  assert.match(dropHtml, /Photo required/);
+  assert.match(dropHtml, /ck-compact/);
+  assert.equal(dropHtml.includes("Photo required"), false);
+  const figure = list.items.find((row) => row.n === 4);
+  const figureHtml = items.rowHtml(list, figure, 3, { done: true }, { lang: "en" });
+  assert.match(figureHtml, /type="checkbox"/);
+  assert.match(figureHtml, / checked/);
+  assert.equal(figureHtml.includes("ck-compact"), false);
 });
 
 test("the public list file has no real staff names or credentials", () => {
@@ -133,8 +149,11 @@ test("completed steps collapse to a compact line, and unchecked steps stay full 
   assert.match(open, /type="checkbox"/);
   assert.equal(open.includes("ck-compact"), false);
   const incompleteAmount = items.rowHtml(list, start, 1, { done: true, value: 300 }, { lang: "en" });
-  assert.match(incompleteAmount, /inputmode="decimal"/);
-  assert.equal(incompleteAmount.includes("ck-compact"), false);
+  assert.match(incompleteAmount, /ck-compact/);
+  assert.match(incompleteAmount, /\$300\.00/);
+  const stillOpen = items.rowHtml({ id: 4, department: "maintenance" }, start, 1, { done: true, value: 300 }, { lang: "en" });
+  assert.match(stillOpen, /inputmode="decimal"/);
+  assert.equal(stillOpen.includes("ck-compact"), false);
   const photo = "data:image/jpeg;base64,xx";
   const doneAmt = items.rowHtml(list, start, 1, { done: true, value: 300, photo, by: "Jordan Lee (EX)", at: "2026-11-30T18:15:00-06:00" }, { lang: "en" });
   assert.match(doneAmt, /ck-compact/);

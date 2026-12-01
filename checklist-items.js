@@ -82,6 +82,13 @@
     }
     return { done: false, value: null, text: "", photo: "", by: "", at: "" };
   }
+  function frontDeskList(list) {
+    if (!list) return false;
+    var id = Number(list.id);
+    if (id === 8 || id === 9 || id === 10) return true;
+    var dept = String(list.department || list.role || "").trim().toLowerCase().replace(/\s+/g, "_");
+    return dept === "front_desk";
+  }
   function needsPhoto(item, result) {
     var flag = item && item.photo;
     if (!flag) return itemType(item) === "photo";
@@ -97,27 +104,29 @@
     if (type === "photo") return !!result.photo;
     return true;
   }
-  function isComplete(item, result) {
+  function isComplete(item, result, list) {
     result = normalize(result);
     if (isRequired(item) && !result.done) return false;
     if (!result.done) return true;
+    /* Desktop front desk has no camera. A photo on these lists never blocks Done. */
+    if (frontDeskList(list) && itemType(item) === "photo") return true;
     if (!hasEntry(item, result)) return false;
-    if (needsPhoto(item, result) && !result.photo) return false;
+    if (needsPhoto(item, result) && !result.photo && !frontDeskList(list)) return false;
     return true;
   }
-  function missing(items, results) {
+  function missing(items, results, list) {
     results = results || {};
     return (items || []).filter(function (item) {
-      return !isComplete(item, results[itemKey(item)] || results[item && item.en]);
+      return !isComplete(item, results[itemKey(item)] || results[item && item.en], list);
     });
   }
-  function tally(items, results) {
+  function tally(items, results, list) {
     items = items || [];
     results = results || {};
     var done = 0, i, item, ok;
     for (i = 0; i < items.length; i++) {
       item = items[i];
-      ok = isComplete(item, results[itemKey(item)] || results[item && item.en]);
+      ok = isComplete(item, results[itemKey(item)] || results[item && item.en], list);
       if (ok) done++;
     }
     return { done: done, open: items.length - done, total: items.length, complete: items.length > 0 && done === items.length };
@@ -196,7 +205,7 @@
   }
   function isRowOpen(list, index, item, result) {
     var res = normalize(result);
-    if (!(res.done && isComplete(item, res))) return true;
+    if (!(res.done && isComplete(item, res, list))) return true;
     return !!OPEN[openKey(list && list.id, index)];
   }
   function expand(listId, index) {
@@ -248,10 +257,10 @@
     var listId = list && list.id != null ? Number(list.id) : 0;
     var label = es ? (item.es || item.en || "") : (item.en || item.es || "");
     var hint = hintFor(item, lang);
-    var invalid = res.done && !isComplete(item, res);
-    var cls = "li ck-row" + (invalid ? " ck-bad" : "") + (res.done && isComplete(item, res) ? " ck-done" : "");
+    var invalid = res.done && !isComplete(item, res, list);
+    var cls = "li ck-row" + (invalid ? " ck-bad" : "") + (res.done && isComplete(item, res, list) ? " ck-done" : "");
     var boxId = "ck-" + listId + "-" + index;
-    var complete = res.done && isComplete(item, res);
+    var complete = res.done && isComplete(item, res, list);
     if (complete && !opts.expand && !isRowOpen(list, index, item, res)) return compactHtml(list, item, index, res, opts);
     var html = '<label class="' + cls + '"><span class="ck-top"><input type="checkbox" id="' + esc(boxId) + '"' +
       (res.done ? " checked" : "") +
@@ -288,7 +297,7 @@
         ' onchange="ChecklistItems.setText(' + listId + "," + index + ',this.value)">' + esc(res.text) + "</textarea>";
     }
     if (type === "photo" || needsPhoto(item, res) || item && item.photo) {
-      var photoNeed = needsPhoto(item, res);
+      var photoNeed = needsPhoto(item, res) && !frontDeskList(list);
       html += '<label class="photo-pick ck-photo">' +
         '<span class="pp-tx">' + esc(photoNeed ? (es ? "Foto requerida" : "Photo required") : (es ? "Foto (opcional)" : "Photo (optional)")) +
         (res.photo ? "<small>" + esc(es ? "Foto guardada" : "Photo saved") + "</small>" : "") + "</span>" +
@@ -305,8 +314,8 @@
     lang = lang || langNow();
     var es = lang === "es";
     results = results || list.results || {};
-    var counts = tally(list.items, results);
-    var left = missing(list.items, results);
+    var counts = tally(list.items, results, list);
+    var left = missing(list.items, results, list);
     var title = es ? (list.name_es || list.name_en || list.name) : (list.name_en || list.name);
     var head = "<h3>" + esc(title) + "</h3><small>" +
       esc(counts.done + "/" + counts.total + (es ? " hechas" : " done")) + "</small>";
@@ -326,17 +335,29 @@
   function liveLists() {
     try { return (typeof D === "function" && D().sbLists) || []; } catch (e) { return []; }
   }
-  function findList(listId) {
-    var id = Number(listId);
-    if (!isDemo()) {
-      var live = liveLists().filter(function (row) { return row && Number(row.id) === id; })[0];
-      if (live) return live;
-    }
+  function officialList(id) {
     var lists = [];
     try { lists = (root.MspweFdLists && root.MspweFdLists.lists && root.MspweFdLists.lists()) || root.MSPWE_FD_LISTS || []; } catch (e) { lists = root.MSPWE_FD_LISTS || []; }
-    var hit = (lists || []).filter(function (row) { return row && Number(row.id) === id; })[0];
-    if (hit) return hit;
-    return liveLists().filter(function (row) { return row && Number(row.id) === id; })[0] || null;
+    return (lists || []).filter(function (row) { return row && Number(row.id) === Number(id); })[0] || null;
+  }
+  function findList(listId) {
+    var id = Number(listId);
+    var official = officialList(id);
+    var live = liveLists().filter(function (row) { return row && Number(row.id) === id; })[0] || null;
+    if (!isDemo() && live) {
+      /* Screen copy is the bundled Front Desk list, so a click uses the same steps as the card. */
+      if (official && official.items) {
+        var shown = official;
+        try {
+          if (root.MspweFdLists && root.MspweFdLists.shownList) shown = root.MspweFdLists.shownList(official) || official;
+        } catch (e2) {}
+        live.items = (shown && shown.items) || official.items;
+        if (official.shift) live.shift = official.shift;
+      }
+      return live;
+    }
+    if (official) return official;
+    return live;
   }
   function currentResults(list) {
     if (list && list.results && typeof list.results === "object") return list.results;
@@ -467,7 +488,7 @@
     });
   }
   function canComplete(list, results) {
-    return tally(list && list.items, results || (list && list.results) || {}).complete;
+    return tally(list && list.items, results || (list && list.results) || {}, list).complete;
   }
   function usesStrictComplete(list) {
     return ((list && list.items) || []).some(function (it) {
@@ -490,6 +511,7 @@
     STORE: STORE,
     isDemo: isDemo,
     itemType: itemType,
+    frontDeskList: frontDeskList,
     itemKey: itemKey,
     isRequired: isRequired,
     parseNumber: parseNumber,

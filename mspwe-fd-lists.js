@@ -81,7 +81,40 @@
   }
   function forViewer(viewer) {
     var list = byId(assignedId(viewer));
-    return list ? [list] : [];
+    return list ? [shownList(list)] : [];
+  }
+  var SNOW_N = { 8: [46, 47], 9: [32, 33], 10: [36, 37] };
+  function snowPair(list) {
+    var nums = SNOW_N[Number(list && list.id)];
+    if (!nums) return [];
+    return [
+      { n: nums[0], en: "Snow removal", es: "Remoción de nieve" },
+      { n: nums[1], en: "Put down salt", es: "Poner sal" }
+    ];
+  }
+  function realSnowDay(condition) {
+    if (!condition || typeof condition !== "object") return false;
+    if (condition.demo === true || condition.example === true || condition.ex === true || condition.ex === 1) return false;
+    if (String(condition.source || "").trim().toLowerCase() !== "nws") return false;
+    if (condition.hotel && String(condition.hotel) !== "MSPWE") return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(condition.date || ""))) return false;
+    return condition.snow === true || condition.freezingRain === true;
+  }
+  function weatherNow() {
+    try {
+      if (root.FdWeather && typeof root.FdWeather.weatherNow === "function") return root.FdWeather.weatherNow();
+    } catch (e) {}
+    return null;
+  }
+  function shownList(list, condition) {
+    if (!list) return list;
+    if (condition === undefined) condition = weatherNow();
+    if (!realSnowDay(condition)) return list;
+    var have = {};
+    (list.items || []).forEach(function (item) { if (item && item.n != null) have[item.n] = true; });
+    var extra = snowPair(list).filter(function (item) { return !have[item.n]; });
+    if (!extra.length) return list;
+    return Object.assign({}, list, { items: (list.items || []).concat(extra) });
   }
   function canSeeAllChecklists(viewer) {
     try {
@@ -138,15 +171,33 @@
     if (OLD_NAMES.indexOf(item.grp) >= 0) return false;
     return true;
   }
+  function pickResults(list, liveRows, stored) {
+    var id = Number(list && list.id);
+    var live = (liveRows || []).filter(function (row) { return row && Number(row.id) === id; })[0];
+    if (live && live.results && typeof live.results === "object") return live.results;
+    if (list && list.results && typeof list.results === "object" && Object.keys(list.results).length) return list.results;
+    if (stored && typeof stored === "object") return stored;
+    return {};
+  }
+  function alignLive(list) {
+    var official = byId(list && list.id);
+    if (!official || !official.items) return list;
+    list.items = shownList(official).items;
+    if (official.shift) list.shift = official.shift;
+    return list;
+  }
   function cardHtml(list, lang) {
     if (!list) return "";
     var CI = root.ChecklistItems;
     if (CI && CI.listCardHtml) {
-      return CI.listCardHtml(list, lang || "en", CI.loadResults(list));
+      var liveRows = [];
+      try { if (typeof D === "function") liveRows = D().sbLists || []; } catch (e) {}
+      var stored = CI.loadResults ? CI.loadResults(list) : null;
+      return CI.listCardHtml(shownList(list), lang || "en", pickResults(list, liveRows, stored));
     }
     var es = lang === "es";
     var title = es ? list.name_es : list.name_en;
-    var rows = (list.items || []).map(function (item, i) {
+    var rows = ((shownList(list).items) || []).map(function (item, i) {
       if (item && item.type === "amount" && root.DrawerCount && root.DrawerCount.checklistRow) {
         return root.DrawerCount.checklistRow({ id: list.id, shift: list.shift }, item, i);
       }
@@ -165,6 +216,12 @@
     assignedShift: assignedShift,
     assignedId: assignedId,
     forViewer: forViewer,
+    snowPair: snowPair,
+    realSnowDay: realSnowDay,
+    weatherNow: weatherNow,
+    shownList: shownList,
+    pickResults: pickResults,
+    alignLive: alignLive,
     showLiveList: showLiveList,
     canSeeAllChecklists: canSeeAllChecklists,
     homeCardsHtml: homeCardsHtml,
@@ -194,6 +251,7 @@
       if (typeof S === "undefined" || S.hotel !== "MSPWE" || typeof D !== "function") return prevCard();
       var viewer = viewerNow();
       var saved = D().sbLists;
+      (saved || []).forEach(alignLive);
       D().sbLists = (saved || []).filter(function (list) { return showLiveList(list, viewer); });
       try { return prevCard(); } finally { D().sbLists = saved; }
     };
@@ -222,12 +280,20 @@
       var prevRender = render;
       render = function () {
         try {
-          if (typeof S !== "undefined" && S.tab === "check" && !canSeeAllChecklists(viewerNow())) S.tab = "home";
+          if (typeof S !== "undefined" && !canSeeAllChecklists(viewerNow())) {
+            var desk = viewerNow();
+            var fd = desk.role === "Front Desk" || desk.role === "front_desk";
+            if (S.tab === "check" || (fd && (S.tab === "ckhub" || S.tab === "walk" || S.tab === "winter"))) S.tab = "home";
+          }
         } catch (e) {}
         var out = prevRender.apply(this, arguments);
         try {
           if (!canSeeAllChecklists(viewerNow()) && typeof document !== "undefined" && document.querySelectorAll) {
             document.querySelectorAll("[onclick*=\"go('check')\"]").forEach(function (el) { el.remove(); });
+            var desk = viewerNow();
+            if (desk.role === "Front Desk" || desk.role === "front_desk") {
+              document.querySelectorAll("[onclick*=\"go('ckhub')\"],[onclick*=\"go('walk')\"],[onclick*=\"go('winter')\"]").forEach(function (el) { el.remove(); });
+            }
           }
         } catch (e2) {}
         return out;

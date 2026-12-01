@@ -92,11 +92,6 @@
         "required": true
       },
       {
-        "n": 12,
-        "en": "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment",
-        "es": "Corre el reporte de pagos autorizados: Reports → HotelKey → Authorized Payment"
-      },
-      {
         "n": 13,
         "en": "Review low-fund and potential-decline reservations",
         "es": "Revisa las reservaciones con fondos bajos o posible rechazo",
@@ -289,6 +284,11 @@
         "n": 44,
         "en": "Notify a manager of unresolved payment issues when the guest cannot be reached",
         "es": "Avisa a un gerente de problemas de pago sin resolver cuando no se pueda contactar al huésped"
+      },
+      {
+        "n": 45,
+        "en": "Print emergency reports",
+        "es": "Imprimir reportes de emergencia"
       }
     ]
   },
@@ -506,6 +506,11 @@
         "hint_en": "End-of-shift notes (write None if all clear)",
         "hint_es": "Notas de fin de turno (escribe Ninguno si no hay novedades)",
         "required": true
+      },
+      {
+        "n": 31,
+        "en": "Print emergency reports",
+        "es": "Imprimir reportes de emergencia"
       }
     ]
   },
@@ -728,6 +733,11 @@
         "hint_en": "Issues from the shift (write None if all clear)",
         "hint_es": "Problemas del turno (escribe Ninguno si no hay novedades)",
         "required": true
+      },
+      {
+        "n": 35,
+        "en": "Print emergency reports",
+        "es": "Imprimir reportes de emergencia"
       }
     ]
   }

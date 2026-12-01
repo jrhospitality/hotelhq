@@ -59,6 +59,7 @@ var STATIC = [
   "./drawer-count.js",
   "./checklist-items.js",
   "./data/mspwe-fd-lists.js",
+  "./fd-weather.js",
   "./mspwe-fd-lists.js",
   "./staff-banners.js",
   "./fd-forecast.js",

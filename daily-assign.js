@@ -466,8 +466,13 @@
         ? '<button type="button" class="btn2" data-key="' + esc(row.key) + '" onclick="DailyAssign.finish(this.getAttribute(\'data-key\'))">' + esc(tx(lang, "Mark done", "Marcar listo")) + "</button>"
         : "";
       var open = row.kind === "walk" ? "walk" : "check";
+      var openFn = "go('" + open + "')";
+      var templateNum = Number(row.templateId);
+      if (row.kind !== "walk" && normRole(viewer.role) === "front_desk" && templateNum) {
+        openFn = "var el=document.getElementById('mspweFdList-" + templateNum + "');if(el)el.scrollIntoView({block:'center'})";
+      }
       return '<li class="' + state.cls + '"><span>' + who + esc(title) + '</span><small>' + esc(tx(lang, "Due", "Vence")) + " " + esc(row.dueLabel || "") + " · " + esc(tx(lang, state.en, state.es)) + "</small>" +
-        '<span class="da-actions"><button type="button" class="btn2" onclick="go(\'' + open + '\')">' + esc(tx(lang, "Open", "Abrir")) + "</button>" + done + "</span></li>";
+        '<span class="da-actions"><button type="button" class="btn2" onclick="' + openFn + '">' + esc(tx(lang, "Open", "Abrir")) + "</button>" + done + "</span></li>";
     }
     var yours = mine.map(function (row) { return item(row, true); }).join("");
     var yoursBlock = yours
