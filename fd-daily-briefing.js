@@ -379,6 +379,12 @@
   function collectNotes() {
     var notes = [];
     try { notes = (typeof D === "function" && D().notes) || []; } catch (e) { notes = []; }
+    if (!demoUi()) notes = notes.filter(function (note) {
+      if (!note) return false;
+      if (note.ex || note.example) return false;
+      if (/\(EX\)/.test(String(note.by || ""))) return false;
+      return true;
+    });
     var readMap = {};
     try {
       if (root.HHQNotes && HHQNotes.model) {
