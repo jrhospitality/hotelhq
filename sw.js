@@ -31,6 +31,7 @@ var STATIC = [
   "./guest-comments.js",
   "./mention-points.js",
   "./guest-loop.js",
+  "./inventory.js",
   "./training.js",
   "./inspections.js",
   "./licenses.js",
