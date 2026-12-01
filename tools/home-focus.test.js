@@ -74,7 +74,7 @@ test("empty cards hide and the sales-lead rollup stays under More", () => {
   assert.equal(home.slotFor("slRollup"), "more");
   assert.equal(home.slotFor("slHome"), "more");
   assert.equal(home.slotFor("wn-card"), "more");
-  assert.equal(home.slotFor("gsHome"), "more");
+  assert.equal(home.slotFor("gsHome"), "scores");
   assert.equal(home.slotFor("pkHome"), "more");
   assert.equal(home.slotFor("hhqToday"), "today");
   assert.equal(home.slotFor("hhqUrgent"), "urgent");
@@ -294,6 +294,10 @@ test("the GM daily briefing is placed above the Today row and stays visible in t
   assert.match(focus, /function placeGmBrief/);
   assert.match(focus, /todayBox\.insertAdjacentHTML\("beforebegin", above\)/);
   assert.match(focus, /placeGmBrief\(top\)/);
+  const scorePlace = focus.slice(focus.indexOf('el.id === "gsHome"'), focus.indexOf('el.id === "gsHome"') + 700);
+  assert.match(scorePlace, /hhq-kpis/);
+  assert.match(scorePlace, /insertAdjacentElement\("afterend", el\)/);
+  assert.doesNotMatch(scorePlace, /beforebegin/);
   assert.match(focus, /role !== "GM" && role !== "AGM"/);
   assert.doesNotMatch(focus, /HHQBrief\.inlineHtml\) top\.insertAdjacentHTML\("beforeend"/);
   assert.doesNotMatch(glance, /#uxHero\.glance-on \.hhq-brief\{display:none/);

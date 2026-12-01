@@ -205,6 +205,7 @@
     if (id === "hhqUrgent") return "urgent";
     if (id === "hhqActions") return "actions";
     if (id === "hhqMore" || id === "hhqFocus") return "shell";
+    if (id === "gsHome") return "scores";
     return "more";
   }
   function cardIsEmpty(card) {
@@ -1493,6 +1494,17 @@
           if (anchor && anchor.nextSibling) top.insertBefore(el, anchor.nextSibling);
           else top.appendChild(el);
           return;
+        }
+        if (el.id === "gsHome") {
+          var todayBox = top.querySelector("#hhqToday") || document.getElementById("hhqToday");
+          if (todayBox) {
+            var kpis = todayBox.querySelector(".hhq-kpis");
+            var day = todayBox.querySelector(".hhq-day");
+            if (kpis) kpis.insertAdjacentElement("afterend", el);
+            else if (day) day.insertAdjacentElement("afterend", el);
+            else todayBox.appendChild(el);
+            return;
+          }
         }
         if (isQuiet(el)) { el.remove(); return; }
         body.appendChild(wrap(el));
