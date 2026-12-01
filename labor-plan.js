@@ -6,8 +6,9 @@
    GM, AGM, and JR Corporate may override rooms sold for MSPWE.
    The original Lighthouse value is kept and shown.
    Room Attendant hours use the historical clean ratio
-   (co_cleans + so_cleans) / occupied rooms, then 30 min per checkout
-   and 15 min per stayover. Other positions use the stored standards
+   (co_cleans + so_cleans + suite_cleans + deep_cleans) / occupied rooms.
+   Deep cleans count as checkout cleans (30 min), not stayovers (15 min).
+   Suite cleans use the stored suite minutes. Other positions use the stored standards
    on forecast rooms sold. Hampton and SpringHill are not calculated here. */
 (function (root) {
   "use strict";
@@ -127,7 +128,8 @@
     var spec = shell(row, {
       kind: "room_attendant",
       checkoutMin: finite(row.checkoutMin != null ? row.checkoutMin : row.minutes_per_checkout),
-      stayoverMin: finite(row.stayoverMin != null ? row.stayoverMin : row.minutes_per_stayover)
+      stayoverMin: finite(row.stayoverMin != null ? row.stayoverMin : row.minutes_per_stayover),
+      suiteMin: finite(row.suiteMin != null ? row.suiteMin : row.minutes_per_suite)
     });
     return spec;
   }
@@ -161,8 +163,14 @@
     });
     return out;
   }
+  function cleanCount(row, camel, snake) {
+    if (!row) return 0;
+    if (row[camel] == null && row[snake] == null) return 0;
+    var n = finite(row[camel] != null ? row[camel] : row[snake]);
+    return n == null || n < 0 ? 0 : n;
+  }
   function cleanRatio(rows) {
-    var sold = 0, co = 0, so = 0, days = 0, from = "", to = "";
+    var sold = 0, co = 0, so = 0, suite = 0, deep = 0, days = 0, from = "", to = "";
     (rows || []).forEach(function (row) {
       if (!row) return;
       var occupied = finite(row.occupied != null ? row.occupied : row.occupied_rooms);
@@ -173,13 +181,15 @@
       sold += occupied;
       co += checkout;
       so += stay;
+      suite += cleanCount(row, "suiteCleans", "suite_cleans");
+      deep += cleanCount(row, "deepCleans", "deep_cleans");
       days += 1;
       if (date && (!from || date < from)) from = date;
       if (date && (!to || date > to)) to = date;
     });
-    var cleaned = co + so;
-    if (!days || sold <= 0) {
-      return { loaded: false, roomsSold: 0, roomsCleaned: 0, checkouts: 0, stayovers: 0, ratio: null, split: false, days: 0, from: "", to: "" };
+    var cleaned = co + so + suite + deep;
+    if (!days || sold <= 0 || cleaned <= 0) {
+      return { loaded: false, roomsSold: 0, roomsCleaned: 0, checkouts: 0, stayovers: 0, suites: 0, deeps: 0, checkoutCleans: 0, ratio: null, split: false, days: 0, from: "", to: "" };
     }
     return {
       loaded: true,
@@ -187,12 +197,15 @@
       roomsCleaned: cleaned,
       checkouts: co,
       stayovers: so,
+      suites: suite,
+      deeps: deep,
+      checkoutCleans: co + deep,
       ratio: cleaned / sold,
-      split: co > 0 && so > 0 && cleaned > 0,
+      split: true,
       days: days,
       from: from,
       to: to,
-      source: "daily_occupancy actual, Hotel Effectiveness, co_cleans + so_cleans / occupied_rooms"
+      source: "daily_occupancy actual, Hotel Effectiveness, (co_cleans + so_cleans + suite_cleans + deep_cleans) / occupied_rooms"
     };
   }
   function prepare(input) {
@@ -278,16 +291,17 @@
     if (spec.kind === "room_attendant") {
       if (spec.checkoutMin == null || spec.stayoverMin == null) { out.reason = "standard"; return out; }
       if (!history.loaded) { out.reason = "ratio"; return out; }
-      var est = basisOcc.rooms * history.ratio;
-      out.estCleans = est;
       out.rooms = basisOcc.rooms;
-      if (!history.split) { out.reason = "split"; return out; }
       out.estCleans = basisOcc.rooms * history.roomsCleaned / history.roomsSold;
-      out.estCheckout = basisOcc.rooms * history.checkouts / history.roomsSold;
+      out.estCheckout = basisOcc.rooms * history.checkoutCleans / history.roomsSold;
       out.estStayover = basisOcc.rooms * history.stayovers / history.roomsSold;
+      out.estSuite = basisOcc.rooms * history.suites / history.roomsSold;
       out.checkoutMin = spec.checkoutMin;
       out.stayoverMin = spec.stayoverMin;
-      out.hours = out.estCheckout * spec.checkoutMin / 60 + out.estStayover * spec.stayoverMin / 60;
+      out.suiteMin = spec.suiteMin;
+      if (history.suites > 0 && spec.suiteMin == null) { out.reason = "suite"; return out; }
+      var suiteMin = spec.suiteMin == null ? 0 : spec.suiteMin;
+      out.hours = out.estCheckout * spec.checkoutMin / 60 + out.estStayover * spec.stayoverMin / 60 + out.estSuite * suiteMin / 60;
       out.calculated = true;
       return out;
     }
@@ -405,7 +419,7 @@
     return (rows || []).filter(function (row) {
       return row && row.source === "actual" && row.forecast_provider === "hoteleffectiveness";
     }).map(function (row) {
-      return { date: String(row.occ_date).slice(0, 10), occupied: row.occupied_rooms, coCleans: row.co_cleans, soCleans: row.so_cleans };
+      return { date: String(row.occ_date).slice(0, 10), occupied: row.occupied_rooms, coCleans: row.co_cleans, soCleans: row.so_cleans, suiteCleans: row.suite_cleans, deepCleans: row.deep_cleans };
     });
   }
   function forecastRows(rows) {
@@ -436,8 +450,8 @@
     }
     var sb = root.sb;
     return Promise.all([
-      sb.from("daily_occupancy").select("occ_date,source,forecast_provider,occupied_rooms,co_cleans,so_cleans,updated_at").eq("hotel_id", HOTEL).limit(500),
-      sb.from("labor_standards").select("id,position,fixed_hours_per_day,occupancy_basis,minutes_per_checkout,minutes_per_stayover,hours_per_occupied_room,effective_from,effective_to,kind").eq("hotel_id", HOTEL).limit(50),
+      sb.from("daily_occupancy").select("occ_date,source,forecast_provider,occupied_rooms,co_cleans,so_cleans,suite_cleans,deep_cleans,updated_at").eq("hotel_id", HOTEL).limit(500),
+      sb.from("labor_standards").select("id,position,fixed_hours_per_day,occupancy_basis,minutes_per_checkout,minutes_per_stayover,minutes_per_suite,hours_per_occupied_room,effective_from,effective_to,kind").eq("hotel_id", HOTEL).limit(50),
       sb.from("labor_standard_bands").select("standard_id,hours_per_day,minutes_per_room,min_occ,max_occ,basis").eq("hotel_id", HOTEL).limit(50),
       sb.from("labor_forecast_overrides").select("stay_date,occupied_rooms").eq("hotel_id", HOTEL).limit(400)
     ]).then(function (parts) {
@@ -476,16 +490,18 @@
     if (code === "missing") return tx("Not current. No Lighthouse forecast is stored for the rooms this position needs, so the hours cannot be calculated yet.", "No está actualizado. No hay pronóstico de Lighthouse para los cuartos que este puesto necesita, así que las horas no se pueden calcular todavía.");
     if (code === "ratio") return tx("Clean ratio is not loaded. Room Attendant hours cannot be calculated yet.", "La proporción de limpieza no está cargada. Las horas de camarista no se pueden calcular todavía.");
     if (code === "split") return tx("History does not include both checkout cleans and stayover cleans, so the 30/15 split is not used. Room Attendant hours cannot be calculated yet.", "El historial no trae limpiezas de salida y de continuación, así que no se usa la división de 30/15. Las horas de camarista no se pueden calcular todavía.");
+    if (code === "suite") return tx("Suite cleans are in the ratio, and the stored standard has no suite minutes, so Room Attendant hours cannot be calculated yet.", "Las limpiezas de suite están en la proporción, y el estándar guardado no trae minutos de suite, así que las horas de camarista no se pueden calcular todavía.");
     return tx("Cannot calculate yet.", "No se puede calcular todavía.");
   }
   function ratioHtml(history) {
     if (!history || !history.loaded) {
-      return "<p class=\"lp-miss\" data-ratio=\"missing\">" + esc(tx("Clean ratio: not loaded. Cannot calculate Room Attendant yet. The ratio is rooms cleaned / rooms sold from Hotel Effectiveness co_cleans and so_cleans.", "Proporción de limpieza: no está cargada. La camarista no se puede calcular todavía. La proporción es cuartos limpiados / cuartos vendidos, de co_cleans y so_cleans de Hotel Effectiveness.")) + "</p>";
+      return "<p class=\"lp-miss\" data-ratio=\"missing\">" + esc(tx("Clean ratio: not loaded. Cannot calculate Room Attendant yet. The ratio is rooms cleaned / rooms sold from Hotel Effectiveness co_cleans, so_cleans, suite_cleans, and deep_cleans.", "Proporción de limpieza: no está cargada. La camarista no se puede calcular todavía. La proporción es cuartos limpiados / cuartos vendidos, de co_cleans, so_cleans, suite_cleans y deep_cleans de Hotel Effectiveness.")) + "</p>";
     }
-    var split = history.split
-      ? tx("Checkout cleans " + fmt(history.checkouts, 0) + " · Stayover cleans " + fmt(history.stayovers, 0) + ". That split is in the history, so Room Attendant uses 30 min per estimated checkout and 15 min per estimated stayover.", "Limpiezas de salida " + fmt(history.checkouts, 0) + " · limpiezas de continuación " + fmt(history.stayovers, 0) + ". Esa división está en el historial, así que la camarista usa 30 min por salida estimada y 15 min por continuación estimada.")
-      : reasonText("split");
-    return "<section class=\"lp-ratio\" data-ratio=\"loaded\"><h3>" + esc(tx("Historical clean ratio", "Proporción histórica de limpieza")) + "</h3><p><b>" + esc(tx("Rooms cleaned / rooms sold", "Cuartos limpiados / cuartos vendidos")) + "</b> " + esc(fmt(history.roomsCleaned, 0) + " / " + fmt(history.roomsSold, 0)) + " = <b>" + esc(fmt(history.ratio, 4)) + "</b></p><p>" + esc(tx("Source: daily_occupancy actual rows whose forecast provider is Hotel Effectiveness, co_cleans + so_cleans compared with occupied rooms. " + history.days + " days, " + history.from + " through " + history.to + ". Suite and deep cleans are not in this ratio.", "Fuente: filas reales de daily_occupancy con proveedor Hotel Effectiveness, co_cleans + so_cleans contra cuartos ocupados. " + history.days + " días, del " + history.from + " al " + history.to + ". Las limpiezas de suite y profunda no entran en esta proporción.")) + "</p><p>" + esc(split) + "</p><p>" + esc(tx("The Lighthouse forecast rows have checkout and stayover fields, and those fields are not clean counts. co_cleans and so_cleans are empty on the forecast, so they are not used.", "Las filas del pronóstico de Lighthouse traen salida y continuación, y esos campos no son limpiezas. co_cleans y so_cleans están vacíos en el pronóstico, así que no se usan.")) + "</p></section>";
+    var parts = tx(
+      "Checkout cleans " + fmt(history.checkouts, 0) + " · Stayover cleans " + fmt(history.stayovers, 0) + " · Suite cleans " + fmt(history.suites, 0) + " · Deep cleans " + fmt(history.deeps, 0) + ". Deep cleans count as checkout cleans (30 min), not as stayovers (15 min).",
+      "Limpiezas de salida " + fmt(history.checkouts, 0) + " · limpiezas de continuación " + fmt(history.stayovers, 0) + " · limpiezas de suite " + fmt(history.suites, 0) + " · limpiezas profundas " + fmt(history.deeps, 0) + ". Las profundas cuentan como salida (30 min), no como continuación (15 min)."
+    );
+    return "<section class=\"lp-ratio\" data-ratio=\"loaded\"><h3>" + esc(tx("Historical clean ratio", "Proporción histórica de limpieza")) + "</h3><p><b>" + esc(tx("Rooms cleaned / rooms sold", "Cuartos limpiados / cuartos vendidos")) + "</b> " + esc(fmt(history.roomsCleaned, 0) + " / " + fmt(history.roomsSold, 0)) + " = <b>" + esc(fmt(history.ratio, 4)) + "</b></p><p>" + esc(tx("Source: daily_occupancy actual rows whose forecast provider is Hotel Effectiveness. Rooms cleaned = co_cleans + so_cleans + suite_cleans + deep_cleans. " + history.days + " days, " + history.from + " through " + history.to + ".", "Fuente: filas reales de daily_occupancy con proveedor Hotel Effectiveness. Cuartos limpiados = co_cleans + so_cleans + suite_cleans + deep_cleans. " + history.days + " días, del " + history.from + " al " + history.to + ".")) + "</p><p>" + esc(parts) + "</p><p>" + esc(tx("The Lighthouse forecast rows have checkout and stayover fields, and those fields are not clean counts. Clean columns are empty on the forecast, so they are not used.", "Las filas del pronóstico de Lighthouse traen salida y continuación, y esos campos no son limpiezas. Las columnas de limpieza están vacías en el pronóstico, así que no se usan.")) + "</p></section>";
   }
   function occLine(occ, labelEn, labelEs) {
     if (!occ) return "";
@@ -512,7 +528,8 @@
       return "<li data-pos=\"" + esc(p.id) + "\" data-calc=\"0\"><b>" + esc(name) + "</b> · " + esc(whenBasis) + " · " + esc(reasonText(p.reason)) + "</li>";
     }
     if (p.kind === "room_attendant") {
-      return "<li data-pos=\"room_att\"><b>" + esc(name) + "</b> · " + esc(whenBasis) + " · " + esc(fmt(p.rooms, 0)) + " " + esc(tx("rooms sold", "cuartos vendidos")) + " × " + esc(tx("clean ratio", "proporción")) + " = " + esc(fmt(p.estCleans, 1)) + " " + esc(tx("estimated cleans", "limpiezas estimadas")) + " · " + esc(tx("checkout", "salida")) + " " + esc(fmt(p.estCheckout, 1)) + " × " + esc(fmt(p.checkoutMin, 0)) + " min + " + esc(tx("stayover", "continuación")) + " " + esc(fmt(p.estStayover, 1)) + " × " + esc(fmt(p.stayoverMin, 0)) + " min = <b>" + esc(fmt(p.hours, 2)) + " " + esc(tx("hours", "horas")) + "</b> · " + esc(tx("Estimate. Not a count of rooms cleaned today.", "Estimado. No es el conteo de cuartos limpiados hoy.")) + "</li>";
+      var suiteBit = p.suiteMin == null ? "" : " + " + tx("suite", "suite") + " " + fmt(p.estSuite, 1) + " × " + fmt(p.suiteMin, 0) + " min";
+      return "<li data-pos=\"room_att\"><b>" + esc(name) + "</b> · " + esc(whenBasis) + " · " + esc(fmt(p.rooms, 0)) + " " + esc(tx("rooms sold", "cuartos vendidos")) + " × " + esc(tx("clean ratio", "proporción")) + " = " + esc(fmt(p.estCleans, 1)) + " " + esc(tx("estimated cleans", "limpiezas estimadas")) + " · " + esc(tx("checkout, including deep cleans", "salida, incluidas las profundas")) + " " + esc(fmt(p.estCheckout, 1)) + " × " + esc(fmt(p.checkoutMin, 0)) + " min + " + esc(tx("stayover", "continuación")) + " " + esc(fmt(p.estStayover, 1)) + " × " + esc(fmt(p.stayoverMin, 0)) + " min" + esc(suiteBit) + " = <b>" + esc(fmt(p.hours, 2)) + " " + esc(tx("hours", "horas")) + "</b> · " + esc(tx("Estimate. Not a count of rooms cleaned today.", "Estimado. No es el conteo de cuartos limpiados hoy.")) + "</li>";
     }
     var how = p.kind === "per_sold"
       ? tx("5 minutes per room sold, not per room cleaned.", "5 minutos por cuarto vendido, no por cuarto limpiado.")

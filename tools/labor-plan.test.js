@@ -33,7 +33,8 @@ const STANDARDS = [
     hours_per_occupied_room: 0.36,
     occupancy_basis: "prior_night",
     minutes_per_checkout: 30,
-    minutes_per_stayover: 15
+    minutes_per_stayover: 15,
+    minutes_per_suite: 35
   })
 ];
 const BANDS = [
@@ -74,10 +75,13 @@ test("clean ratio is rooms cleaned over rooms sold and ignores days without clea
   const ratio = plan.cleanRatio(history());
   assert.equal(ratio.loaded, true);
   assert.equal(ratio.roomsSold, 20);
-  assert.equal(ratio.roomsCleaned, 8);
+  assert.equal(ratio.roomsCleaned, 17);
   assert.equal(ratio.checkouts, 4);
   assert.equal(ratio.stayovers, 4);
-  assert.equal(ratio.ratio, 8 / 20);
+  assert.equal(ratio.suites, 9);
+  assert.equal(ratio.deeps, 0);
+  assert.equal(ratio.checkoutCleans, 4);
+  assert.equal(ratio.ratio, 17 / 20);
   assert.equal(ratio.split, true);
   assert.equal(ratio.from, "2026-07-01");
   assert.equal(ratio.to, "2026-07-02");
@@ -107,13 +111,14 @@ test("Golden Valley plan uses the Lighthouse forecast, not a flat 8 and not 0.36
   assert.equal(by.exec_hk.hours, 0);
   assert.equal(by.room_att.calculated, true);
   assert.equal(by.room_att.rooms, 10);
-  assert.equal(by.room_att.estCleans, 4);
+  assert.equal(by.room_att.estCleans, 8.5);
   assert.equal(by.room_att.estCheckout, 2);
   assert.equal(by.room_att.estStayover, 2);
-  assert.equal(by.room_att.hours, 1.5);
+  assert.equal(by.room_att.estSuite, 4.5);
+  assert.equal(by.room_att.hours, 2 * 0.5 + 2 * 0.25 + 4.5 * 35 / 60);
   assert.notEqual(by.room_att.hours, 10 * 0.36);
   assert.notEqual(by.fd_clerk.hours, 8);
-  assert.equal(plan.scheduleFrom(state(), "Housekeeper", "2026-12-01").hours, 1.5);
+  assert.equal(plan.scheduleFrom(state(), "Housekeeper", "2026-12-01").hours, Math.round((2 * 0.5 + 2 * 0.25 + 4.5 * 35 / 60) * 100) / 100);
   assert.equal(plan.scheduleFrom(state(), "Front Desk", "2026-12-01").hours, 18.28);
   assert.equal(plan.scheduleFrom(state(), "HK Lead", "2026-12-01").hours, Math.round((10 * 5 / 60) * 100) / 100);
 });
@@ -174,15 +179,17 @@ test("an override still calculates when the Lighthouse row is not current", () =
   assert.equal(day.positions.find((p) => p.id === "fd_clerk").hours, 18.28);
 });
 
-test("without a checkout and stayover history the room attendant plan is not guessed", () => {
-  const oneSided = state({
-    history: [{ date: "2026-07-01", occupied: 10, coCleans: 4, soCleans: 0 }]
+test("deep cleans count as checkouts and a missing stayover count is not guessed", () => {
+  const deep = state({
+    history: [{ date: "2026-07-01", occupied: 10, coCleans: 1, soCleans: 1, suiteCleans: 0, deepCleans: 2 }]
   });
-  const ra = plan.dayPlan(oneSided, "2026-12-01").positions.find((p) => p.id === "room_att");
-  assert.equal(oneSided.history.split, false);
-  assert.equal(ra.calculated, false);
-  assert.equal(ra.reason, "split");
-  assert.equal(ra.hours, null);
+  const ra = plan.dayPlan(deep, "2026-12-01").positions.find((p) => p.id === "room_att");
+  assert.equal(deep.history.roomsCleaned, 4);
+  assert.equal(deep.history.checkoutCleans, 3);
+  assert.equal(ra.estCheckout, 3);
+  assert.equal(ra.estStayover, 1);
+  assert.equal(ra.hours, 3 * 0.5 + 1 * 0.25);
+  assert.notEqual(ra.hours, 1 * 0.5 + 3 * 0.25);
   const none = state({ history: [] });
   const missing = plan.dayPlan(none, "2026-12-01").positions.find((p) => p.id === "room_att");
   assert.equal(missing.reason, "ratio");
