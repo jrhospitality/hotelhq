@@ -936,7 +936,7 @@
       }).then(function () {}, function () {});
     });
   }
-  api.budgetCard = function () { return budgetCard(weekDatesNow()); };
+  api.budgetCard = function (dates) { return budgetCard(dates && dates.length ? dates : weekDatesNow()); };
   api.pageHtml = pageHtml;
   api.scheduleHours = function (hotel, pos, date) {
     if (hotel !== HOTEL || !cache.state) return { calculated: false, hours: null, reason: "loading" };
