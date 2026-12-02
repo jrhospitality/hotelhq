@@ -65,7 +65,7 @@ nav button.on{
   border:1px solid var(--line);
   box-shadow:var(--shadow);
 }
-.kpi div,.hhq-kpis div,.hq-kpis div,.gs-k div{
+.kpi div,.kpi button.kpi-go,.hhq-kpis div,.hhq-kpis button.hhq-kpi-go,.hq-kpis div,.gs-k div{
   background:#fff;
   border:1px solid var(--line);
   border-left:4px solid var(--brand);
@@ -86,7 +86,7 @@ small,.hname,.wlnote,.gs-note,.fs-note,.na-note,.ix-note{font-size:var(--fs-sm);
   letter-spacing:-.02em;
   line-height:1.15;
 }
-.kpi div,.hhq-kpis div,.hq-kpis div{padding:var(--sp-3) var(--sp-2)}
+.kpi div,.kpi button.kpi-go,.hhq-kpis div,.hhq-kpis button.hhq-kpi-go,.hq-kpis div{padding:var(--sp-3) var(--sp-2)}
 table{font-size:var(--fs-sm)}
 th,td{padding:10px 8px}
 nav button{min-height:56px;font-size:12px;line-height:1.15;color:var(--muted)}
