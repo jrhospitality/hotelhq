@@ -304,3 +304,49 @@ test("the live PMs page uses schedule due dates and keeps last week's leftover r
   assert.match(html, /on this week's list/);
   assert.doesNotMatch(html, /if\(QUORE\.eq\[S\.hotel\]&&!dd\.qeq\)\{dd\.pm=/);
 });
+
+test("guestroom PM completion uses stored room tasks and does not invent a quarter count", () => {
+  const schedule = { id: 44, sb_id: 44, frequency: "quarterly", active: true, title_en: "Guestrooms", title_es: "Habitaciones" };
+  const empty = rpm.guestroomCompletion({
+    asOf: "2026-11-25",
+    rooms: rooms,
+    schedules: [schedule],
+    tasks: []
+  });
+  assert.equal(empty.empty, true);
+  assert.deepEqual(empty.programs, []);
+  const monthly = rpm.guestroomCompletion({
+    asOf: "2026-11-25",
+    rooms: ["101", "102"],
+    schedules: [{ id: 9, frequency: "monthly", active: true, title_en: "Generator", title_es: "Generador" }],
+    tasks: [{ asset: "101", schedule_id: 9, done: true, completed_at: "2026-11-02T18:00:00Z" }]
+  });
+  assert.equal(monthly.empty, true);
+  const summary = rpm.guestroomCompletion({
+    asOf: "2026-11-25",
+    rooms: ["101", "102", "103"],
+    schedules: [schedule],
+    tasks: [
+      { asset: "101", schedule_id: 44, done: true, completed_at: "2026-11-02T18:00:00Z" },
+      { asset: "102", schedule_id: 44, done: true, completed_at: "2026-08-02T18:00:00Z" },
+      { asset: "AED", schedule_id: 44, done: true, completed_at: "2026-11-02T18:00:00Z" },
+      { asset: "103", schedule_id: 44, done: false }
+    ]
+  });
+  assert.equal(summary.empty, false);
+  assert.equal(summary.programs.length, 1);
+  assert.equal(summary.programs[0].done, 1);
+  assert.equal(summary.programs[0].total, 3);
+  assert.equal(summary.programs[0].left, 2);
+  assert.equal(summary.programs[0].pace, "on_pace");
+  assert.equal(summary.programs[0].title_es, "Habitaciones");
+  const behind = rpm.guestroomCompletion({
+    asOf: "2026-12-28",
+    rooms: ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110"],
+    schedules: [schedule],
+    tasks: [{ asset: "101", schedule_id: 44, done: false, completed_at: "" }]
+  });
+  assert.equal(behind.programs[0].done, 0);
+  assert.equal(behind.programs[0].total, 10);
+  assert.equal(behind.programs[0].pace, "behind");
+});

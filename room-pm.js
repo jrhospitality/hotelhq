@@ -298,6 +298,38 @@
     var open = weekTasksFromRows(rows, schedule, monday).filter(function (t) { return !t.done; });
     return { done: prog.done, total: prog.total, left: prog.left, weekCount: open.length, monday: monday };
   }
+  function guestroomCompletion(opts) {
+    opts = opts || {};
+    var q = quarterBounds(opts.asOf);
+    var rooms = sortRooms(opts.rooms || []);
+    var tasks = opts.tasks || [];
+    var programs = [];
+    (opts.schedules || []).forEach(function (schedule) {
+      if (!schedule || schedule.frequency !== "quarterly" || schedule.active === false) return;
+      var sid = schedule.sb_id != null && schedule.sb_id !== "" ? schedule.sb_id : schedule.id;
+      if (sid == null || sid === "") return;
+      var rows = tasks.filter(function (row) {
+        if (!row) return false;
+        if (String(row.schedule_id || "") !== String(sid) && String(row.pace_schedule_id || "") !== String(sid)) return false;
+        return /^[0-9]+$/.test(String(row.asset || row.room || ""));
+      });
+      if (!rows.length) return;
+      var universe = rooms.length ? rooms : rows.map(function (row) { return String(row.asset || row.room || ""); });
+      var prog = progressFromTasks(rows, universe, q.start, q.end, sid);
+      var weeks = weeksLeft(opts.asOf);
+      var quarterWeeks = weeksInQuarter(opts.asOf);
+      programs.push({
+        id: String(sid),
+        title_en: schedule.title_en || "Guestrooms",
+        title_es: schedule.title_es || schedule.title_en || "Habitaciones",
+        done: prog.done,
+        total: prog.total,
+        left: prog.left,
+        pace: paceOf(prog.done, prog.total, prog.left, weeks, quarterWeeks)
+      });
+    });
+    return { empty: programs.length === 0, programs: programs, quarterStart: q.start, quarterEnd: q.end };
+  }
   function suggest(opts) {
 
     var rooms = sortRooms(opts.rooms);
@@ -452,6 +484,7 @@
     progressFromTasks: progressFromTasks,
     weekTasksFromRows: weekTasksFromRows,
     roomPaceNote: roomPaceNote,
+    guestroomCompletion: guestroomCompletion,
     suggest: suggest,
     applySwap: applySwap,
     assignmentNotices: assignmentNotices,

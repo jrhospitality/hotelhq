@@ -174,8 +174,9 @@
       var s = QPX.dcState();
       var today = todayKey();
       Object.keys(s.rooms || {}).forEach(function (n) {
-        var last = s.rooms[n].last || today;
-      var due = plusDays(last, s.cycle || 90);
+        var last = String((s.rooms[n] && s.rooms[n].last) || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) return;
+        var due = plusDays(last, s.cycle || 90);
         items.push({ status: due < today ? "open" : "done" });
       });
     } catch (e) {}
@@ -409,15 +410,22 @@
         });
       }
       var deep = await root.sb.from("deep_clean_rooms").select("*").eq("hotel_id", h);
+      var evs = await root.sb.from("deep_clean_events").select("*").eq("hotel_id", h).order("at", { ascending: false }).limit(2000);
       if (!deep.error && typeof QPX !== "undefined") {
         var s = QPX.dcState();
-        if (deep.data && deep.data.length) {
-          s.ex = 0; s.rooms = {}; s.hist = s.hist || [];
-          deep.data.forEach(function (row) {
-            if (row.cycle_days) s.cycle = row.cycle_days;
-            s.rooms[row.room] = { last: row.last_done || todayKey(), st: "", who: row.assignee_label || "" };
+        var roomRows = deep.data || [];
+        var eventRows = (!evs.error && evs.data) || [];
+        if (root.HHQHome && HHQHome.applyDeepCleanRows) HHQHome.applyDeepCleanRows(s, roomRows, eventRows);
+        else {
+          s.ex = 0; s.loaded = true; s.rooms = {}; s.hist = [];
+          roomRows.forEach(function (row) {
+            if (!row || row.room == null || row.room === "") return;
+            var last = String(row.last_done || "").slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) last = "";
+            if (row.cycle_days >= 7 && row.cycle_days <= 365) s.cycle = row.cycle_days;
+            s.rooms[String(row.room)] = { last: last, st: "", who: row.assignee_label || "" };
           });
-        } else if (s.ex) { s.rooms = {}; s.hist = []; s.ex = 0; }
+        }
       }
     }
   };
