@@ -90,7 +90,8 @@ var STATIC = [
   "./data/local-recs.js",
   "./data/restaurants.js",
   "./data/places.js",
-  "./vendor/dicebear/core.min.js"
+  "./vendor/dicebear/core.min.js",
+  "./press-guard.js"
 ];
 var OFFLINE_FALLBACK = "<!DOCTYPE html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HotelHQ</title><body style=\"margin:0;font-family:sans-serif;background:#f2f4f7;color:#1d2433\"><header style=\"background:#14365d;color:#fff;padding:16px 20px\"><h1 style=\"margin:0;font-size:20px\">HotelHQ</h1></header><main style=\"padding:20px\"><p>You're offline. HotelHQ needs a connection. This screen has no staff or guest data.</p><p>Estás sin conexión. HotelHQ necesita una conexión. Esta pantalla no tiene datos del personal ni de huéspedes.</p><button type=\"button\" onclick=\"location.reload()\" style=\"min-height:44px;padding:8px 14px;border:0;border-radius:8px;background:#14365d;color:#fff;font-weight:700\">Try again · Reintentar</button></main></body></html>";
 
