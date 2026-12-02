@@ -127,6 +127,7 @@
       }
     } catch (e) {}
     var role = (viewer && viewer.role) || "";
+    if (root.HHQ && root.HHQ.can) return !!root.HHQ.can(role, "checklists.all");
     return role === "GM" || role === "AGM" || role === "Above Property";
   }
   function isOfficialFdList(list) {

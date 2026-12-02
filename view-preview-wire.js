@@ -36,10 +36,15 @@
       naHotel: S.naHotel || ""
     };
   }
+  function faceOf(sub) {
+    if (root.HHQScreen && HHQScreen.surface) return HHQScreen.surface(sub && sub.role);
+    return { role: (sub && sub.role) || "", screenRole: (sub && (sub.viewRole || sub.role)) || "", portfolio: false };
+  }
   function applySurface() {
     var sub = P.subject();
     if (!sub) return;
-    S.role = sub.viewRole || sub.role;
+    var face = faceOf(sub);
+    S.role = face.screenRole;
     if (sub.hotel) {
       S.hotel = sub.hotel;
       S.naHotel = sub.hotel;
@@ -48,7 +53,7 @@
       S.naHotel = held.naHotel || "";
     }
     S.tab = "home";
-    S.hhqDrill = 0;
+    S.hhqDrill = face.portfolio ? 0 : 0;
   }
   function enter(id) {
     var real = realMe();
@@ -75,6 +80,41 @@
     try { scrollTo(0, 0); } catch (e2) {}
   }
   P.exit = leave;
+  P.realUser = function () { return realMe(); };
+  function personForRole(role, hotel) {
+    var want = P.norm(role);
+    var list = people().filter(function (person) {
+      if (!person || person.active === false) return false;
+      if (P.norm(person.role) !== want) return false;
+      if (hotel && person.hotel && person.hotel !== hotel) return false;
+      if (hotel && !person.hotel && want !== "Above Property") return false;
+      return true;
+    });
+    list.sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); });
+    return list[0] || null;
+  }
+  var corePosition = P.startPosition;
+  P.viewPosition = function (role) {
+    var real = realMe();
+    if (!real || !P.canOpen(real)) return { ok: false, error: "denied" };
+    var hotel = (held && held.hotel) || S.hotel;
+    var person = personForRole(role, hotel);
+    if (person && P.canPreview(real, person)) {
+      enter(person.id);
+      return { ok: !!P.active() };
+    }
+    var was = P.active();
+    if (!was) held = snapshot();
+    var result = corePosition(real, role, hotel);
+    if (!result || !result.ok) {
+      if (!was) { held = null; P.stop(); }
+      return result;
+    }
+    applySurface();
+    if (typeof render === "function") render();
+    try { scrollTo(0, 0); } catch (e) {}
+    return result;
+  };
   root.hhqPreviewEnter = enter;
 
   if (typeof enforceAccess === "function") {
@@ -84,7 +124,8 @@
       if (!P.active()) return out;
       var sub = P.subject();
       if (!sub) return out;
-      if (sub.role !== "GM" && S.role === "GM") S.role = sub.viewRole || sub.role;
+      var face = faceOf(sub);
+      S.role = face.screenRole;
       if (sub.hotel) {
         S.hotel = sub.hotel;
         S.naHotel = sub.hotel;
@@ -238,28 +279,22 @@
     }
     var text = P.label(P.subject(), P.viewer(), lang());
     var sub = P.subject();
+    var position = roleText(sub.role) || text.position;
     bar.hidden = false;
     bar.textContent = "";
+    bar.setAttribute("data-view-as", sub.role || "");
     document.body.classList.add("hhq-previewing");
-    var kicker = document.createElement("b");
-    kicker.className = "hhq-preview-kicker";
-    kicker.textContent = text.kicker;
     var title = document.createElement("span");
     title.id = "hhqPreviewTitle";
-    title.textContent = text.title + " · " + roleText(sub.role) + " · " + hotelText(sub.hotel);
-    var note = document.createElement("span");
-    note.className = "hhq-preview-note";
-    note.textContent = text.note;
+    title.textContent = (lang() === "es" ? "Viendo como " : "Viewing as ") + position + " - ";
     var exit = document.createElement("button");
     exit.type = "button";
     exit.id = "hhqPreviewExit";
     exit.setAttribute("data-preview-allow", "exit");
     exit.textContent = text.exit;
     exit.onclick = leave;
-    bar.appendChild(kicker);
+    title.appendChild(exit);
     bar.appendChild(title);
-    bar.appendChild(note);
-    bar.appendChild(exit);
   }
   function paintPicker() {
     var roleBox = document.getElementById("role");
@@ -270,7 +305,7 @@
       slot.id = "previewSlot";
       roleBox.parentNode.insertBefore(slot, roleBox.nextSibling);
     }
-    var real = realMe();
+    var real = (typeof meUser === "function" ? meUser() : null) || realMe();
     slot.textContent = "";
     if (!real || !P.canOpen(real)) {
       slot.hidden = true;
@@ -321,12 +356,10 @@
 
   var css = document.createElement("style");
   css.textContent = [
-    "#hhqPreviewBar{position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#7a2e0e;color:#fff;padding:10px 12px;font-weight:700}",
+    "#hhqPreviewBar{position:sticky;top:0;z-index:80;display:flex;align-items:center;background:#7a2e0e;color:#fff;padding:4px 12px;font-weight:800;font-size:14px;line-height:1.2}",
     "#hhqPreviewBar[hidden]{display:none}",
-    "#hhqPreviewBar .hhq-preview-kicker{background:#fff;color:#7a2e0e;border-radius:999px;padding:2px 8px;letter-spacing:.04em;text-transform:uppercase;font-size:12px}",
-    "#hhqPreviewTitle{font-size:15px}",
-    "#hhqPreviewBar .hhq-preview-note{flex-basis:100%;font-weight:650}",
-    "#hhqPreviewExit{margin-left:auto;min-height:44px;border:0;border-radius:10px;background:#fff;color:#7a2e0e;font-weight:800;padding:0 12px}",
+    "#hhqPreviewTitle{display:flex;align-items:center;font-size:14px}",
+    "#hhqPreviewExit{margin:0 0 0 4px;padding:0;border:0;background:transparent;color:#fff;font:inherit;font-weight:800;text-decoration:underline;min-height:32px;cursor:pointer}",
     "#previewSlot{margin-top:8px}",
     "#previewSlot select{width:100%;min-height:44px}"
   ].join("");

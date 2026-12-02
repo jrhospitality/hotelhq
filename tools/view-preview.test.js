@@ -141,7 +141,13 @@ test("an Above Property preview is not rendered as a GM, and a GM preview keeps 
   preview.stop();
   const wire = fs.readFileSync(path.join(root, "view-preview-wire.js"), "utf8");
   const focus = fs.readFileSync(path.join(root, "home-focus.js"), "utf8");
-  assert.match(wire, /sub\.role !== "GM" && S\.role === "GM"/);
+  const screen = require("../role-screen.js");
+  const face = screen.surface("Above Property");
+  assert.equal(face.role, "Above Property");
+  assert.equal(face.screenRole, "GM");
+  assert.equal(face.portfolio, true);
+  assert.match(wire, /HHQScreen\.surface/);
+  assert.equal(wire.includes('sub.role !== "GM" && S.role === "GM"'), false);
   assert.match(focus, /corporateSurface\(role\)/);
 });
 
@@ -168,13 +174,12 @@ test("preview blocks saves, acknowledgements, punches, checklists, and approvals
   assert.equal(preview.allowsClick("OTX.clockOut()"), false);
   assert.equal(preview.allowsClick("nmApprove('row')"), false);
   const text = preview.label(preview.subject(), preview.viewer(), "en");
-  assert.match(text.title, /Preview of Grace Patel's view/);
-  assert.match(text.note, /still signed in as Avery Cole/);
-  assert.match(text.note, /Nothing on this screen is saved/);
-  assert.equal(text.exit, "Exit preview");
+  assert.equal(text.banner, "Viewing as Housekeeping - Exit");
+  assert.equal(text.position, "Housekeeping");
+  assert.equal(text.exit, "Exit");
   const es = preview.label(preview.subject(), preview.viewer(), "es");
-  assert.match(es.title, /Vista previa de Grace Patel/);
-  assert.match(es.note, /Sigues en tu sesión como Avery Cole/);
+  assert.equal(es.banner, "Viendo como Housekeeping - Salir");
+  assert.equal(es.exit, "Salir");
   preview.stop();
 });
 
@@ -198,8 +203,10 @@ test("the page wires the preview after permissions and blocks the write paths", 
   assert.equal(wire.includes("he_code"), false);
   assert.match(wire, /bar\.id = "hhqPreviewBar"/);
   assert.match(wire, /exit\.id = "hhqPreviewExit"/);
-  assert.match(logic, /You are still signed in as/);
-  assert.match(logic, /Nothing on this screen is saved/);
+  assert.match(wire, /HHQScreen\.surface/);
+  assert.match(logic, /Viewing as /);
+  assert.match(logic, /HHQScreen/);
+  assert.equal(logic.includes("LEADERS"), false);
   const listed = preview.candidates(corp, [gm, desk, other, corp, house, { id: "gone", name: "Gone", role: "Front Desk", hotel: "MSPWE", active: false }]);
   assert.deepEqual(listed.map(function (row) { return row.id; }), ["mspam-fd", "mspwe-gm", "mspwe-hk", "mspwe-fd"]);
   assert.deepEqual(preview.candidates(desk, [gm, house]).length, 0);

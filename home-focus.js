@@ -61,6 +61,7 @@
   }
   function num(v) { return v == null || v === "" ? 0 : v; }
   function seesRevenue(role) {
+    if (root.HHQ && root.HHQ.can) return !!root.HHQ.can(role, "revenue.see");
     return role === "GM" || role === "AGM" || role === "Above Property" || role === "JR Corporate";
   }
   function formatAdr(n) {
