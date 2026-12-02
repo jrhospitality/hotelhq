@@ -22,10 +22,12 @@
     ifix: "inspections",
     permits: "licenses",
     rev: "fair_share",
-    gchat: "guest_messages"
+    gchat: "guest_messages",
+    ooor: "ooo_rooms"
   };
   var DESK = ["Front Desk", "AGM", "GM", "Above Property", "JR Corporate"];
   var AUDIT = ["GM", "AGM", "Above Property"];
+  var OOO = ["GM", "AGM", "Above Property"];
   var COMMENTS = ["GM", "AGM", "Above Property", "Housekeeping", "Housekeeper"];
   var TRAIN = ["GM", "AGM", "Above Property", "JR Corporate"];
   var DOCS = ["GM", "Above Property", "JR Corporate"];
@@ -52,6 +54,7 @@
       if (DESK.indexOf(role) < 0) return false;
     }
     if (feature === "night_audit" && AUDIT.indexOf(role) < 0) return false;
+    if (feature === "ooo_rooms" && OOO.indexOf(role) < 0) return false;
     if (feature === "guest_comments" && COMMENTS.indexOf(role) < 0) return false;
     if (id === "ifix") {
       if (DOCS.indexOf(role) >= 0) return false;

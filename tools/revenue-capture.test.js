@@ -345,5 +345,5 @@ test("the migration is insert-only and does not rewrite the feature check", () =
   const checks = names.filter(function (name) {
     return fs.readFileSync(path.join(root, "supabase/migrations", name), "utf8").includes("hotel_features_feature_check");
   });
-  assert.equal(checks[checks.length - 1], "20261116_fair_share_and_guest_chats.sql");
+  assert.equal(checks[checks.length - 1], "20261202_ooo_room_reasons.sql");
 });
