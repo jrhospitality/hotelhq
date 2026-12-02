@@ -41,7 +41,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 .sites button.on{background:#14365d;color:#fff;border-color:#14365d}
 #loginFind,#loginWho{width:100%;margin:0 0 8px}
 .dots{text-align:center;font-size:32px;letter-spacing:12px;min-height:48px;line-height:48px;font-weight:700}
-.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kp button{min-height:68px;font-size:28px;font-weight:700;background:#e6ebf2;border:0;padding:0}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kp button{min-height:68px;font-size:28px;font-weight:700;background:#e6ebf2;border:0;padding:0;touch-action:manipulation}.kp button:disabled{opacity:.65}
 .kp button.wide{font-size:16px}.kp button.btn{background:#14365d;color:#fff;font-size:18px}
 table.fit{width:100%;table-layout:fixed;font-size:12px}table.fit th,table.fit td{text-align:center;padding:4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.fit .nm{text-align:left}table.fit button{min-height:44px;font-size:12px;padding:2px 0;width:100%}td.over,th.over{background:#fde2e1}td.win{background:#d4f5dc;color:#15642f}td.loss{background:#fde2e1;color:#c0262d}.win{color:#15642f}.loss{color:#c0262d}.wk{display:flex;gap:6px;align-items:center;margin:6px 0}.wk b{flex:1;text-align:center;font-size:14px}
 main .seg button{background:#e6ebf2;color:#14365d;border:1px solid #d5dbe6}main .seg button.on{background:#14365d;color:#fff}
@@ -2088,7 +2088,7 @@ function enforceAccess(){
 const LOGIN_SITES=[["MSPWE","MSPWE (Holiday Inn Express Golden Valley)"],["MSPAM","MSPAM (Hampton Inn & Suites Airport/MOA)"],["MSPMS","MSPMS (SpringHill Suites Airport/MOA)"],["CORP","JR Corporate"]];
 const LAST_SITE="jrportal_last_hotel";
 const LAST_PERSON="jrportal_last_person";
-let loginSite="",loginQ="",loginUid="",loginPin="",loginErr="",loginBoot=false,loginPinShow=false;
+let loginSite="",loginQ="",loginUid="",loginPin="",loginErr="",loginBoot=false,loginPinShow=false,signInBusy=false;
 let loginHits=[],loginSearchNote="",loginSearchGen=0,loginFallback=null,nameTimer=0,prefMsg="";
 let setPinMode="",setPinA="",setPinB="",teamUid="",resetReveal=null;
 function urlSite(){
@@ -2169,7 +2169,7 @@ function nameListHtml(){
 }
 function loginNameHtml(pinFace){
   if(!loginSite)return `<p class="hotel-empty">Choose a hotel to see its staff.</p>`;
-  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div><div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div><div class="kp" aria-label="PIN keypad">${["1","2","3","4","5","6","7","8","9"].map(n=>`<button type="button" onclick="pinKey('${n}')">${n}</button>`).join("")}<button type="button" class="wide" onclick="pinKey('b')" aria-label="Delete">⌫</button><button type="button" onclick="pinKey('0')">0</button><button type="button" class="wide" onclick="pinKey('c')" aria-label="Clear">Clear</button><button type="button" class="btn login-go" onclick="signIn()">Sign in</button></div><p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
+  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div><div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div>${pinPadHtml("Sign in","go")}<p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
 }
 let loginModeChoice="";
 function bothLang(en,es){
@@ -2311,6 +2311,36 @@ async function ensureRoster(signedIn){
   if(authMode!=="live"||!USE_SUPABASE)return;
   try{absorbRoster(await loadLiveDirectory(),signedIn)}catch(e){absorbRoster([],signedIn)}
 }
+I18N.es["Signing in…"]="Entrando…";
+function pinRun(key){
+  const find=document.getElementById("loginFind");
+  if(find&&document.activeElement===find)find.blur();
+  if(key==="go"){signIn();return}
+  if(key==="save"){submitNewPin();return}
+  pinKey(key);
+}
+function pinPress(e, key){
+  if(!e)return;
+  if(e.type==="pointerdown"){
+    if(e.button!=null&&e.button!==0)return;
+    if(e.cancelable)e.preventDefault();
+    const el=e.currentTarget;
+    if(el){el._pinDown=1;setTimeout(function(){el._pinDown=0},700)}
+    pinRun(key);
+    return;
+  }
+  if(e.currentTarget&&e.currentTarget._pinDown)return;
+  pinRun(key);
+}
+function pinBtn(key, label, extra){
+  const shown=label==null?key:label;
+  return `<button type="button" ${extra||""} onpointerdown="pinPress(event,'${key}')" onclick="pinPress(event,'${key}')">${shown}</button>`;
+}
+function pinPadHtml(goLabel, goKey){
+  const nums=["1","2","3","4","5","6","7","8","9"].map(n=>pinBtn(n)).join("");
+  const goAttr=goKey==="go"?'class="btn login-go"':'class="btn" style="grid-column:1 / -1;min-height:64px;font-size:18px"';
+  return `<div class="kp" aria-label="PIN keypad">${nums}${pinBtn("b","⌫",'class="wide" aria-label="Delete"')}${pinBtn("0")}${pinBtn("c","Clear",'class="wide" aria-label="Clear"')}${pinBtn(goKey,goLabel,goAttr)}</div>`;
+}
 function pinKey(k){
   const buf=pinTarget();
   if(k==="c")buf.set("");
@@ -2336,12 +2366,23 @@ function enterApp(u){
   S.uid=u.id;S.hotel=HotelScope.assignedHotel(u.role, u.hotel, S.hotel);S.role=(u.role=="Above Property"||u.role=="GM"||u.role=="AGM")?"GM":u.role;S.tab="home";
   loginPin="";loginErr="";loginUid="";applyUserLanguage(u);applyUserMore(u);
 }
+function paintSigningIn(){
+  const b=document.querySelector(".login-go");
+  if(!b)return;
+  b.disabled=true;
+  b.setAttribute("aria-busy","true");
+  b.textContent=t("Signing in…");
+}
 async function signIn(){
+  if(signInBusy)return;
   const u=loginPerson(loginUid);
   const mode=loginMode();
   const siteOk=!!u&&u.active!==false&&((window.HQNames&&HQNames.inSignInScope(u,loginSite,mode))||(window.HQAuth&&HQAuth.listedForSite(u,loginSite,mode)));
   if(!u||!siteOk){loginErr="Select your name, then enter the PIN.";loginPin="";renderLogin();return}
   if(!window.HQAuth||!HQAuth.isPin(loginPin)){loginErr="Enter the 4 to 6 digit PIN.";loginPin="";renderLogin();return}
+  signInBusy=true;
+  paintSigningIn();
+  try{
   if(authMode==="live"){
     if(!USE_SUPABASE||!window.HQAuth.allowsNetwork("live")){loginErr="Could not reach sign-in.";loginPin="";renderLogin();return}
     try{
@@ -2374,6 +2415,7 @@ async function signIn(){
   }
   st.fails=0;st.lockedUntil=0;
   enterApp(u);save();render();
+  } finally { signInBusy=false; }
 }
 function clearSessionChrome(){
   ["welcome","uxSheet","uxTour","ptsToast","hhqFocus","opsBtn","opsMount","uxHelpBtn","hhqFabs"].forEach(function(id){const el=document.getElementById(id);if(!el)return;if(id==="hhqFabs"){const ask=document.getElementById("askHqBtn");if(ask&&ask.parentNode===el)document.body.appendChild(ask)}el.remove()});
@@ -2411,7 +2453,7 @@ function renderSetPin(){
   $("hdr").hidden=true;$("hpanel").hidden=true;$("nav").innerHTML="";
   document.body.style.paddingBottom="16px";
   const step=setPinMode==="confirm"?"Confirm the new PIN":"Enter a new PIN";
-  $("app").innerHTML=trHtml(`<div class="card login">${langSwitch()}<img src="hotelhq-wordmark.svg" alt="HotelHQ" style="display:block;height:40px;margin:6px 0"><h2>Set a new PIN</h2><p>This temporary PIN only works once. Choose a new 4 to 6 digit PIN.</p><p class="step">${step}</p><div class="dots" id="pinDots" aria-label="PIN">${(setPinMode==="confirm"?setPinB:setPinA)?"•".repeat((setPinMode==="confirm"?setPinB:setPinA).length):"••••••"}</div><div class="kp" aria-label="PIN keypad">${["1","2","3","4","5","6","7","8","9"].map(n=>`<button type="button" onclick="pinKey('${n}')">${n}</button>`).join("")}<button type="button" class="wide" onclick="pinKey('b')" aria-label="Delete">⌫</button><button type="button" onclick="pinKey('0')">0</button><button type="button" class="wide" onclick="pinKey('c')" aria-label="Clear">Clear</button><button type="button" class="btn" style="grid-column:1 / -1;min-height:64px;font-size:18px" onclick="submitNewPin()">Save</button></div><p id="loginErr" class="bad">${escH(loginErr)}</p><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button></div>`);
+  $("app").innerHTML=trHtml(`<div class="card login">${langSwitch()}<img src="hotelhq-wordmark.svg" alt="HotelHQ" style="display:block;height:40px;margin:6px 0"><h2>Set a new PIN</h2><p>This temporary PIN only works once. Choose a new 4 to 6 digit PIN.</p><p class="step">${step}</p><div class="dots" id="pinDots" aria-label="PIN">${(setPinMode==="confirm"?setPinB:setPinA)?"•".repeat((setPinMode==="confirm"?setPinB:setPinA).length):"••••••"}</div>${pinPadHtml("Save","save")}<p id="loginErr" class="bad">${escH(loginErr)}</p><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button></div>`);
 }
 async function submitNewPin(){
   const u=meUser();if(!u){renderLogin();return}
