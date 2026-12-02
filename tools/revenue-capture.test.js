@@ -329,7 +329,7 @@ test("the migration is insert-only and does not rewrite the feature check", () =
   assert.match(html, /revenue-capture\.js/);
   assert.ok(html.indexOf('src="guest-messages.js"') < html.indexOf('src="revenue-capture.js"'));
   assert.match(sw, /\.\/revenue-capture\.js/);
-  assert.match(sw, /hotelhq-static-v1/);
+  assert.match(sw, /hotelhq-static-v2/);
   assert.match(home, /RevenueCapture\.homeHtml/);
   assert.match(home, /function placeCapture/);
   assert.match(home, /#hhqToday/);

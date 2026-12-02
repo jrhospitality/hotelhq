@@ -112,7 +112,7 @@ test("service worker keeps push and never caches personal API data", () => {
   assert.equal(mode("https://jrhospitality.github.io/hotelhq/daily-labor.js"), "static");
   assert.equal(mode("https://jrhospitality.github.io/hotelhq/readability.css"), "static");
   assert.equal(mode("https://jrhospitality.github.io/hotelhq/icon-192.png"), "static");
-  assert.equal(context.CACHE_VERSION, "hotelhq-static-v1");
+  assert.equal(context.CACHE_VERSION, "hotelhq-static-v2");
   assert.ok(context.PRECACHE.includes("./offline.html"));
   assert.equal(context.PRECACHE.includes("./index.html"), false);
   assert.equal(context.PRECACHE.includes("./data/labor.json"), false);

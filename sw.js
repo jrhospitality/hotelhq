@@ -5,7 +5,7 @@
    network-first in a versioned cache so a new deploy shows up while online.
    A failed navigation opens offline.html. Push still opens /hotelhq/, and it
    will not navigate a demo window. Bump CACHE_VERSION when these rules change. */
-var CACHE_VERSION = "hotelhq-static-v1";
+var CACHE_VERSION = "hotelhq-static-v2";
 var PRECACHE = [
   "./offline.html",
   "./icon-192.png",
@@ -48,6 +48,8 @@ var STATIC = [
   "./meetings.js",
   "./meetings-live.js",
   "./labor-standards.js",
+  "./labor-plan.js",
+  "./schedule-hq.js",
   "./ihg-inspect.js",
   "./retail-market.js",
   "./mspwe-checklists.js",

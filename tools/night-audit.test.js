@@ -222,7 +222,7 @@ test("live mode reads a HotelKey feed and keeps the sample check-in in demo", ()
   const src = fs.readFileSync(path.join(root, "night-audit.js"), "utf8");
   assert.match(html, /night-audit\.js/);
   assert.match(sw, /night-audit\.js/);
-  assert.match(sw, /hotelhq-static-v1/);
+  assert.match(sw, /hotelhq-static-v2/);
   assert.match(home, /NightAudit\.homeHtml/);
   assert.match(src, /function homeHtml\(opts\)/);
   assert.match(src, /homeActor\(currentActor\(\), opts\)/);
