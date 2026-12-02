@@ -151,6 +151,23 @@ const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{
   "qotd_team_summary": { roles: ["gm", "agm"], build: (id) => qotdSummaryEvent(id) },
   "labor_daily_created": { roles: ["gm", "agm"], build: (id) => laborDailyEvent(id, "created") },
   "labor_daily_overdue": { roles: ["gm", "agm"], build: (id) => laborDailyEvent(id, "overdue") },
+  "schedule_published": {
+    roles: ["gm", "agm"],
+    build: async (id) => {
+      const { data: n } = await db.from("notifications").select("hotel_id,payload").eq("id", id).maybeSingle();
+      const payload = (n?.payload || {}) as { week?: string; changed?: boolean; user_ids?: string[] };
+      const week = payload.week || "";
+      const changed = !!payload.changed;
+      return {
+        extra: Array.isArray(payload.user_ids) ? payload.user_ids : [],
+        url: `${PORTAL}#sched`,
+        text: (l: L) => ({
+          title: `${changed ? (l === "es" ? "Horario cambiado" : "Schedule changed") : (l === "es" ? "Horario publicado" : "Schedule published")} - ${n?.hotel_id ?? ""}`,
+          body: week,
+        }),
+      };
+    },
+  },
   "labor_over_schedule": {
     roles: ["above_property", "gm", "agm"],
     build: async (id) => {
@@ -324,7 +341,7 @@ Deno.serve(async (req) => {
     const ev = EVENTS[n.event];
     if (!ev) { await log({ status: "unknown_event" }); return new Response("ok"); }
     if (n.acknowledged_at) return new Response("acked");
-    const c = await ev.build(n.record_id);
+    const c = await ev.build(n.record_id || n.id);
 
     let targets: any[];
     if (action === "initial") {
