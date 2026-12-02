@@ -393,8 +393,10 @@
       esc(week.rooms == null ? "—" : String(week.rooms)) + "</b><span>" + esc(tx(lang, "Rooms sold WTD", "Cuartos vendidos, semana")) +
       "</span></div><div><b class=\"dl-" + weekHeadline.tone + "\">" + esc(weekHeadline.text) + "</b><span>" +
       esc(tx(lang, "Win / loss WTD", "Semana a la fecha")) + "</span></div></div>";
+    var forecastPlan = (hotel === "MSPWE" && bundle.origin !== "example" && root.HHQLaborPlan && root.HHQLaborPlan.embedHtml)
+      ? root.HHQLaborPlan.embedHtml(date, lang) : "";
     if (!day || !day.loaded) {
-      return banner + kpis + "<p class=\"dl-missing\" data-empty=\"1\">" +
+      return banner + kpis + forecastPlan + "<p class=\"dl-missing\" data-empty=\"1\">" +
         esc(tx(lang, "No labor file for this day.", "No hay archivo de labor para este día.")) + "</p>";
     }
     var overall = "<section class=\"dl-sec\" data-group=\"overall\"><h3>" + esc(tx(lang, "Overall", "Total")) +
@@ -402,7 +404,7 @@
       hoursRow(tx(lang, "Daily total", "Total del día"), day.totals.actual, day.totals.plan, day.totals.scheduled) +
       "</table></div></section>";
     var hidden = "<p class=\"dl-note\">" + esc(tx(lang, "Maintenance and Prop Ops are not on this daily view.", "Mantenimiento y Prop Ops no aparecen en esta vista diaria.")) + "</p>";
-    return banner + kpis + hidden + overall +
+    return banner + kpis + forecastPlan + hidden + overall +
       sectionTable(tx(lang, "Front desk", "Recepción"), groupRows(day, "front_desk"), lang, tx(lang, "No front desk line.", "No hay línea de recepción.")) +
       housekeepingSection(day, lang) +
       sectionTable(tx(lang, "Other positions", "Otros puestos"), groupRows(day, "other"), lang, tx(lang, "No other positions.", "No hay otros puestos.")) +

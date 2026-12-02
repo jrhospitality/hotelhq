@@ -151,6 +151,20 @@ const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{
   "qotd_team_summary": { roles: ["gm", "agm"], build: (id) => qotdSummaryEvent(id) },
   "labor_daily_created": { roles: ["gm", "agm"], build: (id) => laborDailyEvent(id, "created") },
   "labor_daily_overdue": { roles: ["gm", "agm"], build: (id) => laborDailyEvent(id, "overdue") },
+  "labor_over_schedule": {
+    roles: ["above_property", "gm", "agm"],
+    build: async (id) => {
+      const { data: n } = await db.from("notifications").select("hotel_id,payload").eq("id", id).maybeSingle();
+      const p = (n?.payload || {}) as { position?: string; period?: string; available?: number; scheduled?: number; over?: number };
+      return {
+        url: `${PORTAL}#labor`,
+        text: (l: L) => ({
+          title: `${l === "es" ? "Sobre el plan" : "Over schedule"} - ${n?.hotel_id ?? ""}`,
+          body: [p.position, p.period, p.available != null && p.scheduled != null ? `${p.scheduled} / ${p.available}` : "", p.over != null ? `+${p.over}` : ""].filter(Boolean).join(" · "),
+        }),
+      };
+    },
+  },
   "hk.rush_room": {
     roles: ["hk_lead"],
     build: async (id) => {

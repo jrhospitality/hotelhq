@@ -3189,6 +3189,11 @@ function hePublished(wk){
 }
 function planKnown(){return exampleMode()||!!remoteLabor}
 function hePlan(pos,di){
+  if(S.hotel==="MSPWE"&&window.HHQLaborPlan&&HHQLaborPlan.scheduleHours){
+    const got=HHQLaborPlan.scheduleHours("MSPWE",pos,ymd(weekDates(S.wk||0)[di]));
+    if(got&&got.calculated)return got.hours;
+    return null;
+  }
   if(!planKnown())return null;
   const row=(laborPlan.hours[heBucket(pos)]||{})[pos];
   return row?Number(row[di])||0:0;
@@ -3494,13 +3499,16 @@ function heBuilder(pager, days, wk){
   const flags=heFlags(people);
   const dayDates=days.map(ymd);
   const overDays=[];
-  const heads=cols.map(i=>{
-    const planRaw=planKnown()?positions.reduce((a,p)=>a+(hePlan(p,i)||0),0):null;
+    const heads=cols.map(i=>{
+    const plans=positions.map(p=>hePlan(p,i));
+    const planRaw=plans.some(n=>n==null)?null:plans.reduce((a,n)=>a+n,0);
     const plan=planRaw==null?0:planRaw;
     const sched=heDaySched(positions, dayDates[i]);
     const over=planRaw!=null&&sched-plan>0.05;
     if(over) overDays.push(i);
-    const pv=planRaw==null?`<span class="pv"><span class="raw">${escH(fmtH(sched))}</span></span>`:`<span class="pv ${over?"loss":"win"}"><span class="raw">${escH(fmtH(sched)+"/"+fmtH(plan))}</span></span>`;
+    const planTxt=planRaw==null?"—":fmtH(plan);
+    const showAvailable=planRaw!=null||(S.hotel==="MSPWE"&&plans.some(n=>n==null));
+    const pv=showAvailable?`<span class="pv ${planRaw==null?"":(over?"loss":"win")}"><span class="raw">${escH(fmtH(sched)+"/"+planTxt)}</span></span>`:`<span class="pv"><span class="raw">${escH(fmtH(sched))}</span></span>`;
     return `<div class="heday"><span class="raw">${escH(dowShort(i)+" "+days[i].getDate())}</span>${pv}</div>`;
   }).join("");
   let body="";
@@ -6006,6 +6014,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="shift-home.js"></script>
 <script src="fd-daily-briefing.js"></script>
 <script src="labor-standards.js"></script>
+<script src="labor-plan.js"></script>
 <script src="ihg-inspect.js"></script>
 <script src="expected-done.js"></script>
 <script src="avatars.js"></script>

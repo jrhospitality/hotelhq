@@ -509,7 +509,11 @@
         var past = hist.length > 1 ? "<details><summary>" + esc(L("History", "Historial")) + " (" + hist.length + ")</summary>" + hist.map(function (entry) {
           return "<p><small>" + esc(dates(entry)) + "</small> " + esc(summary(entry)) + "</p>";
         }).join("") + "</details>" : "";
-        return "<div class=\"ls-pos" + (live.length ? "" : " ls-empty") + "\"><div><b>" + esc(L(item.en, item.es)) + "</b><small>" + esc(summaryLive(live)) + "</small></div><div><small>" + esc(L("Effective", "Vigente")) + "</small><b>" + esc(datesLive(live)) + "</b></div>" + edit + past + "</div>";
+        var planLine = "";
+        try {
+          if (hotel === "MSPWE" && root.HHQLaborPlan && HHQLaborPlan.positionLine) planLine = "<div>" + HHQLaborPlan.positionLine(item.id, day) + "</div>";
+        } catch (e) { planLine = ""; }
+        return "<div class=\"ls-pos" + (live.length ? "" : " ls-empty") + "\"><div><b>" + esc(L(item.en, item.es)) + "</b><small>" + esc(summaryLive(live)) + "</small></div><div><small>" + esc(L("Effective", "Vigente")) + "</small><b>" + esc(datesLive(live)) + "</b></div>" + planLine + edit + past + "</div>";
       }).join("");
       return "<section class=\"card ls-dept\"><h3>" + esc(L(group.en, group.es)) + "</h3>" + lines + "</section>";
     }).join("");
