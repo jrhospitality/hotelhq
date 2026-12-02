@@ -36,9 +36,34 @@ test("leads and corporate can pick housekeepers, front desk cannot", () => {
   assert.equal(board.canManage("JR Corporate"), true);
   assert.equal(board.canManage("Front Desk"), false);
   assert.equal(board.canManage("Housekeeper"), false);
+  assert.equal(board.canManage("Laundry Attendant"), false);
   assert.equal(hhq.can("Housekeeping", "board.hk"), true);
+  assert.equal(hhq.can("hk_lead", "board.hk"), true);
+  assert.equal(hhq.can("GM", "board.hk"), true);
+  assert.equal(hhq.can("AGM", "board.hk"), true);
   assert.equal(hhq.can("Executive Housekeeper", "board.hk"), true);
+  assert.equal(hhq.can("Housekeeper", "board.hk"), false);
   assert.equal(hhq.can("Front Desk", "board.hk"), false);
+});
+
+test("a hotel grant opens the board for that person only", () => {
+  const granted = { role: "Housekeeper", hotel: "MSPWE", hkBoardHotels: ["MSPWE"] };
+  const other = { role: "Housekeeper", hotel: "MSPWE", hkBoardHotels: [] };
+  assert.equal(board.canManage("Housekeeper", granted), true);
+  assert.equal(board.grantAt(granted), true);
+  assert.equal(board.canManage("Housekeeper", other), false);
+  assert.equal(board.canManage("Housekeeper", { role: "Housekeeper", hotel: "MSPWE" }), false);
+  assert.equal(board.canManage("Laundry Attendant", { role: "Laundry Attendant", hotel: "MSPWE", hkBoardHotels: [] }), false);
+  assert.equal(board.canManage("Housekeeper", { role: "Housekeeper", hotel: "MSPAM", hkBoardHotels: ["MSPWE"] }), false);
+  assert.equal(board.canManage("Housekeeper", { role: "Housekeeper", hotel: "MSPMS", hkBoardHotels: ["MSPWE"] }), false);
+  assert.equal(board.canManage("GM", { role: "GM", hotel: "MSPWE" }), true);
+  assert.equal(board.canManage("AGM", { role: "AGM", hotel: "MSPWE" }), true);
+  assert.equal(board.canManage("Housekeeping", { role: "Housekeeping", hotel: "MSPWE" }), true);
+  assert.deepEqual(board.withBoardNav(["home", "myrooms", "check"], "Housekeeper", granted), ["home", "myrooms", "rooms", "check"]);
+  assert.deepEqual(board.withBoardNav(["home", "myrooms", "check"], "Housekeeper", other), ["home", "myrooms", "check"]);
+  assert.deepEqual(board.withBoardNav(["home", "sched"], "Housekeeper", { role: "Housekeeper", hotel: "MSPAM", hkBoardHotels: ["MSPWE"] }), ["home", "sched"]);
+  assert.deepEqual(board.withBoardNav(["home", "rooms"], "Housekeeping", { role: "Housekeeping", hotel: "MSPWE" }), ["home", "rooms"]);
+  assert.deepEqual(board.withBoardNav(["home", "notes"], "Front Desk", granted), ["home", "notes"]);
 });
 
 test("the hotel list is housekeepers plus the lead, and on-shift people start selected", () => {
@@ -144,8 +169,46 @@ test("migration is additive, the script is wired, and example names stay example
   const guides = read("help-guides.js");
   assert.match(guides, /Housekeepers today/);
   assert.match(guides, /Auto-assign dirty rooms/);
-  const blob = sql + read("hk-board.js");
+  const blob = sql + read("hk-board.js") + read("supabase/migrations/20261201_hk_board_grants.sql");
   assert.doesNotMatch(blob, /@gmail/i);
   assert.doesNotMatch(blob, /\bSSN\b|\bpassport\b/i);
   assert.doesNotMatch(blob, /\bLarry\b|\bChris\b|\bJay\b/);
+});
+
+test("a board grant is additive and does not widen other hotels or roles", () => {
+  const sql = read("supabase/migrations/20261201_hk_board_grants.sql");
+  const access = read("supabase/migrations/20261101_hotel_isolation.sql");
+  assert.match(sql, /create table if not exists public\.hk_board_grants/);
+  assert.match(sql, /enable row level security/);
+  assert.match(sql, /user_id = \(select auth\.uid\(\)\)/);
+  assert.match(sql, /private\.is_above\(\)/);
+  assert.match(sql, /private\.is_mgr_of\(h\)/);
+  assert.match(sql, /'hk_lead'::public\.app_role/);
+  assert.match(sql, /private\.hk_board_granted\(h\)/);
+  assert.match(sql, /hk_board_pools_insert/);
+  assert.match(sql, /hk_board_pools_update/);
+  assert.match(sql, /hk_reassignments_insert/);
+  assert.match(sql, /grant select on table public\.hk_board_grants to authenticated/);
+  assert.match(sql, /hotel_id = 'MSPWE'/);
+  assert.match(sql, /'housekeeper'::public\.app_role/);
+  assert.match(sql, /p\.active is true/);
+  assert.match(sql, /on conflict \(user_id, hotel_id\) do nothing/);
+  assert.doesNotMatch(sql, /MSPAM|MSPMS/);
+  assert.doesNotMatch(sql, /grant insert|grant update|grant delete/i);
+  assert.doesNotMatch(sql, /update\s+public\.profiles/i);
+  assert.doesNotMatch(sql, /drop table/i);
+  assert.doesNotMatch(sql, /drop column/i);
+  assert.doesNotMatch(sql, /pin\s*=/i);
+  assert.doesNotMatch(sql, /he_employee/i);
+  assert.doesNotMatch(sql, /@/);
+  const ids = sql.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || [];
+  assert.equal(ids.length, 1);
+  assert.match(access, /private\.is_mgr_of\(h\)/);
+  assert.match(access, /private\.my_hotel\(\) = h and private\.my_dept\(\) = d/);
+  const html = read("index.html");
+  assert.match(html, /function hkBoardOpen\(/);
+  assert.match(html, /hkBoardOpen\(\)\?roomAssignCard\(\)/);
+  const guides = read("help-guides.js");
+  assert.match(guides, /granted that person board access/);
+  assert.match(guides, /le concedió acceso al tablero/);
 });

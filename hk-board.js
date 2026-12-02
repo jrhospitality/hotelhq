@@ -22,6 +22,8 @@
   var fetchTimer = 0;
   var selectedRooms = {};
   var picked = null;
+  var grantHotels = [];
+  var grantTicket = 0;
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -34,13 +36,40 @@
   }
   function L(en, es, lang) { return langNow(lang) === "es" ? es : en; }
   function hotelOk(hotel) { return HOTELS.indexOf(hotel) >= 0; }
-  function canManage(role) {
-    if (root.HHQ && typeof HHQ.can === "function") return !!HHQ.can(role, "board.hk");
-    var r = String(role || "");
-    return r === "Housekeeping" || r === "hk_lead" || r === "HK Lead"
-      || r === "Exec Housekeeper" || r === "Executive Housekeeper"
-      || r === "GM" || r === "AGM" || r === "Above Property" || r === "JR Corporate"
-      || r === "gm" || r === "agm" || r === "above_property" || r === "corporate";
+  function listedHotels(actor) {
+    if (actor && Array.isArray(actor.hkBoardHotels)) return actor.hkBoardHotels;
+    if (actor && Array.isArray(actor.hk_board_hotels)) return actor.hk_board_hotels;
+    return grantHotels;
+  }
+  function grantAt(actor) {
+    var hotel = actor && (actor.hotel || actor.hotel_id) || "";
+    if (!hotel) return false;
+    return listedHotels(actor).indexOf(hotel) >= 0;
+  }
+  function canManage(role, actor) {
+    var allowed = false;
+    if (root.HHQ && typeof HHQ.can === "function") allowed = !!HHQ.can(role, "board.hk");
+    else {
+      var r = String(role || "");
+      allowed = r === "Housekeeping" || r === "hk_lead" || r === "HK Lead"
+        || r === "Exec Housekeeper" || r === "Executive Housekeeper"
+        || r === "GM" || r === "AGM" || r === "Above Property" || r === "JR Corporate"
+        || r === "gm" || r === "agm" || r === "above_property" || r === "corporate";
+    }
+    if (allowed) return true;
+    if (!actor) return false;
+    if (actor.role && String(actor.role) !== String(role || "")) return false;
+    return grantAt(actor);
+  }
+  function withBoardNav(ids, role, actor) {
+    var list = (ids || []).slice();
+    if (!grantAt(actor)) return list;
+    if (!actor || !actor.role || String(role || "") !== String(actor.role)) return list;
+    if (list.indexOf("rooms") >= 0) return list;
+    var at = list.indexOf("myrooms");
+    if (at >= 0) list.splice(at + 1, 0, "rooms");
+    else list.push("rooms");
+    return list;
   }
   function isHousekeeper(person) {
     if (!person) return false;
@@ -262,6 +291,8 @@
 
   var api = {
     canManage: canManage,
+    grantAt: grantAt,
+    withBoardNav: withBoardNav,
     isHousekeeper: isHousekeeper,
     housekeepersAt: housekeepersAt,
     onShiftPeople: onShiftPeople,
@@ -304,7 +335,15 @@
       }
     } catch (e3) {}
     try { if (!name && typeof cw === "function") name = cw(); } catch (e4) {}
-    return { role: role, hotel: hotel, name: name, id: id, user_id: id };
+    var hotels = grantHotels.slice();
+    try {
+      if (typeof meUser === "function") {
+        var mine = meUser() || {};
+        if (Array.isArray(mine.hkBoardHotels)) hotels = mine.hkBoardHotels.slice();
+        else if (Array.isArray(mine.hk_board_hotels)) hotels = mine.hk_board_hotels.slice();
+      }
+    } catch (e5) {}
+    return { role: role, hotel: hotel, name: name, id: id, user_id: id, hkBoardHotels: hotels };
   }
   function staffList(hotel) {
     var people = [];
@@ -503,7 +542,7 @@
   };
   api.togglePerson = function (key) {
     var actor = actorNow();
-    if (!canManage(actor.role)) return;
+    if (!canManage(actor.role, actor)) return;
     var date = chicagoYmd();
     var people = staffList(actor.hotel);
     var onShift = onShiftPeople(people, shiftList());
@@ -513,7 +552,7 @@
   };
   api.assignTo = function (key) {
     var actor = actorNow();
-    if (!canManage(actor.role)) return;
+    if (!canManage(actor.role, actor)) return;
     var numbers = selectedRoomNumbers();
     if (!numbers.length) {
       api.togglePerson(key);
@@ -559,7 +598,7 @@
   }
   function sectionHtml(lang) {
     var actor = actorNow();
-    if (!canManage(actor.role)) return "";
+    if (!canManage(actor.role, actor)) return "";
     if (!demoUi()) loadLive(actor.hotel, chicagoYmd(), false);
     var state = peopleState(actor.hotel, chicagoYmd());
     var rooms = roomsNow();
@@ -599,7 +638,8 @@
       });
   }
   function enhanceBoard(html, room) {
-    if (!html || !room || !canManage(actorNow().role)) return html;
+    var actor = actorNow();
+    if (!html || !room || !canManage(actor.role, actor)) return html;
     var on = selectedRooms[String(room.n)] ? " checked" : "";
     return "<label class=\"hkb-pick hkb-board-pick\"><input type=\"checkbox\" " + on + " onchange=\"HHQHkBoard.toggleRoom(" + room.n + ")\" aria-label=\"" + esc(L("Select room", "Elegir cuarto")) + " " + room.n + "\"></label>" + html;
   }
@@ -681,6 +721,48 @@
       };
       boardCard._hhqHkBoard = true;
     }
+    if (typeof root.navFor === "function" && !root.navFor._hhqHkBoard) {
+      var prevNav = root.navFor;
+      root.navFor = function (role) {
+        return withBoardNav(prevNav.apply(this, arguments) || [], role, actorNow());
+      };
+      root.navFor._hhqHkBoard = true;
+    }
+    if (typeof root.tilesFor === "function" && !root.tilesFor._hhqHkBoard) {
+      var prevTiles = root.tilesFor;
+      root.tilesFor = function (role) {
+        return withBoardNav(prevTiles.apply(this, arguments) || [], role, actorNow());
+      };
+      root.tilesFor._hhqHkBoard = true;
+    }
+    if (typeof applySessionProfile === "function" && !applySessionProfile._hhqHkBoard) {
+      var prevProfile = applySessionProfile;
+      applySessionProfile = async function () {
+        var out = await prevProfile.apply(this, arguments);
+        try { loadGrants(); } catch (e) {}
+        return out;
+      };
+      applySessionProfile._hhqHkBoard = true;
+    }
+    try { loadGrants(); } catch (e2) {}
+  }
+  function loadGrants() {
+    if (demoUi()) return;
+    var client = null;
+    try { client = (typeof sb !== "undefined" && sb) || root.sb; } catch (e) { client = root.sb; }
+    if (!client || typeof client.from !== "function") return;
+    var ticket = ++grantTicket;
+    Promise.resolve(client.from("hk_board_grants").select("hotel_id").eq("active", true)).then(function (res) {
+      if (ticket !== grantTicket) return;
+      if (!res || res.error || !Array.isArray(res.data)) return;
+      var next = [];
+      res.data.forEach(function (row) {
+        var hotel = row && row.hotel_id;
+        if (hotelOk(hotel) && next.indexOf(hotel) < 0) next.push(hotel);
+      });
+      grantHotels = next;
+      try { if (typeof render === "function") render(); } catch (e2) {}
+    }, function () {});
   }
 
   root.HHQHkBoard = api;
