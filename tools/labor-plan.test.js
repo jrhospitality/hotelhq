@@ -101,7 +101,8 @@ test("Golden Valley plan uses the Lighthouse forecast, not a flat 8 and not 0.36
   assert.equal(day.occupancy.inUse, "lighthouse");
   assert.equal(day.occupancy.rooms, 76);
   assert.equal(day.prior.rooms, 10);
-  assert.equal(by.fd_clerk.hours, 18.28);
+  assert.equal(by.fd_clerk.hours, 24);
+  assert.equal(by.fd_clerk.temporary, true);
   assert.equal(by.breakfast.hours, 5.5);
   assert.equal(by.hskp_houseman.hours, 10 * 5 / 60);
   assert.equal(by.hskp_sup.hours, 10 * 5 / 60);
@@ -119,7 +120,7 @@ test("Golden Valley plan uses the Lighthouse forecast, not a flat 8 and not 0.36
   assert.notEqual(by.room_att.hours, 10 * 0.36);
   assert.notEqual(by.fd_clerk.hours, 8);
   assert.equal(plan.scheduleFrom(state(), "Housekeeper", "2026-12-01").hours, Math.round((2 * 0.5 + 2 * 0.25 + 4.5 * 35 / 60) * 100) / 100);
-  assert.equal(plan.scheduleFrom(state(), "Front Desk", "2026-12-01").hours, 18.28);
+  assert.equal(plan.scheduleFrom(state(), "Front Desk", "2026-12-01").hours, 24);
   assert.equal(plan.scheduleFrom(state(), "HK Lead", "2026-12-01").hours, Math.round((10 * 5 / 60) * 100) / 100);
 });
 
@@ -133,8 +134,18 @@ test("a higher forecast band changes front desk and breakfast hours", () => {
   const day = plan.dayPlan(high, "2026-12-01");
   const by = {};
   day.positions.forEach((p) => { by[p.id] = p; });
-  assert.equal(by.fd_clerk.hours, 22.28);
+  assert.equal(by.fd_clerk.hours, 24);
   assert.equal(by.breakfast.hours, 8.5);
+  const after = state({
+    forecast: [
+      { date: "2026-12-31", rooms: 100, updatedAt: FRESH, provider: "lighthouse", source: "forecast" },
+      { date: "2027-01-01", rooms: 100, updatedAt: FRESH, provider: "lighthouse", source: "forecast" }
+    ]
+  });
+  assert.equal(plan.dayPlan(after, "2026-12-31").positions.find((p) => p.id === "fd_clerk").hours, 24);
+  const january = plan.dayPlan(after, "2027-01-01").positions.find((p) => p.id === "fd_clerk");
+  assert.equal(january.hours, 22.28);
+  assert.equal(january.temporary, undefined);
 });
 
 test("an override replaces the rooms used and keeps the original Lighthouse value", () => {
@@ -144,7 +155,12 @@ test("an override replaces the rooms used and keeps the original Lighthouse valu
   assert.equal(day.occupancy.override, 100);
   assert.equal(day.occupancy.inUse, "override");
   const fd = day.positions.find((p) => p.id === "fd_clerk");
-  assert.equal(fd.hours, 22.28);
+  assert.equal(fd.hours, 24);
+  const later = state({
+    forecast: [{ date: "2027-01-01", rooms: 76, updatedAt: FRESH, provider: "lighthouse", source: "forecast" }],
+    overrides: { "2027-01-01": 100 }
+  });
+  assert.equal(plan.dayPlan(later, "2027-01-01").positions.find((p) => p.id === "fd_clerk").hours, 22.28);
   assert.equal(day.prior.inUse, "lighthouse");
   assert.equal(day.prior.rooms, 10);
 });
@@ -159,13 +175,22 @@ test("a date without a current Lighthouse row cannot calculate variable hours", 
   assert.equal(day.occupancy.rooms, null);
   const fd = day.positions.find((p) => p.id === "fd_clerk");
   const agm = day.positions.find((p) => p.id === "agm");
-  assert.equal(fd.calculated, false);
-  assert.equal(fd.reason, "stale");
+  const breakfast = day.positions.find((p) => p.id === "breakfast");
+  assert.equal(fd.calculated, true);
+  assert.equal(fd.hours, 24);
+  assert.equal(breakfast.calculated, false);
+  assert.equal(breakfast.reason, "missing");
   assert.equal(agm.calculated, true);
   assert.equal(agm.hours, 5.71);
   const missing = plan.dayPlan(state({ forecast: [] }), "2026-12-09");
   assert.equal(missing.occupancy.present, false);
-  assert.equal(missing.positions.find((p) => p.id === "fd_clerk").reason, "missing");
+  assert.equal(missing.positions.find((p) => p.id === "fd_clerk").hours, 24);
+  const january = state({
+    forecast: [{ date: "2027-01-08", rooms: 80, updatedAt: STALE, provider: "lighthouse", source: "forecast" }]
+  });
+  const later = plan.dayPlan(january, "2027-01-08").positions.find((p) => p.id === "fd_clerk");
+  assert.equal(later.calculated, false);
+  assert.equal(later.reason, "stale");
 });
 
 test("an override still calculates when the Lighthouse row is not current", () => {
@@ -176,7 +201,12 @@ test("an override still calculates when the Lighthouse row is not current", () =
   const day = plan.dayPlan(edited, "2026-12-08");
   assert.equal(day.occupancy.current, false);
   assert.equal(day.occupancy.inUse, "override");
-  assert.equal(day.positions.find((p) => p.id === "fd_clerk").hours, 18.28);
+  assert.equal(day.positions.find((p) => p.id === "fd_clerk").hours, 24);
+  const after = state({
+    forecast: [{ date: "2027-01-08", rooms: 80, updatedAt: STALE, provider: "lighthouse", source: "forecast" }],
+    overrides: { "2027-01-08": 50 }
+  });
+  assert.equal(plan.dayPlan(after, "2027-01-08").positions.find((p) => p.id === "fd_clerk").hours, 18.28);
 });
 
 test("deep cleans count as checkouts and a missing stayover count is not guessed", () => {
@@ -216,7 +246,7 @@ test("the week budget stays fixed for salaried roles and flexes the variable one
     forecast: forecast().concat([{ date: "2026-12-02", rooms: 76, updatedAt: FRESH, provider: "lighthouse", source: "forecast" }])
   });
   const report = plan.budget(ready, dates, {
-    scheduled: { "fd_clerk|2026-12-01": 20, "fd_clerk|2026-12-02": 10 },
+    scheduled: { "fd_clerk|2026-12-01": 25, "fd_clerk|2026-12-02": 10 },
     actual: { "fd_clerk|2026-12-01": 8 },
     source: "imported"
   });
@@ -224,14 +254,15 @@ test("the week budget stays fixed for salaried roles and flexes the variable one
   const weekAgm = report.week.find((row) => row.id === "agm");
   assert.equal(weekAgm.available, 11.42);
   assert.equal(weekAgm.fixed, true);
-  assert.equal(weekFd.available, 36.56);
-  assert.equal(weekFd.scheduled, 30);
+  assert.equal(weekFd.available, 48);
+  assert.equal(weekFd.scheduled, 35);
   assert.equal(weekFd.actual, 8);
-  assert.equal(weekFd.left, 6.56);
+  assert.equal(weekFd.left, 13);
   assert.equal(weekFd.over, false);
   const day = report.days[0].positions.find((row) => row.id === "fd_clerk");
+  assert.equal(day.available, 24);
   assert.equal(day.over, true);
-  assert.equal(day.hoursOver, 1.72);
+  assert.equal(day.hoursOver, 1);
   const flags = plan.overages(report);
   assert.equal(flags.some((row) => row.positionId === "fd_clerk" && row.period === "2026-12-01"), true);
   const first = plan.alertChanges({}, flags);
@@ -247,6 +278,23 @@ test("the week budget stays fixed for salaried roles and flexes the variable one
   assert.match(text.body, /Available/);
   assert.match(text.body, /Scheduled/);
   assert.match(text.body, /hours over/);
+});
+
+test("Front Desk is 24 hours a day through Dec 31 and AGM stays on its own line", () => {
+  const before = plan.dayPlan(state(), "2026-11-30").positions.find((p) => p.id === "fd_clerk");
+  assert.equal(before.hours, 18.28);
+  assert.equal(before.temporary, undefined);
+  const day = plan.dayPlan(state(), "2026-12-01");
+  const fd = day.positions.find((p) => p.id === "fd_clerk");
+  const agm = day.positions.find((p) => p.id === "agm");
+  assert.equal(fd.hours, 24);
+  assert.equal(fd.temporary, true);
+  assert.equal(agm.hours, 5.71);
+  assert.equal(agm.temporary, undefined);
+  assert.notEqual(fd.hours, 18.28 + agm.hours);
+  const src = fs.readFileSync(path.join(__dirname, "../labor-plan.js"), "utf8");
+  assert.match(src, /Temporary: 24 FD hrs\/day while AGM open, through Dec 31/);
+  assert.match(src, /from: "2026-12-01", through: "2026-12-31"/);
 });
 
 test("the schedule hook reads Golden Valley plan hours and the migration is review-only", () => {

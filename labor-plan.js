@@ -9,7 +9,9 @@
    (co_cleans + so_cleans + suite_cleans + deep_cleans) / occupied rooms.
    Deep cleans count as checkout cleans (30 min), not stayovers (15 min).
    Suite cleans use the stored suite minutes. Other positions use the stored standards
-   on forecast rooms sold. Hampton and SpringHill are not calculated here. */
+   on forecast rooms sold. Front Desk is a flat 24 hours per day from 2026-12-01
+   through 2026-12-31 while the AGM seat is open, then the forecast bands return.
+   AGM stays on its own fixed hours. Hampton and SpringHill are not calculated here. */
 (function (root) {
   "use strict";
 
@@ -30,6 +32,12 @@
   var BY_ID = {};
   Object.keys(NAMES).forEach(function (name) { BY_ID[NAMES[name].id] = name; });
   var ORDER = ["agm", "fd_clerk", "breakfast", "hskp_sup", "room_att", "hskp_houseman", "laundry", "maint_eng", "exec_hk"];
+  var FD_FLAT = { id: "fd_clerk", hours: 24, from: "2026-12-01", through: "2026-12-31" };
+  function frontDeskFlat(spec, date) {
+    if (!spec || spec.id !== FD_FLAT.id || !date) return null;
+    if (date < FD_FLAT.from || date > FD_FLAT.through) return null;
+    return FD_FLAT;
+  }
 
   function finite(value) {
     if (value == null || value === "") return null;
@@ -282,6 +290,15 @@
       out.hours = spec.hoursPerDay;
       out.rooms = null;
       out.reason = out.calculated ? "" : "standard";
+      return out;
+    }
+    var flat = frontDeskFlat(spec, date);
+    if (flat) {
+      out.calculated = true;
+      out.hours = flat.hours;
+      out.temporary = true;
+      out.through = flat.through;
+      out.reason = "";
       return out;
     }
     if (basisOcc.rooms == null) {
@@ -691,6 +708,9 @@
     if (!p.calculated) {
       return "<li data-pos=\"" + esc(p.id) + "\" data-calc=\"0\"><b>" + esc(name) + "</b> · " + esc(whenBasis) + " · " + esc(reasonText(p.reason)) + "</li>";
     }
+    if (p.temporary) {
+      return "<li data-pos=\"" + esc(p.id) + "\" data-temp=\"fd\"><b>" + esc(name) + "</b> · <b>" + esc(fmt(p.hours, 2)) + " " + esc(tx("hours", "horas")) + "</b> · " + esc(tx("Temporary: 24 FD hrs/day while AGM open, through Dec 31", "Temporal: 24 h de recepción al día mientras el AGM está vacante, hasta el 31 de dic.")) + "</li>";
+    }
     if (p.kind === "room_attendant") {
       var suiteBit = p.suiteMin == null ? "" : " + " + tx("suite", "suite") + " " + fmt(p.estSuite, 1) + " × " + fmt(p.suiteMin, 0) + " min";
       return "<li data-pos=\"room_att\"><b>" + esc(name) + "</b> · " + esc(whenBasis) + " · " + esc(fmt(p.rooms, 0)) + " " + esc(tx("rooms sold", "cuartos vendidos")) + " × " + esc(tx("clean ratio", "proporción")) + " = " + esc(fmt(p.estCleans, 1)) + " " + esc(tx("estimated cleans", "limpiezas estimadas")) + " · " + esc(tx("checkout, including deep cleans", "salida, incluidas las profundas")) + " " + esc(fmt(p.estCheckout, 1)) + " × " + esc(fmt(p.checkoutMin, 0)) + " min + " + esc(tx("stayover", "continuación")) + " " + esc(fmt(p.estStayover, 1)) + " × " + esc(fmt(p.stayoverMin, 0)) + " min" + esc(suiteBit) + " = <b>" + esc(fmt(p.hours, 2)) + " " + esc(tx("hours", "horas")) + "</b> · " + esc(tx("Estimate. Not a count of rooms cleaned today.", "Estimado. No es el conteo de cuartos limpiados hoy.")) + "</li>";
@@ -749,7 +769,7 @@
     if (typeof weekDates === "function") days = weekDates(weekOffset).map(function (d) { return ymd(d); });
     var body = days.map(function (date) { return dayHtml(dayPlan(cache.state, date), canEdit); }).join("");
     var note = canEdit ? "" : "<p>" + esc(tx("View only. GM, AGM, and JR Corporate can change the rooms sold used for this hotel.", "Solo lectura. El gerente, el gerente asistente y JR Corporativo pueden cambiar los cuartos vendidos de este hotel.")) + "</p>";
-    return intro + "<div class=\"lp-wk\"><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(-1)\">‹</button><b>" + esc(days[0] || "") + " – " + esc(days[6] || "") + "</b><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(1)\">›</button></div>" + budgetCard(days) + ratioHtml(cache.state.history) + body + note + auditHtml() + "</div>";
+    return intro + fdFlatNote(days) + "<div class=\"lp-wk\"><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(-1)\">‹</button><b>" + esc(days[0] || "") + " – " + esc(days[6] || "") + "</b><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(1)\">›</button></div>" + budgetCard(days) + ratioHtml(cache.state.history) + body + note + auditHtml() + "</div>";
   }
   function weekDatesNow() {
     if (typeof weekDates === "function") return weekDates(weekOffset).map(function (d) { return ymd(d); });
@@ -829,6 +849,11 @@
     }
     return budget(cache.state, dates, usage);
   }
+  function fdFlatNote(dates) {
+    var hit = (dates || []).some(function (date) { return date >= FD_FLAT.from && date <= FD_FLAT.through; });
+    if (!hit) return "";
+    return "<p data-fd-flat=\"1\"><b>" + esc(tx("Temporary: 24 FD hrs/day while AGM open, through Dec 31", "Temporal: 24 h de recepción al día mientras el AGM está vacante, hasta el 31 de dic.")) + "</b> " + esc(tx("AGM stays at its stored fixed hours. Those hours are not part of the 24.", "El AGM se queda en sus horas fijas guardadas. Esas horas no forman parte de las 24.")) + "</p>";
+  }
   function numCell(n) { return n == null ? "—" : fmt(n, 2); }
   function budgetSentence(report) {
     var total = report.weekTotal || {};
@@ -862,7 +887,7 @@
       var lines = day.positions.map(function (row) { return rowHtml(row, tx(row.en, row.es)); }).join("");
       return "<h3>" + esc(day.date) + "</h3><table class=\"lp-budget\"><thead>" + head + "</thead><tbody>" + lines + rowHtml(day.total, tx("Day total", "Total del día")) + "</tbody></table>";
     }).join("");
-    return "<section class=\"lp-budget-wrap\" id=\"lpBudget\"><h3>" + esc(tx("Hours available to schedule", "Horas disponibles para programar")) + "</h3><p id=\"lpBudgetSentence\"><b>" + esc(budgetSentence(report)) + "</b></p><table class=\"lp-budget\"><thead>" + head + "</thead><tbody>" + body + rowHtml(report.weekTotal, tx("Week", "Semana")) + "</tbody></table>" + days + "</section>";
+    return "<section class=\"lp-budget-wrap\" id=\"lpBudget\"><h3>" + esc(tx("Hours available to schedule", "Horas disponibles para programar")) + "</h3>" + fdFlatNote(report.dates) + "<p id=\"lpBudgetSentence\"><b>" + esc(budgetSentence(report)) + "</b></p><table class=\"lp-budget\"><thead>" + head + "</thead><tbody>" + body + rowHtml(report.weekTotal, tx("Week", "Semana")) + "</tbody></table>" + days + "</section>";
   }
   function corporateHtml(report) {
     var rows = overages(report);
@@ -934,6 +959,7 @@
     var hit = null;
     day.positions.forEach(function (p) { if (p.id === positionId) hit = p; });
     if (!hit) return "<small class=\"raw\">" + esc(tx("No stored standard is active for this date.", "No hay un estándar guardado vigente para esta fecha.")) + "</small>";
+    if (hit.temporary) return "<small class=\"raw\" data-temp=\"fd\">" + esc(tx("Plan " + date + ": " + fmt(hit.hours, 2) + " hours. Temporary: 24 FD hrs/day while AGM open, through Dec 31.", "Plan " + date + ": " + fmt(hit.hours, 2) + " horas. Temporal: 24 h de recepción al día mientras el AGM está vacante, hasta el 31 de dic.")) + "</small>";
     if (!hit.calculated) return "<small class=\"raw lp-miss\">" + esc(tx("Plan ", "Plan ") + date + ": " + reasonText(hit.reason)) + "</small>";
     return "<small class=\"raw\">" + esc(tx("Plan " + date + ": " + fmt(hit.hours, 2) + " hours from the Lighthouse forecast or an override.", "Plan " + date + ": " + fmt(hit.hours, 2) + " horas del pronóstico de Lighthouse o de un ajuste.")) + "</small>";
   };
