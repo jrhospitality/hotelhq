@@ -1,8 +1,13 @@
 // HotelHQ: email a saved sales lead to that hotel's sales manager.
 //
-// The app inserts the lead first. This function only sends mail. If sending
+// The app inserts the lead first. This function sends mail. If sending
 // fails, it marks the row failed and the screen says "Email not sent".
 // The lead is never deleted here.
+//
+// After that attempt, an MSPWE lead is appended to the Google Sheet tab
+// Leads. A Lead ID already in column A is left alone. Other hotels are not
+// written to the sheet. A sheet failure does not change email_status and
+// does not send the message again.
 //
 // Mail goes out through Gmail SMTP (smtp.gmail.com, port 465, TLS) with
 // denomailer. Jay sets these Supabase Edge Function secrets. Do not commit
@@ -12,9 +17,13 @@
 //   HOTELHQ_GMAIL_USER          Mailbox login. This is also the From address.
 //   HOTELHQ_GMAIL_APP_PASSWORD  Google app password for that mailbox.
 //                               It is not the normal mailbox password.
+//   HOTELHQ_GOOGLE_SERVICE_ACCOUNT_JSON
+//                               Service-account JSON for the sheet. Share
+//                               that account as an editor. Never commit it.
 //
 // Recipients are public.sales_lead_routes.emails for the lead's hotel.
 // Do not put a real address or a password in this public repo.
+// The spreadsheet id lives in sheet-row.mjs.
 //
 // Supabase already provides SUPABASE_URL plus either SUPABASE_SECRET_KEYS and
 // SUPABASE_PUBLISHABLE_KEYS, or the legacy SUPABASE_SERVICE_ROLE_KEY and
@@ -28,6 +37,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import {
+  leadSheetValues,
+  sheetAppendUrl,
+  sheetHasLead,
+  sheetHotel,
+  sheetReadUrl
+} from "./sheet-row.mjs";
 
 const HOTEL_NAME: Record<string, string> = {
   MSPWE: "MSPWE · HIE&S Golden Valley",
@@ -122,8 +138,119 @@ function textBody(lead: Record<string, unknown>): string {
   return rowsFor(lead).map(([label, value]) => `${label}: ${oneLine(value)}`).join("\n");
 }
 
+function b64url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function pemPkcs8(pem: string): ArrayBuffer {
+  const b64 = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function readServiceAccount(): { client_email: string; private_key: string } | null {
+  const raw = (Deno.env.get("HOTELHQ_GOOGLE_SERVICE_ACCOUNT_JSON") || "").trim();
+  if (!raw) return null;
+  let text = raw;
+  if (!text.startsWith("{")) {
+    try {
+      text = atob(text.replace(/\s+/g, ""));
+    } catch (_e) {
+      return null;
+    }
+  }
+  try {
+    const parsed = JSON.parse(text) as { client_email?: unknown; private_key?: unknown };
+    const email = oneLine(parsed.client_email);
+    let key = String(parsed.private_key || "");
+    if (key.includes("\\n")) key = key.replace(/\\n/g, "\n");
+    if (!email || !key.includes("BEGIN PRIVATE KEY")) return null;
+    return { client_email: email, private_key: key };
+  } catch (_e) {
+    return null;
+  }
+}
+
+async function googleAccessToken(creds: { client_email: string; private_key: string }): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const claim = b64url(new TextEncoder().encode(JSON.stringify({
+    iss: creds.client_email,
+    scope: "https://www.googleapis.com/auth/spreadsheets",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  })));
+  const unsigned = `${header}.${claim}`;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemPkcs8(creds.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${unsigned}.${b64url(new Uint8Array(sig))}`
+    })
+  });
+  if (!res.ok) throw new Error("google_token");
+  const data = await res.json();
+  if (!data || typeof data.access_token !== "string" || !data.access_token) throw new Error("google_token");
+  return data.access_token;
+}
+
+async function sheetsFetch(token: string, url: string, body?: string): Promise<Record<string, unknown>> {
+  const res = await fetch(url, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body
+  });
+  if (!res.ok) throw new Error("sheets");
+  const text = await res.text();
+  if (!text) return {};
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+async function appendMspweLead(lead: Record<string, unknown>, emailStatus: string): Promise<string> {
+  if (!sheetHotel(oneLine(lead.hotel))) return "skipped";
+  const creds = readServiceAccount();
+  if (!creds) return "no_credentials";
+  const token = await googleAccessToken(creds);
+  const listed = await sheetsFetch(token, sheetReadUrl());
+  const values = Array.isArray(listed.values) ? listed.values : [];
+  const column = values.map((row) => Array.isArray(row) ? row[0] : row);
+  if (sheetHasLead(column, lead.id)) return "exists";
+  await sheetsFetch(token, sheetAppendUrl(), JSON.stringify({ values: [leadSheetValues(lead, emailStatus)] }));
+  return "appended";
+}
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return json({ ok: true }, 204);
+  // 204 must not carry a body. Response throws if JSON is passed with status 204.
+  if (req.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+        "Access-Control-Allow-Methods": "POST, OPTIONS"
+      }
+    });
+  }
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
   const url = Deno.env.get("SUPABASE_URL") || "";
@@ -225,6 +352,12 @@ Deno.serve(async (req) => {
     email_error: sent ? null : (reason || "provider"),
     emailed_at: sent ? new Date().toISOString() : null
   }).eq("id", id);
-  if (markErr && sent) return json({ ok: true, email: "sent" });
-  return json({ ok: true, email: sent ? "sent" : "not_sent", reason: sent ? "" : (reason || "provider") });
+  let sheet = "skipped";
+  try {
+    sheet = await appendMspweLead(lead, sent ? "sent" : "failed");
+  } catch (_sheet) {
+    sheet = "error";
+  }
+  if (markErr && sent) return json({ ok: true, email: "sent", sheet });
+  return json({ ok: true, email: sent ? "sent" : "not_sent", reason: sent ? "" : (reason || "provider"), sheet });
 });

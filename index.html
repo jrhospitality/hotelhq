@@ -23,7 +23,7 @@ h2{font-size:18px;margin:4px 0 10px}h3{font-size:15px;margin:0 0 8px}
 .tile small{display:block;color:#667;font-weight:400;margin-top:4px}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi div,.kpi button.kpi-go{background:#eef3fa;border-radius:8px;padding:8px;text-align:center;border:0;width:100%;font:inherit;color:inherit;cursor:pointer}.kpi b{display:block;font-size:20px}.kpi button.kpi-go:focus-visible,.hhq-issue-link:focus-visible{outline:2px solid #14365d;outline-offset:2px}.hhq-issue-link{background:none;border:0;padding:0;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;text-align:left}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:5}
-nav button{flex:1;min-width:0;border:0;border-radius:0;background:none;min-height:64px;font-size:11px;line-height:1.15;padding:4px;white-space:normal;overflow-wrap:anywhere}nav button.on{color:#14365d;font-weight:700;border-top:3px solid #14365d}nav button span{display:block;font-size:22px}
+nav button{flex:1;min-width:0;border:0;border-radius:0;background:none;min-height:64px;font-size:11px;line-height:1.15;padding:6px 4px 4px;white-space:normal;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px}nav button.on{color:#14365d;font-weight:700;border-top:3px solid #14365d}nav button>span:not(.badge){display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;margin:0;font-size:22px;line-height:1}nav button>span:not(.badge) .i,nav button>span:not(.badge) svg.i{width:22px;height:22px;flex:none}
 .btn{background:#14365d;color:#fff;border:0;font-weight:600}.btn2{background:#e6ebf2;border:0}.row{display:flex;gap:8px;align-items:center;margin:6px 0}.row>*{flex:1;min-width:0}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid #eee;text-align:left}
 .pill{display:inline-block;padding:3px 8px;border-radius:12px;font-size:12px;font-weight:600}
@@ -41,7 +41,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;b
 .sites button.on{background:#14365d;color:#fff;border-color:#14365d}
 #loginFind,#loginWho{width:100%;margin:0 0 8px}
 .dots{text-align:center;font-size:32px;letter-spacing:12px;min-height:48px;line-height:48px;font-weight:700}
-.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kp button{min-height:68px;font-size:28px;font-weight:700;background:#e6ebf2;border:0;padding:0}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kp button{min-height:68px;font-size:28px;font-weight:700;background:#e6ebf2;border:0;padding:0;touch-action:manipulation}.kp button:disabled{opacity:.65}
 .kp button.wide{font-size:16px}.kp button.btn{background:#14365d;color:#fff;font-size:18px}
 table.fit{width:100%;table-layout:fixed;font-size:12px}table.fit th,table.fit td{text-align:center;padding:4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.fit .nm{text-align:left}table.fit button{min-height:44px;font-size:12px;padding:2px 0;width:100%}td.over,th.over{background:#fde2e1}td.win{background:#d4f5dc;color:#15642f}td.loss{background:#fde2e1;color:#c0262d}.win{color:#15642f}.loss{color:#c0262d}.wk{display:flex;gap:6px;align-items:center;margin:6px 0}.wk b{flex:1;text-align:center;font-size:14px}
 main .seg button{background:#e6ebf2;color:#14365d;border:1px solid #d5dbe6}main .seg button.on{background:#14365d;color:#fff}
@@ -182,8 +182,8 @@ body.rail-open{--rw:248px}
 body.is-login{padding-left:0}
 header{position:sticky;top:0}
 nav{top:0;bottom:0;right:auto;width:var(--rw);flex-direction:column;border-top:0;border-right:1px solid #d5dbe6;overflow-y:auto;padding:8px 6px;gap:4px}
-nav button{flex:none;min-height:64px;font-size:12.5px;border-radius:10px;border-top:0!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#1d2433}
-nav button span{font-size:22px;display:block}
+nav button{flex:none;min-height:64px;font-size:12.5px;border-radius:10px;border-top:0!important;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;color:#1d2433;padding-top:8px}
+nav button>span:not(.badge){font-size:22px}
 nav button em{font-style:normal;display:block}
 nav button.on{background:#e3edfa;color:#14365d;font-weight:700;box-shadow:inset 4px 0 0 #14365d}
 nav button:hover{background:#eef3fa}
@@ -344,7 +344,7 @@ nav{background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -8px
 nav button{color:var(--muted);font-weight:600}
 nav button.on{color:var(--accent);background:var(--accent-soft);border-top:0;box-shadow:inset 0 2px 0 var(--accent);font-weight:700}
 nav button span.i,nav button span .i{display:flex;justify-content:center}
-span.i{display:inline-flex;align-items:center;justify-content:center;line-height:0;vertical-align:-.15em}
+span.i{display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;line-height:0;vertical-align:-.15em;flex:none}
 span.i svg,svg.i{width:1.15em;height:1.15em;display:block}
 table{font-size:14px}
 th,td{border-bottom:1px solid var(--line)}
@@ -466,6 +466,7 @@ function applyConfigMode(){
   if(mode==="live"){authMode="live";USE_SUPABASE=false;loginModeChoice="broken";return}
   authMode="demo";USE_SUPABASE=false;loginModeChoice="demo";
 }
+function exampleMode(){return authMode!=="live"}
 const STAFF_EMAIL_DOMAIN="staff.jrhospitality.local";
 const SB_JS="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js";
 const DB_CACHE="jrportal_db_cache";
@@ -877,6 +878,7 @@ async function hydrate(){
     if(!S.h[h])continue;
     const d=S.h[h];
     const rooms=await dbSelect("rooms",{eq:{hotel_id:h}});
+    d._liveRooms=1;
     if(rooms.length){
       d.roomNumbers=rooms.map(r=>String(r.room_number));
       const asg=await dbSelect("hk_assignments",{eq:{hotel_id:h}});
@@ -886,21 +888,28 @@ async function hydrate(){
         const who=hit&&names[hit.assignee];
         return {n:Number(r.room_number)||r.room_number,s:r.hk_status||r.fo_status||"VC",flow:FLOW_OK[r.status]?r.status:"",occ:r.hk_status==="OC"||r.hk_status==="OD"||r.fo_status==="OC"||r.fo_status==="OD",hk:who||"",pri:hit&&HK_PRI.includes(hit.priority)?hit.priority:"normal",sb_id:r.id,asg_id:hit?hit.id:null,t0:"",t1:"",x:"",mins:0,ts:0,cleanedAt:0};
       });
-    }
+    }else if(!exampleMode())d.rooms=[];
     const wos=await dbSelect("work_orders",{eq:{hotel_id:h},order:"id"});
+    d._liveWo=1;
     if(wos.length){
       d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[]},ftPick(w)));
       await signPaths(d.wo);
-    }
+    }else if(!exampleMode())d.wo=[];
     if(window.HHQPhotos&&HHQPhotos.loadForHotel)await HHQPhotos.loadForHotel(h);
     const ins=await dbSelect("inspections",{eq:{hotel_id:h}});
+    d._liveInsp=1;
     if(ins.length)d.insp=ins.map(x=>Object.assign({room:x.room_number,by:names[x.inspected_by]||"Staff",score:x.score,notes:x.notes||"",date:String(x.inspected_at||"").slice(0,10),failed:x.failed_items||[],sb_id:x.id},ftPick(x)));
+    else if(!exampleMode())d.insp=[];
     const pms=await dbSelect("pm_tasks",{eq:{hotel_id:h},limit:5000,order:"id"});
     d._pmRows=pms;
     const notes=await dbSelect("shift_notes",{eq:{hotel_id:h}});
-    if(notes.length)d.notes=notes.map(n=>Object.assign({sh:n.shift||"",by:names[n.created_by]||"Staff",t:n.body||"",at:hhmm(n.created_at),sb_id:n.id},ftPick(n)));
+    d._liveNotes=1;
+    if(!exampleMode())d.notes=notes.map(n=>Object.assign({sh:n.shift||"",by:names[n.created_by]||"Staff",t:n.body||"",at:hhmm(n.created_at),sb_id:n.id,ex:0},ftPick(n))).filter(n=>!exampleShiftNote(n));
+    else if(notes.length)d.notes=notes.map(n=>Object.assign({sh:n.shift||"",by:names[n.created_by]||"Staff",t:n.body||"",at:hhmm(n.created_at),sb_id:n.id},ftPick(n)));
     const inv=await dbSelect("inventory_items",{eq:{hotel_id:h}});
+    d._liveInv=1;
     if(inv.length)d.inv=inv.map(x=>({it:x.item,par:Number(x.par)||0,oh:Number(x.on_hand)||0,u:x.unit||"",sb_id:x.id}));
+    else if(!exampleMode())d.inv=[];
     const pos=await dbSelect("purchase_orders",{eq:{hotel_id:h}});
     if(pos.length)d.orders=pos.map(o=>({at:String(o.created_at||"").slice(0,10),st:o.status||"Draft",items:(Array.isArray(o.lines)?o.lines.map(l=>l.text||l.item||"").filter(Boolean).join(", "):""),sb_id:o.id}));
     const tpls=await dbSelect("checklist_templates",{eq:{hotel_id:h}});
@@ -931,7 +940,15 @@ async function hydrate(){
       if(legacy.length&&!(d.pmSched&&d.pmSched.length))d.pm=legacy.map(p=>({a:p.asset,f:p.frequency||"",due:p.due_date||"",done:!!p.done,sb_id:p.id}));
       if(jobs.length)d.pmJobs=jobs.map(r=>pmJobFromDb(d,r));
     }
+    d._livePm=1;
+    if(!exampleMode()&&!pmRows.length)d.pm=[];
+    d._liveEsc=1;
+    if(!exampleMode())d.esc=[];
+    d._liveLabor=!!remoteLabor;
+    dropLiveSeed(d);
     const fcs=await dbSelect("forecasts",{eq:{hotel_id:h}});
+    d._fcLive=!!(fcs.length);
+    if(!exampleMode()&&!fcs.length)d.fc=[];
     if(fcs.length&&typeof weekDates==="function"){
       const by=new Map(fcs.map(r=>[String(r.forecast_date).slice(0,10),r]));
       const days=weekDates(0);
@@ -967,12 +984,13 @@ async function hydrate(){
     });
   }
   const shifts=(await dbSelect("schedule_shifts")).filter(s=>keepHotel(s.hotel_id));
+  S._shiftsLive=1;
   if(shifts.length){
     S.shifts=shifts.map(s=>({id:"sb"+s.id,sb_id:s.id,scope:s.department==="shuttle"?"SHUTTLE":s.hotel_id,pos:s.position||"",who:names[s.employee]||"",date:String(s.shift_date).slice(0,10),start:String(s.start_time||"").slice(0,5),end:String(s.end_time||"").slice(0,5)}));
     S.pub=S.pub||{};
     shifts.filter(s=>s.published).forEach(s=>{const scope=s.department==="shuttle"?"SHUTTLE":s.hotel_id;S.pub[scope+"|"+mondayOfDate(String(s.shift_date).slice(0,10))]=1});
     S.schedSeed=1;
-  }
+  }else if(!exampleMode()){S.shifts=(S.shifts||[]).filter(s=>s.sb_id);S.schedSeed=1}
   await loadAlerts();
   await loadReportViews();
 }
@@ -1020,8 +1038,8 @@ function initialsHTML(n,sz){return `<span class=av aria-hidden="true" style="dis
 function leader(){return authRole()=="Above Property"||authRole()=="GM"||authRole()=="AGM"}
 function canSeeAllChecklists(){const r=authRole();return r==="GM"||r==="AGM"||r==="Above Property"}
 const M={home:["🏠","Home"],team:["👥","Team"],rooms:["🛏️","Rooms"],insp:["🔍","Inspect"],wo:["🔧","Work Orders"],pm:["🗓️","PMs"],equip:["🔩","Equipment"],pmsch:["📆","PM Schedule"],notes:["📝","Shift Notes"],check:["✅","Checklists"],walk:["🚶","Prop Walk"],inv:["📦","Inventory"],order:["🛒","Ordering"],labor:["⏱️","Labor"],fc:["📈","Forecast"],gmc:["📋","GM Checklists"],my:["👤","My Tasks"],myrooms:["🛏️","My Rooms"],lf:["🧳","Lost & Found"],esc:["🚩","Escalations"],rules:["⚙️","Assign Rules"],line:["📋","Station"],lreq:["📨","Houseperson help"],shut:["🚐","Shuttle"],sched:["📅","Schedule"],health:["📉","Room Health"],score:["🧹","Cleaning Scorecard"]};
-const NAV={GM:["home","sched","my","wo","labor"],"Front Desk":["home","sched","my","rooms","notes"],Housekeeping:["home","sched","myrooms","rooms","insp","esc"],"Housekeeper":["home","sched","myrooms","check"],Maintenance:["home","sched","my","wo","pm","equip","pmsch"],"Shuttle Driver":["home","sched","my","shut","line"],"House Person":["home","sched","my","line","check"],"Laundry Attendant":["home","sched","my","line","check"],"Breakfast Attendant":["home","sched","my","line","check"]};
-const TILES={"Shuttle Driver":["sched","my","shut","line"],"House Person":["sched","my","line","check"],"Laundry Attendant":["sched","my","line","check"],"Breakfast Attendant":["sched","my","line","check"],GM:["team","health","score","sched","my","rules","lreq","shut","gmc","rooms","insp","wo","pm","equip","pmsch","notes","check","walk","inv","order","labor","fc"],"Front Desk":["sched","my","shut","lreq","rooms","notes","check","wo","fc"],Housekeeping:["health","score","sched","my","myrooms","rooms","insp","esc","lf","labor","inv","order","check","lreq"],"Housekeeper":["sched","myrooms","check"],Maintenance:["health","score","sched","my","wo","pm","equip","pmsch","walk","check","inv","order"]};
+const NAV={GM:["home","sched","my","wo","labor"],"Front Desk":["home","my","rooms","notes"],Housekeeping:["home","sched","myrooms","rooms","insp","esc"],"Housekeeper":["home","sched","myrooms","check"],Maintenance:["home","sched","my","wo","pm","equip","pmsch"],"Shuttle Driver":["home","sched","my","shut","line"],"House Person":["home","sched","my","line","check"],"Laundry Attendant":["home","sched","my","line","check"],"Breakfast Attendant":["home","sched","my","line","check"]};
+const TILES={"Shuttle Driver":["sched","my","shut","line"],"House Person":["sched","my","line","check"],"Laundry Attendant":["sched","my","line","check"],"Breakfast Attendant":["sched","my","line","check"],GM:["team","health","score","sched","my","rules","lreq","shut","gmc","rooms","insp","wo","pm","equip","pmsch","notes","check","walk","inv","order","labor","fc"],"Front Desk":["my","shut","lreq","rooms","notes","check","wo","fc"],Housekeeping:["health","score","sched","my","myrooms","rooms","insp","esc","lf","labor","inv","order","check","lreq"],"Housekeeper":["sched","myrooms","check"],Maintenance:["health","score","sched","my","wo","pm","equip","pmsch","walk","check","inv","order"]};
 const KEY="jrportal_v7";let MEM={},STORE_OK=true;
 function sget(k){try{return window.localStorage.getItem(k)}catch(e){STORE_OK=false;return MEM[k]||null}}
 function sset(k,v){MEM[k]=v;try{window.localStorage.setItem(k,v)}catch(e){STORE_OK=false}}
@@ -1181,7 +1199,7 @@ function ensureDemoText(){
   });
   (d.notes||[]).forEach(n=>{const hit=FT_LOOKUP[n.t];if(hit){if(!n.text_en)n.text_en=hit.text_en;if(!n.text_es)n.text_es=hit.text_es;if(!n.lang)n.lang=hit.lang}});
   (d.insp||[]).forEach(x=>{const hit=FT_LOOKUP[x.notes];if(hit){if(!x.text_en)x.text_en=hit.text_en;if(!x.text_es)x.text_es=hit.text_es;if(!x.lang)x.lang=hit.lang}});
-  if(!d.chkNotes) d.chkNotes=[{by:"Jordan Lee (EX)",at:"7:05 AM",lang:"en",text:"VIP in 214 wants a late checkout",text_en:"VIP in 214 wants a late checkout",text_es:"El VIP del 214 quiere salir más tarde"}];
+  if(exampleMode()&&!d.chkNotes) d.chkNotes=[{by:"Jordan Lee (EX)",at:"7:05 AM",lang:"en",text:"VIP in 214 wants a late checkout",text_en:"VIP in 214 wants a late checkout",text_es:"El VIP del 214 quiere salir más tarde"}];
   const wk=pk("Weekly"), area="Parking lot & landscape";
   d.wk=d.wk||{}; d.wk[wk]=d.wk[wk]||{};
   const slot=d.wk[wk][area]=d.wk[wk][area]||{d:false};
@@ -1654,26 +1672,27 @@ const rooms=[];for(let f=1;f<=3;f++)for(let r=1;r<=8;r++){const n=f*100+r;rooms.
 return{rooms,insp:[{room:105,by:"HK Sup (EX)",score:83,notes:"Dust on headboard",date:"10/25",failed:["Dusting"]},{room:212,by:"HK Sup (EX)",score:67,notes:"Hair in tub",date:"10/25",failed:["Bathroom","Dusting"]},{room:301,by:"GM (EX)",score:100,notes:"",date:"10/24",failed:[]}],
 wo:[{id:1,room:"212",t:"PTAC not cooling",p:"High",s:"Open",photo:""},{id:2,room:"Lobby",t:"Automatic door sticking",p:"Med",s:"In Progress",photo:""},{id:3,room:"118",t:"Running toilet",p:"Low",s:"Open",photo:""}],
 pm:[{a:"Guest room PM (rooms 101-108)",f:"Quarterly",due:"10/28",done:false},{a:"Pool chemical log",f:"Daily",due:"Today",done:false},{a:"Boiler inspection",f:"Monthly",due:"11/02",done:false},{a:"Fire extinguisher check",f:"Monthly",due:"10/20",done:false}],
-notes:[{sh:"Night Audit",by:"Jordan (EX)",t:"2 late arrivals guaranteed. Rm 214 noise complaint resolved.",at:"6:45 AM"}],
+notes:[],
 check:{"Front Desk":[["Count drawer",0],["Review arrivals/VIPs",0],["Check key encoder",0],["Lobby walk",0]],Housekeeping:[["Linen par check",0],["Assign boards",0],["Cart restock",0],["Lost & found log",0]],Maintenance:[["Pool/spa test",0],["Boiler room check",0],["Review open WOs",0],["Exterior lights",0]],GM:[["Review flash report",0],["Stand-up meeting",0],["Property walk",0],["Guest reviews reply",0]]},
 walk:[["Parking lot & exterior",0,""],["Entrance/lobby",0,""],["Breakfast area",0,""],["Pool & fitness",0,""],["Hallways & stairwells",0,""],["Back of house",0,""]],
 inv:[{it:"King sheets",par:120,oh:84,u:"ea"},{it:"Bath towels",par:300,oh:270,u:"ea"},{it:"Shampoo",par:500,oh:150,u:"ea"},{it:"Coffee pods",par:400,oh:390,u:"ea"},{it:"PTAC filters",par:40,oh:12,u:"ea"},{it:"Light bulbs LED",par:100,oh:65,u:"ea"}],
 orders:[],esc:[{room:214,ty:"DND",by:"Maria (EX)",at:"8:10 AM",st:"Open",note:"Do not disturb"}],
 labor:[{n:"Maria (EX)",d:"HK",a:38.5,p:36,s:37},{n:"Rosa (EX)",d:"HK",a:41,p:36,s:40},{n:"Ana (EX)",d:"HK",a:30,p:32,s:32},{n:"Jordan (EX)",d:"FD",a:40,p:40,s:40},{n:"Kim (EX)",d:"FD",a:24,p:24,s:24},{n:"Luis (EX)",d:"MT",a:44,p:40,s:40}],
 pmq:{total:[110,120,124][i],done:[38,52,29][i],days:66},roomsCleaned:[228,204,216][i],
-fc:[0,1,2,3,4,5,6].map(d=>({d,occ:[68,74,88,92,81,63,58][(d+i)%7],arr:[42,55,71,78,60,38,30][(d+i)%7]}))}}
+fc:[0,1,2,3,4,5,6].map(d=>({d,occ:[68,74,88,92,81,63,58][(d+i)%7],arr:[42,55,71,78,60,38,30][(d+i)%7]})),exampleSeed:1}}
 if(!S){S={hotel:"MSPWE",role:"GM",tab:"home",uid:"",h:{}};Object.keys(HOTELS).forEach((k,i)=>S.h[k]=seed(k,i))}
 if(!S.uid)S.uid="";
 const save=()=>{if(window.HHQPreview&&HHQPreview.blocks("save"))return;sset(KEY,JSON.stringify(S));if(sbPush)queuePush()};const D=()=>S.h[S.hotel];const $=id=>document.getElementById(id);
 function occTodayText(h){try{if(typeof FeedFreshness!=="undefined"&&FeedFreshness.occTodayText)return FeedFreshness.occTodayText(h||S.hotel)}catch(e){}const fc=((S.h||{})[h||S.hotel]||{}).fc||[];return fc[0]&&fc[0].occ!=null?String(fc[0].occ)+"%":"—"}
 
-function go(t){if(meUser()&&t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t="home";if(meUser()&&t!="home"&&!navFor(S.role).includes(t)&&!tilesFor(S.role).includes(t)&&!(canSeeReports()&&(t==="health"||t==="score")))return;S.tab=t;save();render();scrollTo(0,0)}
+function deskRole(role){return role==="Front Desk"||role==="front_desk"||role==="Night Audit"||role==="Night Auditor"||role==="night_audit"}
+function go(t){var fd=typeof authRole==="function"&&(authRole()==="Front Desk"||authRole()==="front_desk"||deskRole(authRole()));if(meUser()&&S.role==="Front Desk"&&t==="sched")return;if(meUser()&&deskRole(authRole())&&t==="winter")return;if(meUser()&&fd&&(t==="check"||t==="ckhub"||t==="walk"||t==="gmc"))t="home";else if(meUser()&&t==="check"&&typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t="home";if(meUser()&&t!="home"&&!navFor(S.role).includes(t)&&!tilesFor(S.role).includes(t)&&!(canSeeReports()&&(t==="health"||t==="score")))return;S.tab=t;save();render();scrollTo(0,0)}
 const V={
 home(){const d=D(),r=S.role,ow=d.wo.filter(woOpen).length,dirty=d.rooms.filter(x=>x.s.endsWith("D")).length,low=d.inv.filter(x=>x.oh<x.par*.5).length;
 let k=(r=="GM"&&leader())?`<div class="card"><h3>GM Dashboard</h3><div class="kpi"><button type="button" class="kpi-go" onclick="hhqOpenIssues({tab:'wo'})" aria-label="Open work orders"><b>${ow}</b>Open WOs</button><div><b>${dirty}</b>Dirty rooms</div><div><b>${low}</b>Low stock</div><div><b>${d.pm.filter(p=>!pdn(p)).length}</b>PMs due</div><div><b class="${lv()>0?'bad':'good'}">${lv()>0?'+':''}${lv()}</b>Labor var hrs</div><div><b>${occTodayText()}</b>Occ today</div><button type="button" class="kpi-go" onclick="hhqOpenIssues({tab:'gi'})" aria-label="${LANG==='es'?'Quejas abiertas':'Guest issues'}"><b class="${typeof giOpen==='function'&&giOpen().length?'bad':'good'}">${typeof giOpen==='function'?giOpen().length:0}</b>${LANG==='es'?'Quejas abiertas':'Guest issues'}</button></div><div class="kpi" style="margin-top:8px" onclick="go('gmc')">${["Daily","Weekly","Monthly"].map(x=>`<div><b>${gpct(x)}%</b>GM ${x}</div>`).join("")}</div></div>${typeof fdCoverageCard==="function"?fdCoverageCard(S.hotel):""}
 ${reportHomeCards()}${missingDataPanel()}
 <div class="card"><h3><button type="button" class="hhq-issue-link" onclick="hhqOpenIssues({tab:'wo'})">Open issues</button></h3>${d.wo.filter(woOpen).map(w=>`<div class="li" style="flex-wrap:wrap"><span class="pill ${w.p=='High'?'VD':'OD'}">${w.p}</span><span style="flex:1;min-width:0">${w.room}: ${noteHtml("home-"+w.id,w,w.t)}</span></div>`).join("")}</div>`:
-r=="Housekeeping"?hkLeadHome():r=="Housekeeper"?`<div class="card"><h3>${t("Today")} · ${escH(cw())}</h3>${hkProg(cw())}</div>`:LINE.includes(r)?(r=="Shuttle Driver"&&!SHH.includes(S.hotel)?'<div class="card">No shuttle at this property.</div>':`<div class="card"><h3>${t("Today")} · ${roleName(r)}</h3><div class="kpi"><div><b>${r=="Shuttle Driver"?SH().runs.filter(x=>x.st!="Complete").length:myReqs().filter(x=>x.st!="Done").length}</b>${r=="Shuttle Driver"?"Runs left":"Open requests"}</div><div><b>${lpct(r)}%</b>Checklist</div><div><b>${now()}</b>Now</div></div></div>`):`<div class="card"><h3>${t("Today")} · ${roleName(r)}</h3><div class="kpi"><div><b>${d.fc[0].arr}</b>Arrivals</div><div><b>${dirty}</b>Dirty</div><div><b>${ow}</b>Open WOs</div></div></div>`;
+r=="Housekeeping"?hkLeadHome():r=="Housekeeper"?`<div class="card"><h3>${t("Today")} · ${escH(cw())}</h3>${hkProg(cw())}</div>`:LINE.includes(r)?(r=="Shuttle Driver"&&!SHH.includes(S.hotel)?'<div class="card">No shuttle at this property.</div>':`<div class="card"><h3>${t("Today")} · ${roleName(r)}</h3><div class="kpi"><div><b>${r=="Shuttle Driver"?SH().runs.filter(x=>x.st!="Complete").length:myReqs().filter(x=>x.st!="Done").length}</b>${r=="Shuttle Driver"?"Runs left":"Open requests"}</div><div><b>${lpct(r)}%</b>Checklist</div><div><b>${now()}</b>Now</div></div></div>`):`<div class="card"><h3>${t("Today")} · ${roleName(r)}</h3><div class="kpi"><div><b>${d.fc&&d.fc[0]?d.fc[0].arr:"—"}</b>Arrivals</div><div><b>${dirty}</b>Dirty</div><div><b>${ow}</b>Open WOs</div></div></div>`;
 const banner=leader()&&r!="GM"?`<div class="warn">${t("Viewing the {dept} department. Personal rooms and tasks stay with that staff member.",{dept:shortRole(r)||roleName(r)})}</div>`:"";const missHome=!leader()?missingDataPanel():"";return `<h2>${roleName(r=="GM"&&leader()?authRole():r)} ${t("Home")}</h2>${banner}${missHome}${alertsCard()}${notifyCard()}${k}<div class="grid">${tilesFor(r).map(id=>`<button class="tile" onclick="go('${id}')">${M[id][0]} ${t(M[id][1])}</button>`).join("")}</div>`},
 rooms(){return roomBoardPage()},insp(){const d=D(),tp=S.tpl||"Guestroom";return `<h2>Inspections</h2>${readyInspectCard()}<div class="card"><h3>New inspection</h3><select style="width:100%" onchange="S.tpl=this.value;render()">${Object.keys(TPL).map(k=>`<option ${k==tp?'selected':''}>${k}</option>`).join("")}</select><div class="row"><input id="ir" placeholder="Room / Area"><input id="is" placeholder="Score % (auto)" inputmode="numeric"></div>
 ${TPL[tp].map(x=>`<label class="li"><input type="checkbox" class="ic" data-i="${escH(enOf(x))}">${escH(bi(x))} (${t("pass")})</label>`).join("")}<textarea id="in" style="width:100%" placeholder="Notes"></textarea><button class="btn" style="width:100%" onclick="addI()">Save inspection</button></div>
@@ -1689,17 +1708,16 @@ ${["Daily","Weekly","Monthly"].map(per=>{const a=its.filter(x=>x.per==per);retur
 ${!its.length&&!roomPm.total&&!ep.length&&!jobs.length?'<div class="card">Nothing assigned to you this period.</div>':''}`},
 rules(){const d=D(),its=ITEMS(),grps=[...new Set(its.map(x=>x.grp))];return `<h2>Assignment Rules</h2><div class="card"><label class="li"><input type="checkbox" ${d.pmAuto!==false?'checked':''} onchange="D().pmAuto=this.checked;delete (D().pmDay||{})[ld()];save();render()">Auto-assign PMs to on-shift maintenance</label><small>Checklist items rotate each day/week/month across on-shift staff in the owner role (optionally limited to a shift). Manual reassignments override for the current period only.</small></div>
 ${grps.map(g=>`<div class="card"><h3>${g}</h3>${its.filter(x=>x.grp==g).map(it=>{const r=rule(it);return `<div class="li" style="flex-wrap:wrap"><span style="flex:1 1 100%">${escH(bi(it.label))} <small>→ ${own(it)}</small></span><select style="flex:1;font-size:14px" onchange="setR('${E(it.key)}','role',this.value)">${DEP.map(x=>`<option ${x==r.role?'selected':''}>${x}</option>`).join("")}</select><select style="flex:1;font-size:14px" onchange="setR('${E(it.key)}','shift',this.value)">${["","AM","PM","Night Audit"].map(x=>`<option value="${x}" ${x==r.shift?'selected':''}>${x||'Any shift'}</option>`).join("")}</select><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" ${r.auto?'checked':''} onchange="setR('${E(it.key)}','auto',this.checked)">Auto</label></div>`}).join("")}</div>`).join("")}
-<div class="card"><h3>Roster (EXAMPLE)</h3><table><tr><th>Name</th><th>Role</th><th>Shift</th><th>Days</th><th>Today</th></tr>${ST().map(s=>`<tr><td>${s.n}</td><td>${s.role}</td><td>${s.shift}</td><td>${s.days.map(dowName).join(" ")}</td><td>${s.days.includes(DOW)?'<span class=good>On</span>':'Off'}</td></tr>`).join("")}</table></div>`},
+${rosterCard()}`},
 notes(){const d=D();return `<h2>Shift Notes & Handoff</h2><div class="card"><select id="ns" style="width:100%"><option>AM</option><option>PM</option><option>Night Audit</option></select><textarea id="nt" style="width:100%;min-height:90px" placeholder="Handoff notes for next shift"></textarea><button class="btn" style="width:100%" onclick="addN()">Post handoff</button></div>
 <div class="card"><h3>Log</h3>${d.notes.map((n,i)=>`<div class="li" style="flex-wrap:wrap"><div style="flex:1;min-width:0"><b>${n.sh}</b> · ${n.by} · ${n.at}<br>${noteHtml("note"+i,n,n.t)}</div></div>`).join("")}</div>`},
-check(){const its=ITEMS().filter(x=>!x.key.startsWith("GM-")&&(S.role=="GM"||x.def==S.role)),g=[...new Set(its.map(x=>x.grp))];return `<h2>Checklists</h2>${chkNoteCard()}${sbCheckCard()}<small>${t("Auto-assigned to on-shift staff by role")}${S.role=="Front Desk"?" "+t("and shift"):""}; ${t("resets each period.")}</small>${keyLogCard()}${g.map(gr=>{const a=its.filter(x=>x.grp==gr),q=a[0].src;return `<div class="card"><h3>${gr} <span class="pill ${q?'VC':'OD'}">${q?'Imported from Quore':'EXAMPLE'}</span></h3><small>${t(a[0].per)} · ${pk(a[0].per)}${a[0].shift?" · "+a[0].shift+" "+t("shift"):""} · ${a.filter(x=>isD(x.key,x.per)).length}/${a.length} ${t("done")}</small>${a.map(itRow).join("")}</div>`}).join("")}`},
+check(){const its=ITEMS().filter(x=>!x.key.startsWith("GM-")&&(S.role=="GM"||x.def==S.role)),g=[...new Set(its.map(x=>x.grp))];return `<h2>Checklists</h2>${chkNoteCard()}${sbCheckCard()}<small>${t("Auto-assigned to on-shift staff by role")}${S.role=="Front Desk"?" "+t("and shift"):""}; ${t("resets each period.")}</small>${keyLogCard()}${g.map(gr=>{const a=its.filter(x=>x.grp==gr),q=a[0].src;return `<div class="card"><h3>${gr} ${q?'<span class="pill VC">Imported from Quore</span>':(exampleMode()?'<span class="pill OD">EXAMPLE</span>':'')}</h3><small>${t(a[0].per)} · ${pk(a[0].per)}${a[0].shift?" · "+a[0].shift+" "+t("shift"):""} · ${a.filter(x=>isD(x.key,x.per)).length}/${a.length} ${t("done")}</small>${a.map(itRow).join("")}</div>`}).join("")}`},
 walk(){const d=D(),k=pk("Weekly"),w=(d.wk||{})[k]||{},all=Object.values(walkAreas()).flat(),dn=all.filter(x=>(w[enOf(x)]||{}).d).length;return `<h2>Property Walk</h2><div class="card"><b>Guide for Weekly Walk</b> <span class="pill VC">Imported from Quore</span><br><small>${k} · ${t("everybody")} · ${dn}/${all.length} ${t("areas")}</small><div style="background:#eee;border-radius:5px;margin-top:4px"><div class="bar" style="width:${100*dn/all.length}%"></div></div></div>${Object.entries(walkAreas()).map(([h,its])=>`<div class="card"><h3>${h}</h3>${its.map(x=>{const en=enOf(x),v=w[en]||{};return `<div class="li" style="flex-wrap:wrap"><label style="flex:1;display:flex;gap:10px;align-items:center"><input type="checkbox" ${v.d?'checked':''} onchange="wkT('${E(en)}',this.checked)">${escH(bi(x))}</label>${(v.iss||v.text_en||v.text_es)?`<div style="flex:1 1 100%">${v.wo?`<small class="bad">WO created: </small>`:""}${noteHtml("wk"+E(en),v,v.iss||"")}</div>`:`<input style="flex:1 1 100%;font-size:14px;min-height:38px" placeholder="Issue? (creates work order)" onchange="wkI('${E(en)}',this.value)">`}</div>`}).join("")}</div>`).join("")}`},
 inv(){const d=D();return `<h2>Inventory vs Par</h2><div class="card"><table><tr><th>Item</th><th>Par</th><th>On hand</th><th></th></tr>${d.inv.map((x,i)=>`<tr><td>${x.it}</td><td>${x.par}</td><td><input style="width:70px" type="number" value="${x.oh}" onchange="D().inv[${i}].oh=+this.value;save();render()"></td><td class="${x.oh<x.par*.5?'bad':'good'}">${x.oh<x.par*.5?'LOW':'OK'}</td></tr>`).join("")}</table><button class="btn" style="width:100%;margin-top:8px" onclick="go('order')">Create order from low stock</button></div>`},
 order(){const d=D(),low=d.inv.filter(x=>x.oh<x.par*.5);return `<h2>Ordering</h2><div class="card"><h3>Suggested (below 50% of par)</h3>${low.map(x=>`<div class="li">${t(x.it)}: ${t("order")} <b>${x.par-x.oh}</b> ${t("to reach par")}</div>`).join("")||"Nothing low"}<button class="btn" style="width:100%" onclick="mkO()">Submit order request</button></div>
 <div class="card"><h3>Order requests</h3>${d.orders.map((o,i)=>`<div class="li"><div>#${i+1} · ${o.at} · <b>${o.st}</b><br><small>${o.items}</small></div>${S.role=='GM'&&o.st=='Pending GM approval'?`<button class="btn" onclick="D().orders[${i}].st='Approved';save();render()">Approve</button>`:''}</div>`).join("")||"None yet"}</div>`},
 labor(){const d=D();
-const check=leader()?`<div class="card"><h3>${t("Daily targets")} (${d.fc[0].occ}% ${B("forecast occupancy","ocupación pronosticada")} ≈ ${Math.round(d.fc[0].occ*.9)} ${t("occupied rooms")})</h3><table class="fit"><tr><th>Dept</th><th>Min/occ rm</th><th>Fixed hrs</th><th>Target hrs</th></tr>${[["HK",30,8],["FD",6,24],["MT",3,8]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td><b class="raw">${(Math.round(d.fc[0].occ*.9)*x[1]/60+x[2]).toFixed(1)}</b></td></tr>`).join("")}</table></div>
-<div class="card"><h3>5-minute daily labor check-in</h3>${["Compared yesterday Actual vs Plan","Cut/added shifts for today's forecast","Approached OT associates (>40h)","Noted reason for variance"].map((x,j)=>`<label class="li"><input type="checkbox" ${(d.lci||[])[j]?'checked':''} onchange="(D().lci=D().lci||[])[${j}]=this.checked;save()">${x}</label>`).join("")}</div>`:"";
+const check=leader()&&d.fc&&d.fc[0]&&(exampleMode()||d._fcLive)?`<div class="card"><h3>${t("Daily targets")} (${d.fc[0].occ}% ${B("forecast occupancy","ocupación pronosticada")} ≈ ${Math.round(d.fc[0].occ*.9)} ${t("occupied rooms")})</h3><table class="fit"><tr><th>Dept</th><th>Min/occ rm</th><th>Fixed hrs</th><th>Target hrs</th></tr>${[["HK",30,8],["FD",6,24],["MT",3,8]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td><b class="raw">${(Math.round(d.fc[0].occ*.9)*x[1]/60+x[2]).toFixed(1)}</b></td></tr>`).join("")}</table></div><div class="card"><h3>5-minute daily labor check-in</h3>${["Compared yesterday Actual vs Plan","Cut/added shifts for today's forecast","Approached OT associates (>40h)","Noted reason for variance"].map((x,j)=>`<label class="li"><input type="checkbox" ${(d.lci||[])[j]?'checked':''} onchange="(D().lci=D().lci||[])[${j}]=this.checked;save()">${x}</label>`).join("")}</div>`:"";
 return `<div id="wlRoot"><h2>Labor Win/Loss</h2>${missingDataPanel()}${weekPager()}${wlMain()}${check}</div>`},
 gmc(){const per=S.gt||"Weekly",its=ITEMS().filter(x=>x.grp=="GM "+per);return `<h2>GM Checklists</h2>${sbCheckCard()}<div class="row">${["Daily","Weekly","Monthly","Quarterly"].map(x=>`<button class="${x==per?'btn':'btn2'}" onclick="S.gt='${x}';save();render()">${t(x)} ${gpct(x)}%</button>`).join("")}</div>
 <div class="card"><h3>${pk(per)} · ${gpct(per)}${t("% complete")}</h3><div style="background:#eee;border-radius:5px"><div class="bar" style="width:${gpct(per)}%"></div></div>${its.map((it,i)=>`<div style="display:flex;align-items:center;gap:6px"><div style="flex:1">${itRow(it)}</div><button class="btn2" style="min-width:44px" onclick="gdel('${per}',${i})">✕</button></div>`).join("")}
@@ -1752,7 +1770,7 @@ esc(){const d=D(),E2=d.esc||[],lang=(typeof LANG!=="undefined"&&LANG==="es")?"es
   const resolvedHtml=resolved.map(r=>escCard(r.x,r.i,false)).join("");
   const body=openHtml||ackHtml||resolvedHtml?openHtml+ackHtml+resolvedHtml:'<div class="card">No escalations.</div>';
   return `<h2>Escalations</h2>${alertsCard()}<small>DND / Refused rooms and housekeeper issues land here.</small>${body}`},
-fc(){const d=D();return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>Day</th><th>Occ</th><th></th><th>Arr</th><th>HK hrs</th><th>FD</th></tr>${d.fc.map(f=>{const occR=Math.round(f.occ*.9);return `<tr><td>${dowShort(f.d)}</td><td>${f.occ}%</td><td style="width:30%"><div class="bar" style="width:${f.occ}%"></div></td><td>${f.arr}</td><td>${(occR*30/60).toFixed(0)}</td><td>${f.arr>60?3:2}</td></tr>`}).join("")}</table><small>Staffing assumes ~90 rooms, 30 MPR; FD agents = 3 when arrivals &gt; 60. EXAMPLE logic.</small></div>`}
+fc(){const d=D();if(!exampleMode()&&!d._fcLive)return `<h2>7-Day Forecast</h2><div class="card" id="fcEmpty"><p class="wlnote">${t("No forecast is loaded.")}</p></div>`;return `<h2>7-Day Forecast</h2><div class="card"><table><tr><th>Day</th><th>Occ</th><th></th><th>Arr</th><th>HK hrs</th><th>FD</th></tr>${(d.fc||[]).map(f=>{const occR=Math.round(f.occ*.9);return `<tr><td>${dowShort(f.d)}</td><td>${f.occ}%</td><td style="width:30%"><div class="bar" style="width:${f.occ}%"></div></td><td>${f.arr}</td><td>${(occR*30/60).toFixed(0)}</td><td>${f.arr>60?3:2}</td></tr>`}).join("")}</table><small>${exampleMode()?"Staffing assumes ~90 rooms, 30 MPR; FD agents = 3 when arrivals &gt; 60. EXAMPLE logic.":""}</small></div>`}
 };
 const TPL={Guestroom:["Bed made/linens","Bathroom","Dusting","Amenities","Floor/vacuum","HVAC/TV work"],"Common Areas":["Lobby clean","Breakfast area","Elevators","Restrooms","Pool/fitness"],"Property Walk":["Exterior/parking","Signage/lights","Landscaping","Back of house"],Security:["Door locks/keys","Cameras","Fire exits clear","Extinguishers","Stairwell doors"]};
 function topF(){const c={};D().insp.forEach(x=>(x.failed||[]).forEach(f=>c[enOf(f)]=(c[enOf(f)]||0)+1));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>t(e[0])+" ("+e[1]+")").join(", ")||t("none")}
@@ -1766,10 +1784,17 @@ const DOW=new Date().getDay(),DEP=["GM","Front Desk","Housekeeping","Housekeeper
 function ld(o=0){const d=new Date();d.setDate(d.getDate()+o);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function pk(t,o=0){const n=new Date();if(t=="Quarterly"){const q=Math.floor(n.getMonth()/3)+o,y=n.getFullYear()+Math.floor(q/4);return "Q"+(((q%4)+4)%4+1)+" "+y}if(t=="Annually")return "Year "+(n.getFullYear()+o);if(t=="Daily")return ld(o);if(t=="Monthly")return new Date(n.getFullYear(),n.getMonth()+o,1).toLocaleString("en-US",{month:"long",year:"numeric"});const m=new Date(n);m.setDate(n.getDate()-((n.getDay()+6)%7)+7*o);return "Week of "+m.toLocaleDateString()}
 function poff(t){const n=new Date(),doy=Math.floor((n-new Date(n.getFullYear(),0,1))/864e5);return t=="Daily"?doy:t=="Weekly"?Math.floor(doy/7):t=="Monthly"?n.getMonth():t=="Quarterly"?Math.floor(n.getMonth()/3):0}
-function ST(){const d=D();if(!d.staff)d.staff=USERS.filter(u=>u.hotel==S.hotel).map(u=>({n:u.name,role:u.role,shift:u.shift,days:u.days}));return d.staff}
+function exampleStaff(u){return !u||EXAMPLE_USERS.some(x=>x.id===u.id)||/\(EX\)/.test(String(u.name||""))}
+function ST(){const d=D();if(!d.staff||(!exampleMode()&&d.staff.some(s=>exampleStaff({id:s.id,name:s.n}))))d.staff=USERS.filter(u=>u.hotel==S.hotel&&(exampleMode()||!exampleStaff(u))).map(u=>({id:u.id,n:u.name,role:u.role,shift:u.shift,days:u.days}));return exampleMode()?d.staff:d.staff.filter(s=>!exampleStaff({id:s.id,name:s.n}))}
+function rosterCard(){const rows=ST();if(!exampleMode()){if(!rows.length)return `<div class="card" id="rosterCard"><h3>${t("Roster")}</h3><p>${t("Staff roster is not loaded.")}</p></div>`;return `<div class="card" id="rosterCard"><h3>${t("Roster")}</h3><table><tr><th>Name</th><th>Role</th><th>Shift</th><th>Days</th><th>Today</th></tr>${rows.map(s=>`<tr><td>${escH(s.n)}</td><td>${escH(s.role)}</td><td>${escH(s.shift)}</td><td>${s.days.map(dowName).join(" ")}</td><td>${s.days.includes(DOW)?'<span class=good>On</span>':'Off'}</td></tr>`).join("")}</table></div>`}return `<div class="card" id="rosterCard"><h3>Roster (EXAMPLE)</h3><table><tr><th>Name</th><th>Role</th><th>Shift</th><th>Days</th><th>Today</th></tr>${rows.map(s=>`<tr><td>${escH(s.n)}</td><td>${s.role}</td><td>${s.shift}</td><td>${s.days.map(dowName).join(" ")}</td><td>${s.days.includes(DOW)?'<span class=good>On</span>':'Off'}</td></tr>`).join("")}</table></div>`}
+const DEMO_SHIFT_NOTE={sh:"Night Audit",by:"Jordan (EX)",t:"2 late arrivals guaranteed. Rm 214 noise complaint resolved.",at:"6:45 AM",ex:1};
+function exampleShiftNote(n){if(!n)return false;if(n.ex)return true;if(/\(EX\)/.test(String(n.by||"")))return true;return String(n.t||"")===DEMO_SHIFT_NOTE.t}
+function seedLooksExample(d){if(!d)return false;if(d.exampleSeed)return true;if((d.rooms||[]).some(r=>/\(EX\)/.test(String(r.hk||""))))return true;if((d.labor||[]).some(r=>/\(EX\)/.test(String(r.n||""))))return true;if((d.notes||[]).some(exampleShiftNote))return true;if((d.insp||[]).some(x=>/\(EX\)/.test(String(x.by||""))))return true;return false}
+function applyShiftNotes(d){if(!d)return;if(!Array.isArray(d.notes))d.notes=[];if(exampleMode()){if(d.exampleSeed&&!d.notes.length&&!d._demoNote){d.notes=[Object.assign({},DEMO_SHIFT_NOTE)];d._demoNote=1}return}d.notes=d.notes.filter(n=>!exampleShiftNote(n))}
+function dropLiveSeed(d){if(!d)return;applyShiftNotes(d);if(exampleMode()||!seedLooksExample(d))return;if(!d._liveRooms)d.rooms=[];if(!d._liveWo)d.wo=[];if(!d._liveInsp)d.insp=[];if(!d._liveInv)d.inv=[];if(!d._livePm)d.pm=[];if(!d._liveFc)d.fc=[];if(!d._liveLabor)d.labor=[];if(!d._liveEsc)d.esc=[];d.exampleSeed=0}
 function onS(role,sh){const roles=role=="GM"?["GM","AGM"]:role=="Housekeeper"?["Housekeeper","Housekeeping"]:[role];const a=ST().filter(s=>roles.includes(s.role)&&s.days.includes(DOW)),b=sh?a.filter(s=>s.shift==sh):a;return b.length?b:a.length?a:ST().filter(s=>roles.includes(s.role))}
 function cw(){const u=meUser();return u?u.name:"(signed out)"}
-function INIT(d){if(d.init)return;d.init=1;const y=pk("Daily",-1);d.since={};["GM","Front Desk","Housekeeping","Maintenance"].forEach(k=>(d.check[k]||[]).forEach(c=>d.since[k+"|"+enOf(c[0])]=y));d.touched={[y]:1};d.done={};Object.keys(d.check).forEach(k=>d.check[k].slice(0,2).forEach(c=>d.done[y+"|"+k+"|"+enOf(c[0])]=true));d.pmRooms=[d.rooms[0].n];d.pmDay={[ld(-1)]:[{room:d.rooms[3].n,who:"Luis (EX)",done:false},{room:d.rooms[0].n,who:"Dev (EX)",done:true}]}}
+function INIT(d){if(d.init)return;d.init=1;const y=pk("Daily",-1);d.since={};["GM","Front Desk","Housekeeping","Maintenance"].forEach(k=>(d.check[k]||[]).forEach(c=>d.since[k+"|"+enOf(c[0])]=y));d.touched={[y]:1};d.done={};if(exampleMode())Object.keys(d.check||{}).forEach(k=>d.check[k].slice(0,2).forEach(c=>d.done[y+"|"+k+"|"+enOf(c[0])]=true));d.pmRooms=(exampleMode()&&d.rooms&&d.rooms[0])?[d.rooms[0].n]:(d.pmRooms||[]);if(exampleMode()&&d.rooms&&d.rooms[3])d.pmDay={[ld(-1)]:[{room:d.rooms[3].n,who:"Luis (EX)",done:false},{room:d.rooms[0].n,who:"Dev (EX)",done:true}]}}
 function ITEMS(){const d=D(),o=[],ov=QUORE.over[S.hotel]||[];QL().forEach(l=>l.items.forEach(x=>o.push({key:"Q|"+l.name+"|"+enOf(x),label:x,grp:l.name,per:l.per,def:l.role,shift:l.shift,src:1})));Object.keys(d.check).filter(k=>!ov.includes(k)).forEach(k=>d.check[k].forEach(c=>o.push({key:k+"|"+enOf(c[0]),label:c[0],grp:k+" daily",per:"Daily",def:k})));["Daily","Weekly","Monthly","Quarterly"].forEach(per=>G().items[per].forEach(x=>o.push({key:"GM-"+per+"|"+enOf(x),label:x,grp:"GM "+per,per:per,def:"GM"})));return o}
 function rule(it){const r=(D().rules||{})[it.key]||{};return{role:r.role||it.def,shift:r.shift||it.shift||"",auto:r.auto!==false}}
 function setR(k,f,v){const d=D();k=decodeURIComponent(k);d.rules=d.rules||{};d.rules[k]=d.rules[k]||{};d.rules[k][f]=v;save();render()}
@@ -1792,8 +1817,8 @@ function pmIsRoomPace(s){const id=String((s&&(s.sb_id||s.id))||"");if(!id)return
 function eqListFromSchedules(){const d=D(),pool=onS("Maintenance")||[];const rows=(d.pmSched||[]).filter(s=>s&&s.active!==false&&!pmIsRoomPace(s)).slice().sort((a,b)=>String(a.nextDue||"").localeCompare(String(b.nextDue||"")));return rows.map((s,j)=>{const due=s.nextDue||s.startDate||"";const left=daysUntil(due);const p={a:s.title_en||s.area||"PM",f:s.frequency||"",due:eqDateLabel(due)||due,last:s.lastCompleted?eqDateLabel(s.lastCompleted):"",done:false,sched:1,sb_id:s.sb_id||s.id};return {p,i:j,od:left!=null&&left<0,who:(d.ovr||{})[ld()+"|PM|"+p.a]||(d.pmAuto===false?"Unassigned":(pool.length?pool[j%pool.length].n:"Unassigned"))}})}
 function eqList(){if(typeof useRemote==="function"&&useRemote()&&(D().pmSched||[]).length)return eqListFromSchedules();const d=D(),t=new Date(new Date().toDateString()),pool=onS("Maintenance");return d.pm.map((p,i)=>({p:{...p,due:dueOf(p)},i})).sort((a,b)=>pdue(a.p.due)-pdue(b.p.due)).map((e,j)=>({...e,od:pdue(e.p.due)<t&&!pdn(e.p),who:(d.ovr||{})[ld()+"|PM|"+e.p.a]||(d.pmAuto===false?"Unassigned":pool[j%pool.length].n)}))}
 const LINE=["Housekeeper","Shuttle Driver","House Person","Laundry Attendant","Breakfast Attendant"],SHH=["MSPAM","MSPMS"],ROLES=["GM","Front Desk","Housekeeping","Maintenance","Housekeeper","Shuttle Driver","House Person","Laundry Attendant","Breakfast Attendant"],SHORT={Housekeeping:"HK Lead",Housekeeper:"Housekeeper",Maintenance:"Maint","Shuttle Driver":"Shuttle","House Person":"House","Laundry Attendant":"Laundry","Breakfast Attendant":"Bkfst","Above Property":"Above",AGM:"AGM"},LM={"Shuttle Driver":["🧰","Vehicle"],"House Person":["🧹","Tasks"],"Laundry Attendant":["🧺","Laundry"],"Breakfast Attendant":["🍳","Breakfast"]};
-function tilesFor(role){let t=TILES[role]||[];if(gamifyOff())t=t.filter(x=>x!="avatar"&&x!="avcredits");if(typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t=t.filter(x=>x!="check");return SHH.includes(S.hotel)?t.slice():t.filter(x=>x!="shut")}
-function navFor(role){let n=(NAV[role]||["home"]).slice();if(typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())n=n.filter(x=>x!="check");return SHH.includes(S.hotel)?n:n.filter(x=>x!="shut")}
+function tilesFor(role){let t=TILES[role]||[];if(role==="Front Desk")t=t.filter(x=>x!=="sched");if(gamifyOff())t=t.filter(x=>x!="avatar"&&x!="avcredits");if(typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())t=t.filter(x=>x!="check");if(role==="Front Desk"||role==="front_desk")t=t.filter(x=>x!="ckhub"&&x!="walk");return SHH.includes(S.hotel)?t.slice():t.filter(x=>x!="shut")}
+function navFor(role){let n=(NAV[role]||["home"]).slice();if(role==="Front Desk")n=n.filter(x=>x!=="sched");if(typeof canSeeAllChecklists==="function"&&!canSeeAllChecklists())n=n.filter(x=>x!="check");if(role==="Front Desk"||role==="front_desk")n=n.filter(x=>x!="ckhub"&&x!="walk");return SHH.includes(S.hotel)?n:n.filter(x=>x!="shut")}
 const LCK={"Housekeeper":["Cart stocked & clean","Master key signed out","Chemicals labeled","Linen bags emptied","Cart returned & key signed in"],"House Person":["Lobby & entrance swept","Public trash emptied","Public restrooms checked","Elevators wiped","Stairwells checked","Pool area tidy","Linen closets stocked"],"Laundry Attendant":["Lint traps cleaned","Chemical levels checked","Machines wiped down","Folding tables clean","Soiled linen sorted","End-of-day counts logged"],"Breakfast Attendant":["Setup: coffee brewed","Setup: hot items out","Setup: cold bar stocked","Setup: signage & utensils","Teardown: food discarded/stored","Teardown: surfaces sanitized","Teardown: restock for tomorrow"]};
 const now=()=>new Date().toLocaleTimeString(localeTag(),{hour:"numeric",minute:"2-digit"});
 function SH(){const k=ld();S.shuttle=S.shuttle||{};if(!S.shuttle[k])S.shuttle[k]={runs:[["5:30 AM","MSP Airport"],["7:00 AM","MSP Airport"],["9:00 AM","Mall of America"],["12:00 PM","MSP Airport"],["3:00 PM","MSP Airport"],["6:00 PM","Mall of America"]].map((a,i)=>({t:a[0],to:a[1],type:"Scheduled",st:"Pending",cap:14,pax:i==1?[{g:"Smith (EX)",r:"214",n:2,h:"MSPAM"},{g:"Garcia (EX)",r:"118",n:1,h:"MSPMS"},{g:"Nguyen (EX)",r:"305",n:3,h:"MSPAM"}]:i==2?[{g:"Brown (EX)",r:"221",n:4,h:"MSPMS"}]:[]})),miles:[],pre:["Tires & pressure","Lights & signals","Brakes","Fluids / fuel level","Wipers & mirrors","Interior clean","Wheelchair lift / step","First aid & fire extinguisher"].map(x=>[pairOf(x),""])};ensureShuttleDemo(S.shuttle[k]);mergeSbSignups(k);return S.shuttle[k]}
@@ -2063,7 +2088,7 @@ function enforceAccess(){
 const LOGIN_SITES=[["MSPWE","MSPWE (Holiday Inn Express Golden Valley)"],["MSPAM","MSPAM (Hampton Inn & Suites Airport/MOA)"],["MSPMS","MSPMS (SpringHill Suites Airport/MOA)"],["CORP","JR Corporate"]];
 const LAST_SITE="jrportal_last_hotel";
 const LAST_PERSON="jrportal_last_person";
-let loginSite="",loginQ="",loginUid="",loginPin="",loginErr="",loginBoot=false,loginPinShow=false;
+let loginSite="",loginQ="",loginUid="",loginPin="",loginErr="",loginBoot=false,loginPinShow=false,signInBusy=false;
 let loginHits=[],loginSearchNote="",loginSearchGen=0,loginFallback=null,nameTimer=0,prefMsg="";
 let setPinMode="",setPinA="",setPinB="",teamUid="",resetReveal=null;
 function urlSite(){
@@ -2144,7 +2169,7 @@ function nameListHtml(){
 }
 function loginNameHtml(pinFace){
   if(!loginSite)return `<p class="hotel-empty">Choose a hotel to see its staff.</p>`;
-  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div><div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div><div class="kp" aria-label="PIN keypad">${["1","2","3","4","5","6","7","8","9"].map(n=>`<button type="button" onclick="pinKey('${n}')">${n}</button>`).join("")}<button type="button" class="wide" onclick="pinKey('b')" aria-label="Delete">⌫</button><button type="button" onclick="pinKey('0')">0</button><button type="button" class="wide" onclick="pinKey('c')" aria-label="Clear">Clear</button><button type="button" class="btn login-go" onclick="signIn()">Sign in</button></div><p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
+  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div><div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div>${pinPadHtml("Sign in","go")}<p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
 }
 let loginModeChoice="";
 function bothLang(en,es){
@@ -2286,6 +2311,36 @@ async function ensureRoster(signedIn){
   if(authMode!=="live"||!USE_SUPABASE)return;
   try{absorbRoster(await loadLiveDirectory(),signedIn)}catch(e){absorbRoster([],signedIn)}
 }
+I18N.es["Signing in…"]="Entrando…";
+function pinRun(key){
+  const find=document.getElementById("loginFind");
+  if(find&&document.activeElement===find)find.blur();
+  if(key==="go"){signIn();return}
+  if(key==="save"){submitNewPin();return}
+  pinKey(key);
+}
+function pinPress(e, key){
+  if(!e)return;
+  if(e.type==="pointerdown"){
+    if(e.button!=null&&e.button!==0)return;
+    if(e.cancelable)e.preventDefault();
+    const el=e.currentTarget;
+    if(el){el._pinDown=1;setTimeout(function(){el._pinDown=0},700)}
+    pinRun(key);
+    return;
+  }
+  if(e.currentTarget&&e.currentTarget._pinDown)return;
+  pinRun(key);
+}
+function pinBtn(key, label, extra){
+  const shown=label==null?key:label;
+  return `<button type="button" ${extra||""} onpointerdown="pinPress(event,'${key}')" onclick="pinPress(event,'${key}')">${shown}</button>`;
+}
+function pinPadHtml(goLabel, goKey){
+  const nums=["1","2","3","4","5","6","7","8","9"].map(n=>pinBtn(n)).join("");
+  const goAttr=goKey==="go"?'class="btn login-go"':'class="btn" style="grid-column:1 / -1;min-height:64px;font-size:18px"';
+  return `<div class="kp" aria-label="PIN keypad">${nums}${pinBtn("b","⌫",'class="wide" aria-label="Delete"')}${pinBtn("0")}${pinBtn("c","Clear",'class="wide" aria-label="Clear"')}${pinBtn(goKey,goLabel,goAttr)}</div>`;
+}
 function pinKey(k){
   const buf=pinTarget();
   if(k==="c")buf.set("");
@@ -2311,12 +2366,23 @@ function enterApp(u){
   S.uid=u.id;S.hotel=HotelScope.assignedHotel(u.role, u.hotel, S.hotel);S.role=(u.role=="Above Property"||u.role=="GM"||u.role=="AGM")?"GM":u.role;S.tab="home";
   loginPin="";loginErr="";loginUid="";applyUserLanguage(u);applyUserMore(u);
 }
+function paintSigningIn(){
+  const b=document.querySelector(".login-go");
+  if(!b)return;
+  b.disabled=true;
+  b.setAttribute("aria-busy","true");
+  b.textContent=t("Signing in…");
+}
 async function signIn(){
+  if(signInBusy)return;
   const u=loginPerson(loginUid);
   const mode=loginMode();
   const siteOk=!!u&&u.active!==false&&((window.HQNames&&HQNames.inSignInScope(u,loginSite,mode))||(window.HQAuth&&HQAuth.listedForSite(u,loginSite,mode)));
   if(!u||!siteOk){loginErr="Select your name, then enter the PIN.";loginPin="";renderLogin();return}
   if(!window.HQAuth||!HQAuth.isPin(loginPin)){loginErr="Enter the 4 to 6 digit PIN.";loginPin="";renderLogin();return}
+  signInBusy=true;
+  paintSigningIn();
+  try{
   if(authMode==="live"){
     if(!USE_SUPABASE||!window.HQAuth.allowsNetwork("live")){loginErr="Could not reach sign-in.";loginPin="";renderLogin();return}
     try{
@@ -2349,6 +2415,7 @@ async function signIn(){
   }
   st.fails=0;st.lockedUntil=0;
   enterApp(u);save();render();
+  } finally { signInBusy=false; }
 }
 function clearSessionChrome(){
   ["welcome","uxSheet","uxTour","ptsToast","hhqFocus","opsBtn","opsMount","uxHelpBtn","hhqFabs"].forEach(function(id){const el=document.getElementById(id);if(!el)return;if(id==="hhqFabs"){const ask=document.getElementById("askHqBtn");if(ask&&ask.parentNode===el)document.body.appendChild(ask)}el.remove()});
@@ -2386,7 +2453,7 @@ function renderSetPin(){
   $("hdr").hidden=true;$("hpanel").hidden=true;$("nav").innerHTML="";
   document.body.style.paddingBottom="16px";
   const step=setPinMode==="confirm"?"Confirm the new PIN":"Enter a new PIN";
-  $("app").innerHTML=trHtml(`<div class="card login">${langSwitch()}<img src="hotelhq-wordmark.svg" alt="HotelHQ" style="display:block;height:40px;margin:6px 0"><h2>Set a new PIN</h2><p>This temporary PIN only works once. Choose a new 4 to 6 digit PIN.</p><p class="step">${step}</p><div class="dots" id="pinDots" aria-label="PIN">${(setPinMode==="confirm"?setPinB:setPinA)?"•".repeat((setPinMode==="confirm"?setPinB:setPinA).length):"••••••"}</div><div class="kp" aria-label="PIN keypad">${["1","2","3","4","5","6","7","8","9"].map(n=>`<button type="button" onclick="pinKey('${n}')">${n}</button>`).join("")}<button type="button" class="wide" onclick="pinKey('b')" aria-label="Delete">⌫</button><button type="button" onclick="pinKey('0')">0</button><button type="button" class="wide" onclick="pinKey('c')" aria-label="Clear">Clear</button><button type="button" class="btn" style="grid-column:1 / -1;min-height:64px;font-size:18px" onclick="submitNewPin()">Save</button></div><p id="loginErr" class="bad">${escH(loginErr)}</p><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button></div>`);
+  $("app").innerHTML=trHtml(`<div class="card login">${langSwitch()}<img src="hotelhq-wordmark.svg" alt="HotelHQ" style="display:block;height:40px;margin:6px 0"><h2>Set a new PIN</h2><p>This temporary PIN only works once. Choose a new 4 to 6 digit PIN.</p><p class="step">${step}</p><div class="dots" id="pinDots" aria-label="PIN">${(setPinMode==="confirm"?setPinB:setPinA)?"•".repeat((setPinMode==="confirm"?setPinB:setPinA).length):"••••••"}</div>${pinPadHtml("Save","save")}<p id="loginErr" class="bad">${escH(loginErr)}</p><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button></div>`);
 }
 async function submitNewPin(){
   const u=meUser();if(!u){renderLogin();return}
@@ -2494,6 +2561,9 @@ function render(){
     return;
   }
   stampBilingual();
+  if(S&&S.h)Object.keys(S.h).forEach(code=>dropLiveSeed(S.h[code]));
+  if(S.role==="Front Desk"&&S.tab==="sched")S.tab="home";
+  if(deskRole(authRole())&&S.tab==="winter")S.tab="home";
   ensureDemoText();
   ensureEquipAll();
   ensurePmSchedAll();
@@ -2509,7 +2579,7 @@ function render(){
   if(QUORE.eq[S.hotel]&&!dd.qeq&&!(typeof useRemote==="function"&&useRemote())){dd.pm=QUORE.eq[S.hotel].map(x=>({...x}));dd.qeq=1}
   rosterLabor(dd);dayRoll(dd);ensureRoomBoard(dd);dd.since=dd.since||{};
   ITEMS().forEach(it=>{if(!dd.since[it.key])dd.since[it.key]=pk(it.per)});
-  if(!dd.reqs){const y=ld(),nm=role=>((ST().find(s=>s.role==role)||{}).n)||role;dd.reqs=[{role:"House Person",text:"Lobby trash run",by:nm("Front Desk")+" (Front Desk)",who:nm("House Person"),st:"Open",day:y},{role:"House Person",text:"Linen run to 3rd floor",by:nm("Housekeeping")+" (HK Lead)",who:nm("House Person"),st:"Done",t0:"8:05 AM",t1:"8:20 AM",day:y},{role:"Laundry Attendant",text:"Rush towels for pool",by:nm("Housekeeping")+" (HK Lead)",who:nm("Laundry Attendant"),st:"Open",day:y}]}
+  if(!dd.reqs){if(!exampleMode())dd.reqs=[];else{const y=ld(),nm=role=>((ST().find(s=>s.role==role)||{}).n)||role;dd.reqs=[{role:"House Person",text:"Lobby trash run",by:nm("Front Desk")+" (Front Desk)",who:nm("House Person"),st:"Open",day:y},{role:"House Person",text:"Linen run to 3rd floor",by:nm("Housekeeping")+" (HK Lead)",who:nm("House Person"),st:"Done",t0:"8:05 AM",t1:"8:20 AM",day:y},{role:"Laundry Attendant",text:"Rush towels for pool",by:nm("Housekeeping")+" (HK Lead)",who:nm("Laundry Attendant"),st:"Open",day:y}]}}
   const tiles=tilesFor(S.role);
   if(gamifyOff()&&["avatar","avcredits"].includes(S.tab))S.tab="home";
   M.pts[1]=gamifyOff()?"Leaderboard":"Points & Rewards";
@@ -2617,6 +2687,10 @@ function escH(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;"
 function ensureSched(){
   if(!S.shifts)S.shifts=[];
   if(!S.pub)S.pub={};
+  if(!exampleMode()){
+    if(!S._shiftsLive){S.shifts=(S.shifts||[]).filter(s=>s.sb_id);S.schedSeed=1}
+    return;
+  }
   if(S.schedSeed)return;
   const drivers=USERS.filter(u=>u.role==="Shuttle Driver").slice().sort((a,b)=>a.hotel.localeCompare(b.hotel));
   [0,-1].forEach(off=>{
@@ -2704,7 +2778,7 @@ function clockMin(hh){if(!hh||String(hh).indexOf(":")<0)return null;const p=Stri
 function addMin(hh,delta){const m=clockMin(hh);if(m==null)return hh;let t=m+delta;if(t<0)t=0;if(t>23*60+59)t=23*60+59;return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
 function fmtMoney(n){if(n==null||Number.isNaN(n))return "—";const r=Math.round(n);if(r===0)return "$0";return (r>0?"+$":"-$")+Math.abs(r)}
 function applyDemoPunchStory(){
-  if(remoteLabor||demoPunchMark===timePunches)return;
+  if(!exampleMode()||remoteLabor||demoPunchMark===timePunches)return;
   demoPunchMark=timePunches;
   USERS.forEach(u=>{
     const pat=HE_PAT[u.role]; if(!pat||!u.hotel)return;
@@ -2957,6 +3031,7 @@ function wlPersonSection(u,locked){
   return `<div${idAttr}>${head}<div class="card">${wlDailyTable([0,1,2,3,4,5,6].map(i=>[recs[i]]))}${missNote}${ot}${hk}${flags}</div>${wlTrendCard(u)}</div>`;
 }
 function wlMain(){
+  if(!planKnown())return `<div class="card" id="wlBoard"><p class="wlnote">${t("Hours are not loaded.")}</p></div>`;
   if(!leader()){
     const me=meUser();
     if(!me||!HE_PAT[me.role]) return `<div class="card">No hours this week.</div>`;
@@ -2967,7 +3042,7 @@ function wlMain(){
   const roll=wlRoll([].concat(...byDay));
   const kpi=`<div class="kpi"><div><b class="raw">${roll.actual==null?"—":fmtH(roll.actual)}</b>Actual</div><div><b class="raw">${fmtH(roll.plan)}</b>Plan</div><div><b class="raw">${fmtH(roll.sched)}</b>Scheduled</div><div><b class="${wlCls(roll.variance)} raw">${fmtVar(roll.variance)}</b>Var</div><div><b class="${wlCls(roll.money)} raw">${fmtMoney(roll.money)}</b>$ impact</div><div>${wlPill(roll.variance)}</div></div>`;
   const peopleHtml=people.map(u=>wlPersonSection(u,false)).join("")||`<p>No hours this week.</p>`;
-  return `${wlFilters()}<div class="card" id="wlBoard">${remoteLabor?"":exDataPill()+" "}${kpi}<p class="wlnote">At or under plan is a win. Over plan is a loss.</p><p class="wlnote">Example wage rates. Dollar impact is hours over or under plan times the rate.</p>${roll.missed?`<p class="wlnote">A missed punch or a missing clock-out counts as 0 actual hours.</p>`:""}<div id="wlDaily">${wlDailyTable(byDay)}</div>${wlPosTable(people,off)}<h3>Hours over or under</h3>${wlFlagNotes(people,off)}</div>${wlMprCard(people,off)}${wlTrendCard(null)}<div class="card" id="wlPeople"><h3>People</h3><p class="wlnote">Tap a name for that person's 8-week trend.</p>${peopleHtml}</div>`;
+  return `${wlFilters()}<div class="card" id="wlBoard">${remoteLabor?"":exDataPill()+" "}${kpi}<p class="wlnote">At or under plan is a win. Over plan is a loss.</p><p class="wlnote">${exampleMode()?t("Example wage rates. Dollar impact is hours over or under plan times the rate."):""}</p>${roll.missed?`<p class="wlnote">A missed punch or a missing clock-out counts as 0 actual hours.</p>`:""}<div id="wlDaily">${wlDailyTable(byDay)}</div>${wlPosTable(people,off)}<h3>Hours over or under</h3>${wlFlagNotes(people,off)}</div>${wlMprCard(people,off)}${wlTrendCard(null)}<div class="card" id="wlPeople"><h3>People</h3><p class="wlnote">Tap a name for that person's 8-week trend.</p>${peopleHtml}</div>`;
 }
 // Missing punches and missing housekeeping cleans.
 // Punch rows are examples until the alert feed exists. A fix is {note, by, at} on S.missFix[id].
@@ -2996,6 +3071,7 @@ function missDemoRows(hotel){
   return rows;
 }
 function missVisibleRows(){
+  if(!exampleMode())return [];
   let rows=missDemoRows(S.hotel);
   if(!leader()){const me=meUser(); rows=rows.filter(r=>me&&r.uid===me.id)}
   return rows;
@@ -3005,6 +3081,7 @@ function roomTurnsOn(hotel,date){
   return reportBundle().turns.filter(t=>t.hotel===hotel&&String(t.at).slice(0,10)===date&&t.cleaner);
 }
 function cleansMissing(hotel){
+  if(!exampleMode()&&!(reportCache&&reportCache.source==="supabase"))return null;
   if(new Date().getHours()<9) return null;
   const date=ydayIso();
   if(S.hkCleans&&S.hkCleans[hotel]&&S.hkCleans[hotel][date]) return null;
@@ -3027,6 +3104,7 @@ function missRow(r){
   return `<div class="miss-row"><div class="top"><b class="raw">${escH(r.name)}</b><span class="pill ${r.fixed?"VC":"VD"}">${r.fixed?"Fixed":"Open"}</span></div><div class="wlnote"><span>Shift</span> <span class="raw">${escH(when)} · ${escH(r.shift)}</span></div><div><span>Issue</span>: <span>${missIssue(r.issue)}</span></div><div><span>Minutes late</span>: <span class="raw">${r.minutes==null?"—":r.minutes}</span></div>${form}</div>`;
 }
 function missingDataPanel(){
+  if(!exampleMode())return `<div class="card" id="missData"><h3>${t("Missing data")}</h3>${cleansCard()}<p class="wlnote">${t("Punch data is not loaded.")}</p></div>`;
   const rows=missVisibleRows();
   const open=rows.filter(r=>!r.fixed).length;
   const needsClock=!leader()&&rows.some(r=>!r.fixed&&(r.issue==="in"||r.issue==="out"));
@@ -3109,12 +3187,14 @@ function hePublished(wk){
   const positions=schedPos();
   return positions.length>0&&positions.every(p=>!!(S.pub||{})[schedScope(p)+"|"+wk]);
 }
+function planKnown(){return exampleMode()||!!remoteLabor}
 function hePlan(pos,di){
   if(S.hotel==="MSPWE"&&window.HHQLaborPlan&&HHQLaborPlan.scheduleHours){
     const got=HHQLaborPlan.scheduleHours("MSPWE",pos,ymd(weekDates(S.wk||0)[di]));
     if(got&&got.calculated)return got.hours;
     return null;
   }
+  if(!planKnown())return null;
   const row=(laborPlan.hours[heBucket(pos)]||{})[pos];
   return row?Number(row[di])||0:0;
 }
@@ -3419,15 +3499,17 @@ function heBuilder(pager, days, wk){
   const flags=heFlags(people);
   const dayDates=days.map(ymd);
   const overDays=[];
-  const heads=cols.map(i=>{
+    const heads=cols.map(i=>{
     const plans=positions.map(p=>hePlan(p,i));
-    const plan=plans.some(n=>n==null)?null:plans.reduce((a,n)=>a+n,0);
+    const planRaw=plans.some(n=>n==null)?null:plans.reduce((a,n)=>a+n,0);
+    const plan=planRaw==null?0:planRaw;
     const sched=heDaySched(positions, dayDates[i]);
-    const over=plan!=null&&sched-plan>0.05;
+    const over=planRaw!=null&&sched-plan>0.05;
     if(over) overDays.push(i);
-    const planTxt=plan==null?"—":fmtH(plan);
-    const tone=plan==null?"":(over?"loss":"win");
-    return `<div class="heday"><span class="raw">${escH(dowShort(i)+" "+days[i].getDate())}</span><span class="pv ${tone}"><span class="raw">${escH(fmtH(sched)+"/"+planTxt)}</span></span></div>`;
+    const planTxt=planRaw==null?"—":fmtH(plan);
+    const showAvailable=planRaw!=null||(S.hotel==="MSPWE"&&plans.some(n=>n==null));
+    const pv=showAvailable?`<span class="pv ${planRaw==null?"":(over?"loss":"win")}"><span class="raw">${escH(fmtH(sched)+"/"+planTxt)}</span></span>`:`<span class="pv"><span class="raw">${escH(fmtH(sched))}</span></span>`;
+    return `<div class="heday"><span class="raw">${escH(dowShort(i)+" "+days[i].getDate())}</span>${pv}</div>`;
   }).join("");
   let body="";
   positions.forEach(pos=>{
@@ -3445,7 +3527,7 @@ function heBuilder(pager, days, wk){
   const toOpts=days.map((d,i)=>`<option value="${i}" ${i===1?"selected":""}>${dayLabel(d)}</option>`).join("");
   const note=SCHED_NOTE?`<p class="raw" id="heNote">${escH(SCHED_NOTE)}</p>`:"";
   const dayBtns=day?`<div class="seg noprint" id="heDays">${days.map((d,i)=>`<button type="button" class="${i===cols[0]?"on":""}" onclick="setHeDay(${i})">${dowShort(i)}</button>`).join("")}</div>`:"";
-  return `<div id="schedRoot"><h2>Schedule</h2><p class="noprint" id="heStatus" style="font-size:13px;margin:0"><span class="raw">${escH(S.hotel)}</span> · ${pub?"Published":"Draft"}</p>${pager}${heMode()}${heDeptButtons()}${heViewButtons()}${dayBtns}<div class="hetools noprint"><button type="button" class="btn2" onclick="copyLast()">Copy last week</button><button type="button" class="btn2 ${S.heCopy?"on":""}" id="heCopy" onclick="heToggleCopy()">${S.heCopy?"Copying":"Copy"}</button><button type="button" class="btn2" id="heClear" onclick="heClearWeek()">Clear week</button>${canPublish()&&!pub?'<button type="button" class="btn" id="hePublish" onclick="publishWeek()">Publish week</button>':""}</div><div class="row noprint"><select id="heFrom" aria-label="from day">${fromOpts}</select><select id="heTo" aria-label="to day">${toOpts}</select><button type="button" class="btn2" onclick="heCopyDay()">Copy day</button></div>${note}<p class="wlnote noprint">Drag a shift to move it. Turn Copy on, or hold Alt or Ctrl, to copy. Drag either edge to change the time. Amber shifts are open.</p><p class="wlnote">Each day shows scheduled / plan. Green is on or under plan. Red is over plan.</p>${heWarnHtml(flags, overDays)}${grid}${heSheet(days)}<button type="button" class="btn2 heback" onclick="setHeView('week')">Back</button><p class="wlnote noprint">${remoteLabor?"":exDataPill()+" "}${bx(remoteLabor?"Var = scheduled − plan. Over plan is highlighted.":"Plan hours are example data from Hotel Effectiveness. Var = scheduled − plan. Over plan is highlighted.",remoteLabor?"Var = programado − plan. Lo que supera el plan se resalta.":"Las horas del plan son datos de ejemplo de Hotel Effectiveness. Var = programado − plan. Lo que supera el plan se resalta.")}</p></div>`;
+  return `<div id="schedRoot"><h2>Schedule</h2><p class="noprint" id="heStatus" style="font-size:13px;margin:0"><span class="raw">${escH(S.hotel)}</span> · ${pub?"Published":"Draft"}</p>${pager}${heMode()}${heDeptButtons()}${heViewButtons()}${dayBtns}<div class="hetools noprint"><button type="button" class="btn2" onclick="copyLast()">Copy last week</button><button type="button" class="btn2 ${S.heCopy?"on":""}" id="heCopy" onclick="heToggleCopy()">${S.heCopy?"Copying":"Copy"}</button><button type="button" class="btn2" id="heClear" onclick="heClearWeek()">Clear week</button>${canPublish()&&!pub?'<button type="button" class="btn" id="hePublish" onclick="publishWeek()">Publish week</button>':""}</div><div class="row noprint"><select id="heFrom" aria-label="from day">${fromOpts}</select><select id="heTo" aria-label="to day">${toOpts}</select><button type="button" class="btn2" onclick="heCopyDay()">Copy day</button></div>${note}<p class="wlnote noprint">Drag a shift to move it. Turn Copy on, or hold Alt or Ctrl, to copy. Drag either edge to change the time. Amber shifts are open.</p><p class="wlnote">Each day shows scheduled / plan. Green is on or under plan. Red is over plan.</p>${heWarnHtml(flags, overDays)}${grid}${heSheet(days)}<button type="button" class="btn2 heback" onclick="setHeView('week')">Back</button><p class="wlnote noprint">${planKnown()&&!remoteLabor?exDataPill()+" ":""}${bx(!planKnown()?"Plan hours are not loaded.":remoteLabor?"Var = scheduled − plan. Over plan is highlighted.":"Plan hours are example data from Hotel Effectiveness. Var = scheduled − plan. Over plan is highlighted.",!planKnown()?"Las horas del plan no están cargadas.":remoteLabor?"Var = programado − plan. Lo que supera el plan se resalta.":"Las horas del plan son datos de ejemplo de Hotel Effectiveness. Var = programado − plan. Lo que supera el plan se resalta.")}</p></div>`;
 }
 function schedPage(){
   const u=meUser(), off=S.wk||0, days=weekDates(off), wk=ymd(days[0]);
@@ -3460,9 +3542,9 @@ function schedPage(){
     const blocks=schedPos().map(p=>{
       const bucket=heBucket(p), people=schedPeople(p);
       const body=people.map(person=>{
-        const plan=((laborPlan.associate[bucket]||{})[person.name]||[0,0,0,0,0,0,0])[di];
+        const plan=planKnown()?((laborPlan.associate[bucket]||{})[person.name]||[0,0,0,0,0,0,0])[di]:null;
         const sched=sumHrs((S.shifts||[]).filter(s=>s.scope===schedScope(p)&&s.pos===p&&s.who===person.name&&s.date===date));
-        const punch=((timePunches[bucket]||{})[person.name]||[])[di];
+        const punch=planKnown()?((timePunches[bucket]||{})[person.name]||[])[di]:null;
         const actual=punch?shHrs(punch[0],punch[1]):null;
         const v=actual==null?null:actual-plan;
         return `<tr><td class="nm">${escH(person.name)}</td><td>${fmtH(plan)}</td><td>${fmtH(sched)}</td><td>${actual==null?"—":fmtH(actual)}</td><td class="${v>0.05?"over":""}">${fmtVar(v)}</td></tr>`;
@@ -3504,6 +3586,7 @@ function equipDemo(hotel){
 function ensureEquipAll(){
   Object.keys(S.h||{}).forEach(h=>{
     const d=S.h[h]; if(!d||Array.isArray(d.equip)) return;
+    if(!exampleMode()){d.equip=[];d.equipLog=[];return}
     const demo=equipDemo(h); d.equip=demo.units; d.equipLog=demo.logs;
   });
 }
@@ -4052,6 +4135,7 @@ function reportBundle(){
     if(!health.length)health=deriveHealth(turns,reviews);
     return {source:"supabase",health,turns,reviews};
   }
+  if(!exampleMode())return {source:"empty",health:[],turns:[],reviews:[]};
   if(!demoReportMemo||demoReportDay!==ld()){demoReportDay=ld();const built=buildDemoReports();demoReportMemo={source:"example",health:built.health,turns:built.turns,reviews:built.reviews}}
   return demoReportMemo;
 }
@@ -4097,7 +4181,17 @@ function healthCard(r){
   return `<button type="button" class="rhroom${on?" on":""}" onclick="toggleHealthRoom('${escH(r.room)}')"><div class="row"><b class="raw" style="font-size:22px;flex:0 0 64px">${escH(r.room)}</b><span class="pill ${r.clean<70?"VD":"VC"}"><span class="raw">${r.clean}</span></span></div><div class="rhgrid">${rhCell("Tickets",r.tickets)}${rhCell("Repeat",r.repeat)}${rhCell("Open",r.open)}${rhCell("Fails",r.fails)}${rhCell("Reviews",r.reviews)}${rhCell("Clean",r.clean,r.clean<70)}${rhCell("Problem",r.problem,r.problem>=70)}</div></button>`;
 }
 function reportDays(cur,fn){return `<div class="wlseg">${[30,90,365].map(n=>`<button type="button" class="${cur===n?"on":""}" onclick="${fn}(${n})">${n} days</button>`).join("")}</div>`}
-function reportNote(){return reportBundle().source==="example"?'<p class="wlnote">Example rows for now. Live mode reads the room_health, room_turns, and guest_reviews views.</p>':""}
+Object.assign(I18N.es,{
+"Roster":"Lista",
+"Staff roster is not loaded.":"La lista del personal no está cargada.",
+"Hours are not loaded.":"Las horas no están cargadas.",
+"Punch data is not loaded.":"Los marcajes no están cargados.",
+"No forecast is loaded.":"No hay pronóstico cargado.",
+"Room health is not loaded.":"La salud del cuarto no está cargada.",
+"Plan hours are not loaded.":"Las horas del plan no están cargadas.",
+"Example wage rates. Dollar impact is hours over or under plan times the rate.":"Tarifas de ejemplo. El impacto en dólares es las horas arriba o abajo del plan por la tarifa."
+});
+function reportNote(){const src=reportBundle().source;if(src==="empty")return '<p class="wlnote" id="reportEmpty">'+t("Room health is not loaded.")+'</p>';return src==="example"?'<p class="wlnote">Example rows for now. Live mode reads the room_health, room_turns, and guest_reviews views.</p>':""}
 function healthPage(){
   if(!canSeeReports())return `<h2>Room Health</h2><div class="card">No rooms in this window.</div>`;
   const days=healthDays(),mode=healthMode(),rows=healthList(S.hotel,days,mode);
@@ -4132,7 +4226,10 @@ function reportHomeCards(){
   const people=scoreRows(S.hotel,30).slice(0,5);
   const roomLine=r=>`<button type="button" class="rhline" onclick="goHealth('${escH(r.room)}')"><b class="raw">${escH(r.room)}</b><span><b class="raw">${r.clean}</b><small>Clean</small></span><span><b class="raw">${r.tickets}</b><small>Tickets</small></span><span><b class="raw">${r.problem}</b><small>Problem</small></span></button>`;
   const personLine=s=>`<button type="button" class="rhline" onclick="goScore()"><b class="raw" style="flex:2;font-size:14px">${escH(s.name)}</b><span><b class="raw">${s.role==="Inspector"?s.inspected:s.cleaned}</b><small>${s.role==="Inspector"?"Inspected":"Cleaned"}</small></span><span><b class="raw">${s.rate}%</b><small>Fail %</small></span><span><b class="raw">${s.avg}</b><small>Avg</small></span></button>`;
-  return `<div class="card" id="healthTop"><div class="row"><h3 style="flex:1">Room Health</h3><button type="button" class="btn2" onclick="goHealth()">See all</button></div><p class="wlnote">Worst cleanliness · 30 days</p>${rooms.map(roomLine).join("")||"No rooms in this window."}</div><div class="card" id="scoreTop"><div class="row"><h3 style="flex:1">Cleaning Scorecard</h3><button type="button" class="btn2" onclick="goScore()">See all</button></div><p class="wlnote">30 days</p>${people.map(personLine).join("")||"No scorecard rows yet."}</div>`;
+  const empty=reportBundle().source==="empty";
+  const roomBody=empty?t("Room health is not loaded."):(rooms.map(roomLine).join("")||"No rooms in this window.");
+  const peopleBody=empty?t("Room health is not loaded."):(people.map(personLine).join("")||"No scorecard rows yet.");
+  return `<div class="card" id="healthTop"><div class="row"><h3 style="flex:1">Room Health</h3><button type="button" class="btn2" onclick="goHealth()">See all</button></div><p class="wlnote">Worst cleanliness · 30 days</p>${roomBody}</div><div class="card" id="scoreTop"><div class="row"><h3 style="flex:1">Cleaning Scorecard</h3><button type="button" class="btn2" onclick="goScore()">See all</button></div><p class="wlnote">30 days</p>${peopleBody}</div>`;
 }
 V.health=healthPage;
 V.score=scorePage;
@@ -4158,7 +4255,7 @@ document.getElementById("app").innerHTML='<div class="card">'+t("Loading staff d
     if(sbSession){await applySessionProfile();await hydrate()}
     try{render()}catch(e){document.getElementById("app").innerHTML="<div class=card>Error: "+e.message+"</div>";throw e}
     takeBaseline();sbPush=!!(USE_SUPABASE&&sbSession);
-    if(!remoteLabor)fetch("data/labor.json").then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.laborPlan||!j.timePunches)return;laborPlan=j.laborPlan;timePunches=j.timePunches;try{render()}catch(e){}}).catch(()=>{});
+    if(!remoteLabor&&exampleMode())fetch("data/labor.json").then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.laborPlan||!j.timePunches)return;laborPlan=j.laborPlan;timePunches=j.timePunches;try{render()}catch(e){}}).catch(()=>{});
   }catch(e){document.getElementById("app").innerHTML="<div class=card>"+t("Could not load the staff directory.")+" "+escH(e&&e.message?e.message:"")+"</div>"}
 })();
 /*POINTS_START*/
@@ -4630,7 +4727,7 @@ function careAv(name,sz){return window.avHTML?avHTML(name,sz):""}
 // Guest compliments wall. Logged by GM / front desk; tagged associates get bonus points (GM-set, default 50) and the Guest Favorite badge.
 const COMP_SRC=[["survey","Survey","Encuesta"],["review","Online review","Reseña en línea"],["person","In person","En persona"],["email","Email","Correo"]];
 function compSrcName(k){const x=COMP_SRC.find(y=>y[0]===k)||COMP_SRC[2];return bx(x[1],x[2])}
-function compList(){const d=D();if(!d.comp){const st=careStaff().filter(s=>s.role==="Front Desk"||s.role==="Housekeeper"||s.role==="Breakfast Attendant");const nm=i=>(st[i%Math.max(1,st.length)]||{n:"Team"}).n;d.comp=[{id:1,at:careAgo(1),src:"survey",txt:"The front desk remembered our names and had our room ready early. We felt so welcome.",txtEs:"La recepción recordó nuestros nombres y tuvo la habitación lista temprano. Nos sentimos muy bienvenidos.",tags:[nm(0)],by:"",ex:1},{id:2,at:careAgo(3),src:"review",txt:"Spotless room and a thoughtful note on the pillow. Best night's sleep of our trip.",txtEs:"Habitación impecable y una nota amable en la almohada. La mejor noche de sueño del viaje.",tags:[nm(1)],by:"",ex:1},{id:3,at:careAgo(6),src:"person",txt:"Breakfast was hot and fresh, and she made my daughter's day with a smile.",txtEs:"El desayuno estuvo caliente y fresco, y ella alegró el día de mi hija con una sonrisa.",tags:[nm(2),nm(0)],by:"",ex:1}]}return d.comp}
+function compList(){const d=D();if(!d.comp){if(!exampleMode()){d.comp=[];return d.comp}const st=careStaff().filter(s=>s.role==="Front Desk"||s.role==="Housekeeper"||s.role==="Breakfast Attendant");const nm=i=>(st[i%Math.max(1,st.length)]||{n:"Team"}).n;d.comp=[{id:1,at:careAgo(1),src:"survey",txt:"The front desk remembered our names and had our room ready early. We felt so welcome.",txtEs:"La recepción recordó nuestros nombres y tuvo la habitación lista temprano. Nos sentimos muy bienvenidos.",tags:[nm(0)],by:"",ex:1},{id:2,at:careAgo(3),src:"review",txt:"Spotless room and a thoughtful note on the pillow. Best night's sleep of our trip.",txtEs:"Habitación impecable y una nota amable en la almohada. La mejor noche de sueño del viaje.",tags:[nm(1)],by:"",ex:1},{id:3,at:careAgo(6),src:"person",txt:"Breakfast was hot and fresh, and she made my daughter's day with a smile.",txtEs:"El desayuno estuvo caliente y fresco, y ella alegró el día de mi hija con una sonrisa.",tags:[nm(2),nm(0)],by:"",ex:1}]}return exampleMode()?d.comp:d.comp.filter(c=>!c.ex)}
 function compPts(){const d=D();return d.compPts==null?50:d.compPts}
 function compCanLog(){const r=authRole();return r==="GM"||r==="AGM"||r==="Front Desk"}
 function compForm(){S.cmp=S.cmp||{src:"survey",txt:"",tags:[]};return S.cmp}
@@ -4684,12 +4781,12 @@ function giYmd(n){const d=new Date(Date.now()+(n||0)*864e5),p=x=>String(x).padSt
 function giMyDept(){const r=S.role;return r==="Housekeeping"||r==="Housekeeper"?"Housekeeping":r==="Maintenance"?"Maintenance":r==="Breakfast Attendant"?"Breakfast":r==="Front Desk"?"Front Desk":""}
 function giCanLog(){const r=authRole();return r==="GM"||r==="AGM"||r==="Front Desk"}
 function giCanWork(){return authRole()!=="Above Property"}
-function giList(){const d=D();if(!d.gi){d.gi=[];
-  const wid=careNextId(d.wo||[]);d.wo=d.wo||[];d.wo.push({id:wid,room:"108",t:"Guest issue: AC is loud and not cooling (guest reported at desk)",p:"Med",s:"In Progress",photo:"",comments:[],gi:2});
+function giList(){const d=D();if(!d.gi){d.gi=[];if(!exampleMode())return d.gi;
+  const wid=careNextId(d.wo||[]);d.wo=d.wo||[];d.wo.push({id:wid,room:"108",t:"Guest issue: AC is loud and not cooling (guest reported at desk)",p:"Med",s:"In Progress",photo:"",comments:[],gi:2,ex:1});
   // Room 305 is already resolved and has no guest follow-up, so the example queue shows close-the-loop work. Open issues still drive the pre-checkout reminder.
   d.gi=[{id:1,room:"214",cat:"noise",sev:"high",note:"Loud party next door after 11 PM, guest could not sleep.",st:"open",rec:"none",dep:giYmd(1),dept:"Front Desk",at:careAgo(0.2),by:"",ex:1},
   {id:2,room:"108",cat:"maint",sev:"med",note:"AC is loud and not cooling.",st:"prog",rec:"amenity",dep:giYmd(0),dept:"Maintenance",at:careAgo(0.4),by:"",wo:wid,ex:1},
-  {id:3,room:"305",cat:"bfast",sev:"low",note:"Waffle station was out of batter at 8:30.",st:"done",rec:"apology",dep:giYmd(-1),dept:"Breakfast",at:careAgo(1.5),by:"",ex:1}]}return d.gi}
+  {id:3,room:"305",cat:"bfast",sev:"low",note:"Waffle station was out of batter at 8:30.",st:"done",rec:"apology",dep:giYmd(-1),dept:"Breakfast",at:careAgo(1.5),by:"",ex:1}]}return exampleMode()?d.gi:d.gi.filter(g=>!g.ex)}
 function giForm(){S.gif=S.gif||{room:"",cat:"room",sev:"med",note:"",dep:"",rec:"none"};return S.gif}
 function giSet(k,v){giForm()[k]=v;render()}
 function giSync(){const f=giForm();["gRoom","gNote","gDep"].forEach(id=>{const e=$(id);if(e)f[id==="gRoom"?"room":id==="gNote"?"note":"dep"]=e.value})}
@@ -4767,13 +4864,13 @@ const _homeGi=V.home;V.home=function(){return giHomeCard()+_homeGi()};
 const LF_ST=[["stored","Stored","Guardado"],["claimed","Claimed","Reclamado"],["shipped","Shipped","Enviado"],["disposed","Disposed","Desechado"]];
 const LF_DAYS=90,LF_SOON=75;
 function lfStName(k){const x=LF_ST.find(y=>y[0]===k)||LF_ST[0];return bx(x[1],x[2])}
-function lfList(){const d=D();if(!d.lfx){const old=Array.isArray(d.lf)?d.lf:[],map={Holding:"stored",Claimed:"claimed",Shipped:"shipped",Disposed:"disposed"};
+function lfList(){const d=D();if(!d.lfx){if(!exampleMode()){d.lfx=[];return d.lfx}const old=Array.isArray(d.lf)?d.lf:[],map={Holding:"stored",Claimed:"claimed",Shipped:"shipped",Disposed:"disposed"};
   d.lfx=old.map((x,i)=>({id:i+1,photo:"",desc:x.it||"-",where:"",room:String(x.room||""),by:x.by||"",at:careAgo(2+i),st:map[x.st]||"stored",contacts:[],rel:null,ex:1}));
   const n=()=>careNextId(d.lfx);
   d.lfx.push({id:n(),photo:"",desc:"Gold ring (small), found by the sink",where:"Bathroom, checked-out room",room:"108",by:"Rosa (EX)",at:careAgo(95),st:"stored",contacts:[{at:careAgo(92),who:"Front desk",how:"call",note:"Left voicemail for the guest"},{at:careAgo(85),who:"Front desk",how:"email",note:"Emailed claim instructions, no reply"}],rel:null,ex:1});
   d.lfx.push({id:n(),photo:"",desc:"Navy hoodie",where:"Pool deck",room:"",by:"Maria (EX)",at:careAgo(20),st:"claimed",contacts:[{at:careAgo(18),who:"Front desk",how:"call",note:"Guest will pick up"}],rel:{to:"Guest (EXAMPLE)",sig:true,at:careAgo(15)},ex:1});
   d.lf=d.lf||[]}
-  return d.lfx}
+  return exampleMode()?d.lfx:d.lfx.filter(x=>!x.ex)}
 function lfCanManage(){const r=authRole();return r==="GM"||r==="AGM"||r==="Front Desk"||r==="Housekeeping"}
 function lfCanLog(){return authRole()!=="Above Property"}
 function lfAge(x){return Math.floor((Date.now()-new Date(x.at).getTime())/864e5)}
@@ -5019,8 +5116,8 @@ const RUSH_G=[["vip","VIP","VIP"],["elite","Elite member","Miembro elite"],["sta
 function rushG(k){const x=RUSH_G.find(y=>y[0]===k)||RUSH_G[2];return bx(x[1],x[2])}
 function rushCanFlag(){const r=authRole();return r==="GM"||r==="AGM"||r==="Front Desk"}
 function rushIsOn(r){return hkPri(r)==="rush"&&roomFlow(r)!=="ready"&&roomFlow(r)!=="ooo"}
-function rushDemo(){const d=D();if(d.rushDemo||!d.rooms)return;d.rushDemo=1;const r=d.rooms.find(x=>x.n==101);if(r&&hkPri(r)==="rush"&&!r.rush)r.rush={by:"",at:Date.now()-10*60000,due:Date.now()+45*60000,guest:"vip",note:"Guest landed early and is coming straight from the airport.",ex:1}}
-function rushList(){rushDemo();return (D().rooms||[]).filter(rushIsOn).sort((a,b)=>((a.rush&&a.rush.due)||9e15)-((b.rush&&b.rush.due)||9e15)||a.n-b.n)}
+function rushDemo(){if(!exampleMode())return;const d=D();if(d.rushDemo||!d.rooms)return;d.rushDemo=1;const r=d.rooms.find(x=>x.n==101);if(r&&hkPri(r)==="rush"&&!r.rush)r.rush={by:"",at:Date.now()-10*60000,due:Date.now()+45*60000,guest:"vip",note:"Guest landed early and is coming straight from the airport.",ex:1}}
+function rushList(){rushDemo();return (D().rooms||[]).filter(r=>rushIsOn(r)&&(exampleMode()||!(r.rush&&r.rush.ex))).sort((a,b)=>((a.rush&&a.rush.due)||9e15)-((b.rush&&b.rush.due)||9e15)||a.n-b.n)}
 function rushCd(r){if(!r.rush||!r.rush.due)return bx("ASAP","Lo antes posible");const m=Math.round((r.rush.due-Date.now())/60000);if(m>=60)return bx(Math.floor(m/60)+"h "+(m%60)+"m left","faltan "+Math.floor(m/60)+"h "+(m%60)+"m");return m>=0?bx(m+" min left","faltan "+m+" min"):bx("OVERDUE "+(-m)+" min","ATRASADO "+(-m)+" min")}
 function rushTime(r){return r.rush&&r.rush.due?new Date(r.rush.due).toLocaleTimeString(localeTag(),{hour:"numeric",minute:"2-digit"}):""}
 function rushLate(r){return r.rush&&r.rush.due&&r.rush.due<Date.now()}
@@ -5073,7 +5170,7 @@ const BR_SRC={
 function brSrc(k){return `<div class="brsrc">${bx("Source: ","Fuente: ")}${bx(BR_SRC[k][0],BR_SRC[k][1])}</div>`}
 function brCanEdit(){const r=authRole();return r==="GM"||r==="AGM"}
 function brKey(){return ld()}
-function brData(){const d=D();d.brief=d.brief||{};const k=brKey();if(!d.brief[k])d.brief[k]=k&&Object.keys(d.brief).length===0?{dep:36,arr:null,occ:null,vips:["Rm 412 · anniversary, champagne at check-in (EXAMPLE)","Rm 305 · elite member, early arrival (EXAMPLE)"],groups:["Demo Soccer Club · 12 rooms · buses at 3 PM (EXAMPLE)"],events:["Demo: school fundraiser in the ballroom at 6 PM (EXAMPLE)"],wx:"Demo: 48°F, light rain this afternoon (EXAMPLE)",note:"Demo note: smile first, then solve. Let's make today great.",by:"",at:Date.now(),ex:1}:{dep:null,arr:null,occ:null,vips:[],groups:[],events:[],wx:"",note:"",by:"",at:0};return d.brief[k]}
+function brData(){const d=D();d.brief=d.brief||{};const k=brKey();const blank={dep:null,arr:null,occ:null,vips:[],groups:[],events:[],wx:"",note:"",by:"",at:0};if(!d.brief[k])d.brief[k]=(!exampleMode()||!(k&&Object.keys(d.brief).length===0))?blank:{dep:36,arr:null,occ:null,vips:["Rm 412 · anniversary, champagne at check-in (EXAMPLE)","Rm 305 · elite member, early arrival (EXAMPLE)"],groups:["Demo Soccer Club · 12 rooms · buses at 3 PM (EXAMPLE)"],events:["Demo: school fundraiser in the ballroom at 6 PM (EXAMPLE)"],wx:"Demo: 48°F, light rain this afternoon (EXAMPLE)",note:"Demo note: smile first, then solve. Let's make today great.",by:"",at:Date.now(),ex:1};if(!exampleMode()&&d.brief[k].ex)d.brief[k]=blank;return d.brief[k]}
 function brDate(){return new Date().toLocaleDateString(localeTag(),{weekday:"long",month:"long",day:"numeric"})}
 function brOOO(){return (D().rooms||[]).filter(r=>roomFlow(r)==="ooo").map(r=>r.n)}
 function brLines(a){return (a||[]).length?`<ul style="margin:6px 0;padding-left:18px">${a.map(x=>`<li class="raw">${escH(x)}</li>`).join("")}</ul>`:`<div><small>${bx("None entered.","Nada registrado.")}</small></div>`}
@@ -5789,7 +5886,7 @@ const fmt=ts=>new Date(ts).toLocaleTimeString(LANG==="es"?"es-US":"en-US",{hour:
 function noteLogin(){const u=meUser();if(!u||NOTRACK.includes(u.role))return;const l=jget(LK,{}),k=u.id+"|"+ld();if(!l[k]){l[k]=Date.now();jset(LK,l)}}
 const loginOf=(uid,date)=>uid?jget(LK,{})[uid+"|"+date]||null:null;
 // ---- snapshots ----
-function seed(){const all=jget(SK,{}),now=new Date(),t=ld(),y=ld(-1);let ch=false;
+function seed(){try{if(typeof authMode!=="undefined"&&authMode==="live")return}catch(e){}const all=jget(SK,{}),now=new Date(),t=ld(),y=ld(-1);let ch=false;
  Object.keys(HOTELS).forEach(h=>{const L=all[h]||[];if(L.some(x=>x.date===t))return;ch=true;
   const us=USERS.filter(u=>u.hotel===h&&u.active!==false&&!NOTRACK.includes(u.role)&&u.role!=="Shuttle Driver"),mins=[12,95,48,140,20,70,180,35];
   const rows=us.map((u,i)=>{const d=new Date(now.getTime()-mins[i%mins.length]*6e4);return {name:u.name,pos:u.role==="Housekeeping"?"HK Lead":u.role,in:hm(d),out:""}});
@@ -5912,6 +6009,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="quick-tiles.js"></script>
 <script src="ack-fold.js"></script>
 <script src="feed-freshness.js"></script>
+<script src="review-prompts.js"></script>
 <script src="daily-briefing.js"></script>
 <script src="shift-home.js"></script>
 <script src="fd-daily-briefing.js"></script>
@@ -5926,8 +6024,10 @@ const css=document.createElement("style");css.textContent=`
 <script src="drawer-count.js"></script>
 <script src="checklist-items.js"></script>
 <script src="data/mspwe-fd-lists.js"></script>
+<script src="fd-weather.js"></script>
 <script src="mspwe-fd-lists.js"></script>
 <script src="staff-banners.js"></script>
+<script src="fd-forecast.js"></script>
 <script src="home-focus.js"></script>
 <script src="room-live.js"></script>
 <script src="hk-board.js"></script>

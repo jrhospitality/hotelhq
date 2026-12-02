@@ -167,15 +167,17 @@
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
-  var queued = false;
+  var painting = false;
   function flush() {
-    queued = false;
+    if (painting) return;
+    painting = true;
     try { paint(document.body); } catch (e) {}
+    painting = false;
   }
   function schedule() {
-    if (queued) return;
-    queued = true;
-    setTimeout(flush, 30);
+    if (painting) return;
+    // Swap in this turn, before the browser paints the emoji frame.
+    flush();
   }
   if (document.body) schedule();
   else document.addEventListener("DOMContentLoaded", schedule);

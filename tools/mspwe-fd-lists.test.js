@@ -14,8 +14,8 @@ const root = path.join(__dirname, "..");
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
     [8, "AM", 44],
-    [9, "PM", 30],
-    [10, "Night Audit", 34]
+    [9, "PM", 31],
+    [10, "Night Audit", 35]
   ]);
   const am = lists.byShift("AM").items[1];
   assert.equal(am.n, 2);
@@ -27,6 +27,23 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   const text = lists.lists().map((list) => list.items.map((item) => item.en).join("\n")).join("\n");
   assert.equal(/email the agm/i.test(text), false);
   assert.match(lists.byShift("AM").name_en, /Front Desk Shift Success List - AM/);
+  const amList = lists.byShift("AM");
+  assert.equal(amList.items.some((item) => item.n === 12), false);
+  assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
+  assert.match(amList.items.find((item) => item.n === 13).en, /low-fund/);
+  assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
+  assert.equal(amList.items[amList.items.length - 1].n, 45);
+  lists.lists().forEach((list) => {
+    const added = list.items.filter((item) => item.en === "Print emergency reports");
+    assert.equal(added.length, 1);
+    assert.equal(added[0].es, "Imprimir reportes de emergencia");
+    assert.equal(added[0], list.items[list.items.length - 1]);
+  });
+  assert.equal(lists.byShift("PM").items[lists.byShift("PM").items.length - 1].n, 31);
+  assert.equal(lists.byShift("Night Audit").items[lists.byShift("Night Audit").items.length - 1].n, 35);
+  const picked = lists.pickResults(amList, [{ id: 8, results: { "n:1": { done: true } } }], {});
+  assert.equal(picked["n:1"].done, true);
+  assert.deepEqual(lists.pickResults(amList, [], { "n:3": { done: true } })["n:3"].done, true);
 });
 
 test("a person sees only the Golden Valley front desk list assigned to them", () => {
@@ -58,6 +75,39 @@ test("a person sees only the Golden Valley front desk list assigned to them", ()
   assert.equal(lists.keepItem({ def: "Front Desk", grp: "1st Shift - AM Check list" }, "MSPWE"), false);
   assert.equal(lists.keepItem({ def: "Housekeeping", grp: "Housekeeping daily" }, "MSPWE"), true);
   assert.equal(lists.keepItem({ def: "Front Desk", grp: "1st Shift - AM Check list" }, "MSPAM"), true);
+});
+
+test("snow removal and salt stay hidden until a real Golden Valley snow or freezing-rain day", () => {
+  assert.equal(lists.weatherNow(), null);
+  lists.lists().forEach((list) => {
+    const shown = lists.shownList(list);
+    assert.equal(shown.items.some((item) => item.en === "Snow removal" || item.en === "Put down salt"), false);
+    assert.equal(shown, list);
+  });
+  const demo = { source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: true, demo: true, ex: 1 };
+  assert.equal(lists.realSnowDay(demo), false);
+  assert.equal(lists.realSnowDay({ source: "briefing", hotel: "MSPWE", date: "2026-12-01", snow: true }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: false, freezingRain: false }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPAM", date: "2026-12-01", snow: true }), false);
+  assert.equal(lists.realSnowDay({ source: "nws", hotel: "MSPWE", date: "today", snow: true }), false);
+  const snow = { source: "nws", hotel: "MSPWE", date: "2026-12-01", snow: true };
+  const ice = { source: "nws", hotel: "MSPWE", date: "2026-12-02", freezingRain: true };
+  assert.equal(lists.realSnowDay(snow), true);
+  assert.equal(lists.realSnowDay(ice), true);
+  const am = lists.shownList(lists.byShift("AM"), snow);
+  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(am.items.some((item) => item.n === 12), false);
+  assert.equal(am.items[am.items.length - 3].en, "Print emergency reports");
+  assert.deepEqual(am.items.slice(-2).map((item) => [item.n, item.en, item.es]), [
+    [46, "Snow removal", "Remoción de nieve"],
+    [47, "Put down salt", "Poner sal"]
+  ]);
+  assert.equal(/sand/i.test(am.items.slice(-2).map((item) => item.en + item.es).join(" ")), false);
+  assert.deepEqual(lists.shownList(lists.byShift("PM"), ice).items.slice(-2).map((item) => item.n), [32, 33]);
+  assert.deepEqual(lists.shownList(lists.byShift("Night Audit"), snow).items.slice(-2).map((item) => [item.n, item.en]), [
+    [36, "Snow removal"],
+    [37, "Put down salt"]
+  ]);
 });
 
 test("Golden Valley home shows only that person's assignments; other hotels keep the team list", () => {

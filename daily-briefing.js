@@ -187,7 +187,50 @@
     return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3>" + list + doneHtml + "</section>";
   }
 
-  var api = { sections: sections, demoMissed: demoMissed, demoAckedSample: demoAckedSample, withoutAcknowledged: withoutAcknowledged, missedHtml: missedHtml };
+  function aliasBriefRole(role) {
+    var key = role == null ? "" : String(role);
+    var map = {
+      "JR Corporate": "Above Property",
+      corporate: "Above Property",
+      above_property: "Above Property",
+      gm: "GM",
+      agm: "AGM"
+    };
+    return map[key] || key;
+  }
+  function showHomeBrief(input) {
+    input = input || {};
+    if (input.portfolio) return false;
+    var auth = aliasBriefRole(input.authRole);
+    var surface = aliasBriefRole(input.surfaceRole);
+    if (auth === "GM" || auth === "AGM") return true;
+    return auth === "Above Property" && (surface === "GM" || surface === "AGM");
+  }
+  function briefHomeHtml(opts) {
+    opts = opts || {};
+    if (!opts.show) return "";
+    var es = opts.lang === "es";
+    var title = es ? "Resumen diario" : "Daily Briefing";
+    var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(es ? "Resumen completo" : "Full briefing") + "</button>";
+    var missed = opts.missed || "";
+    var reviews = opts.reviews || "";
+    if (opts.collapsed) {
+      var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(es ? "Mostrar" : "Show") + "</span></button>";
+      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + missed + reviews + "</section>";
+    }
+    var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(es ? "Ocultar" : "Collapse") + "</button>" + full + "</div>";
+    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + missed + reviews + "</section>";
+  }
+
+  var api = {
+    sections: sections,
+    demoMissed: demoMissed,
+    demoAckedSample: demoAckedSample,
+    withoutAcknowledged: withoutAcknowledged,
+    missedHtml: missedHtml,
+    showHomeBrief: showHomeBrief,
+    briefHomeHtml: briefHomeHtml
+  };
   root.HHQBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
@@ -363,7 +406,8 @@
       }).join("") + "</ul></section>";
     }).join("");
     var missed = hotel === "MSPWE" ? missedBlock(hotel) : "";
-    if (!body && !missed) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
+    var reviews = reviewBlock(hotel);
+    if (!body && !missed && !reviews) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
     var name = (typeof HOTELS !== "undefined" && HOTELS[hotel]) || hotel;
     var F = root.FeedFreshness;
     var notes = "";
@@ -372,7 +416,7 @@
       notes += F.noteFor("hotelkey_live", hotel, lang) || "";
       notes += F.noteFor("labor_he", hotel, lang) || "";
     }
-    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + body + missed + "</div>";
+    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + body + missed + reviews + "</div>";
   }
 
   if (typeof M !== "undefined") M.dbrief = ["📰", "Daily Briefing"];
@@ -481,6 +525,13 @@
   function missedBlock(hotel) {
     return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en", demoAck);
   }
+  function reviewBlock(hotel) {
+    try {
+      var lib = root.ReviewPrompts;
+      if (lib && lib.homeHtml) return lib.homeHtml(hotel) || "";
+    } catch (e) {}
+    return "";
+  }
   root.HHQBrief.ackMiss = function (id) {
     var key = String(id || "");
     if (!key) return;
@@ -501,27 +552,25 @@
     }, function () {});
   };
   function inlineHtml() {
-    var role = "";
-    try { role = authRole(); } catch (e) { role = ""; }
-    if (role !== "GM" && role !== "AGM") return "";
+    var auth = "";
+    var surface = "";
+    var portfolio = false;
+    try { auth = authRole() || ""; } catch (e) { auth = ""; }
+    try { surface = (typeof S !== "undefined" && S.role) || ""; } catch (e2) { surface = ""; }
+    try { portfolio = !!(root.HHQHome && HHQHome.corporatePortfolioNow && HHQHome.corporatePortfolioNow()); } catch (e3) { portfolio = false; }
+    if (!showHomeBrief({ authRole: auth, surfaceRole: surface || auth, portfolio: portfolio })) return "";
     var hotel = hotelOf();
     if (!hotel) return "";
     var blocks = sections(gather(hotel));
     var missed = missedBlock(hotel);
-    var title = L("Daily Briefing", "Resumen diario");
-    if (!blocks.length && !missed) return "";
-    var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(L("Full briefing", "Resumen completo")) + "</button>";
-    if (collapsed()) {
-      var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(L("Show", "Mostrar")) + "</span></button>";
-      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + (missed || "") + "</section>";
-    }
+    var reviews = reviewBlock(hotel);
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var grid = blocks.length ? '<div class="hhq-brief-grid">' + blocks.map(compact).join("") + "</div>" : "";
-    var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(L("Collapse", "Ocultar")) + "</button>" + full + "</div>";
-    return '<section class="hhq-brief" id="hhqBrief">' + bar + grid + missed + "</section>";
+    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, missed: missed || "", reviews: reviews || "" });
   }
   root.HHQBrief.inlineHtml = inlineHtml;
 
   var css = document.createElement("style");
-  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed{grid-column:1/-1}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}";
+  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed,#dbRoot>#dbReviews{grid-column:1/-1}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}";
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);

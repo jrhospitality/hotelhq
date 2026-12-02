@@ -241,4 +241,7 @@ test("migration is additive, locks search_path, and does not publish secrets", (
     assert.doesNotMatch(file, /Uselman|Bhakta|Relikor|5820|5,820|gm\.hampton|rbhakta|10dKtXnn/i);
   }
   assert.match(fs.readFileSync(path.join(__dirname, "../index.html"), "utf8"), /winter\.js/);
+  assert.match(js, /function hidesWinter/);
+  assert.doesNotMatch(js, /role === "Front Desk" && S\.role === "Front Desk"\) return snowCard/);
+  assert.doesNotMatch(js, /role === "GM" \|\| role === "Maintenance" \|\| role === "Front Desk"/);
 });
