@@ -94,6 +94,36 @@ test("urgent unacked banners sort first and labels stay bilingual", () => {
   assert.match(banners.audienceLabel(banner({ audience_roles: ["front_desk"], audience_user_ids: ["ex-mt"] }), "en"), /1 person/);
 });
 
+test("a live hotel with no rows does not show the example huddle", () => {
+  const live = banners.rowsForView({ demo: false, live: [], hotel: "MSPWE", today: "2026-12-01" });
+  assert.deepEqual(live, []);
+  const storedElsewhere = banners.rowsForView({
+    demo: false,
+    live: [{ id: 9, hotel: "MSPAM", message_en: "Other hotel. (EXAMPLE)" }],
+    hotel: "MSPWE",
+    today: "2026-12-01"
+  });
+  assert.deepEqual(storedElsewhere, []);
+  assert.equal(banners.demoUi({ mode: "live" }), false);
+  assert.equal(banners.demoUi({ mode: "demo" }), true);
+  const demo = banners.rowsForView({ demo: true, stored: [], hotel: "MSPWE", today: "2026-12-01" });
+  assert.equal(demo.length, 1);
+  assert.match(demo[0].message_en, /\(EXAMPLE\)/);
+  assert.match(banners.emptyHtml("en"), /No team banners yet/);
+  assert.doesNotMatch(banners.emptyHtml("en"), /EXAMPLE|huddle/i);
+  assert.match(banners.emptyHtml("es"), /Aún no hay avisos del equipo/);
+  const src = fs.readFileSync(path.join(root, "staff-banners.js"), "utf8");
+  assert.match(src, /rowsForView\(\{ demo: false/);
+  assert.doesNotMatch(src, /\.sb-row|\.sb-card|\.sb-page|class="sb-/);
+  assert.match(src, /\.ban-msg\{[^}]*font-size:17px/);
+  assert.match(src, /\.ban-msg\{[^}]*color:#1c2430/);
+  assert.match(src, /#app:has\(\.ban-page\)>\.pgbar\.ux-sticky\{position:static/);
+  assert.match(src, /#app \.ban-check input\[type=checkbox\],#app \.ban-check input\[type=radio\]\{width:22px/);
+  assert.match(src, /getElementById\("naHome"\)/);
+  assert.match(src, /getElementById\("hhqToday"\)/);
+  assert.match(src, /today\.insertAdjacentHTML\("afterbegin"/);
+});
+
 test("migration is additive and the script loads before home-focus", () => {
   const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261130_staff_banners.sql"), "utf8");
   assert.match(sql, /create table if not exists public\.staff_banners/);
@@ -115,6 +145,9 @@ test("migration is additive and the script loads before home-focus", () => {
   const home = fs.readFileSync(path.join(root, "home-focus.js"), "utf8");
   assert.match(home, /StaffBanners\.homeHtml/);
   assert.ok(home.indexOf("StaffBanners.homeHtml") < home.indexOf("HHQFdBrief.homeHtml"));
+  assert.match(home, /banToday\.insertAdjacentHTML\("afterbegin", banHtml\)/);
+  assert.match(home, /var above = audit \+ brief/);
+  assert.match(home, /todayBox\.insertAdjacentHTML\("beforebegin", above\)/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /staff-banners\.js/);
   const more = fs.readFileSync(path.join(root, "more-menu.js"), "utf8");
