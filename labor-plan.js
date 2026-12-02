@@ -350,6 +350,160 @@
     if ((role === "GM" || role === "AGM") && userHotel === HOTEL) return true;
     return false;
   }
+  var DEPTS = [
+    { id: "mgmt", en: "Management", es: "Gerencia", positions: ["agm"] },
+    { id: "fd", en: "Front Desk", es: "Recepción", positions: ["fd_clerk"] },
+    { id: "hk", en: "Housekeeping", es: "Housekeeping", positions: ["hskp_sup", "room_att", "exec_hk"] },
+    { id: "breakfast", en: "Breakfast", es: "Desayuno", positions: ["breakfast"] },
+    { id: "hp", en: "House person", es: "Houseman", positions: ["hskp_houseman"] },
+    { id: "laundry", en: "Laundry", es: "Lavandería", positions: ["laundry"] },
+    { id: "maint", en: "Maintenance", es: "Mantenimiento", positions: ["maint_eng"] }
+  ];
+  function idForSchedulePos(label) {
+    var keys = Object.keys(NAMES);
+    for (var i = 0; i < keys.length; i++) {
+      var item = NAMES[keys[i]];
+      if (item.schedule === label || item.en === label || item.id === label || keys[i] === label) return item.id;
+    }
+    return "";
+  }
+  function moneyCell(available, scheduled, actual) {
+    var sch = scheduled == null ? 0 : Number(scheduled);
+    if (!isFinite(sch) || sch < 0) sch = 0;
+    var act = actual == null || actual === "" ? null : Number(actual);
+    if (act != null && !isFinite(act)) act = null;
+    var left = available == null ? null : round2(available - sch);
+    var over = left != null && sch - available > 0.05;
+    return {
+      available: available,
+      scheduled: round2(sch),
+      actual: act == null ? null : round2(act),
+      left: left,
+      over: over,
+      hoursOver: over ? round2(sch - available) : 0
+    };
+  }
+  function addCells(rows) {
+    var available = 0, scheduled = 0, actual = 0, any = false, actKnown = false, partial = false;
+    (rows || []).forEach(function (row) {
+      if (!row || row.available == null) { partial = true; return; }
+      any = true;
+      available += row.available;
+      scheduled += row.scheduled || 0;
+      if (row.actual != null) { actual += row.actual; actKnown = true; }
+    });
+    return Object.assign(moneyCell(any ? round2(available) : null, round2(scheduled), actKnown ? round2(actual) : null), { partial: partial });
+  }
+  function budget(state, dates, usage) {
+    usage = usage || {};
+    if (!state || state.hotel !== HOTEL) return { enabled: false, hotel: state && state.hotel, days: [], week: [], missingDates: [] };
+    var scheduled = usage.scheduled || {};
+    var actual = usage.actual || {};
+    var specs = {};
+    (state.standards || []).forEach(function (spec) { specs[spec.id] = spec; });
+    var ids = ORDER.filter(function (id) { return specs[id]; });
+    var missing = {};
+    var days = (dates || []).map(function (date) {
+      var plan = dayPlan(state, date);
+      var byId = {};
+      plan.positions.forEach(function (row) { byId[row.id] = row; });
+      var positions = ids.map(function (id) {
+        var spec = specs[id];
+        var found = byId[id];
+        var available = found && found.calculated ? round2(found.hours) : null;
+        if (available == null) missing[date] = true;
+        var key = id + "|" + date;
+        return Object.assign({
+          id: id, en: spec.en, es: spec.es, kind: spec.kind, fixed: spec.kind === "fixed", date: date
+        }, moneyCell(available, scheduled[key], actual[key]));
+      });
+      return { date: date, positions: positions, total: addCells(positions) };
+    });
+    var week = ids.map(function (id) {
+      var spec = specs[id];
+      var cells = days.map(function (day) {
+        return day.positions.filter(function (row) { return row.id === id; })[0];
+      });
+      var summed = addCells(cells);
+      return Object.assign({ id: id, en: spec.en, es: spec.es, kind: spec.kind, fixed: spec.kind === "fixed" }, summed);
+    });
+    return {
+      enabled: true,
+      hotel: HOTEL,
+      dates: dates || [],
+      days: days,
+      week: week,
+      weekTotal: addCells(week),
+      missingDates: Object.keys(missing).sort(),
+      source: usage.source || "none",
+      depts: DEPTS
+    };
+  }
+  function deptRows(rows) {
+    return DEPTS.map(function (dept) {
+      var mine = rows.filter(function (row) { return dept.positions.indexOf(row.id) >= 0; });
+      return Object.assign({ id: dept.id, en: dept.en, es: dept.es, positions: mine }, addCells(mine));
+    }).filter(function (dept) { return dept.positions.length; });
+  }
+  function overage(hotel, positionId, position, period, row) {
+    if (!row || !row.over) return null;
+    return {
+      hotel: hotel || HOTEL,
+      positionId: positionId || "",
+      position: position || "All positions",
+      period: period,
+      available: row.available,
+      scheduled: row.scheduled,
+      over: row.hoursOver
+    };
+  }
+  function overages(report) {
+    var out = [];
+    if (!report || !report.enabled) return out;
+    report.days.forEach(function (day) {
+      day.positions.forEach(function (row) {
+        var hit = overage(report.hotel, row.id, row.en, day.date, row);
+        if (hit) out.push(hit);
+      });
+      var dayHit = overage(report.hotel, "", "All positions", day.date, day.total);
+      if (dayHit) out.push(dayHit);
+    });
+    var weekPeriod = (report.dates[0] || "") + ":" + (report.dates[report.dates.length - 1] || "");
+    report.week.forEach(function (row) {
+      var hit = overage(report.hotel, row.id, row.en, weekPeriod, row);
+      if (hit) out.push(hit);
+    });
+    var weekHit = overage(report.hotel, "", "All positions", weekPeriod, report.weekTotal);
+    if (weekHit) out.push(weekHit);
+    return out;
+  }
+  function alertKey(row) {
+    return row.hotel + "|" + (row.positionId || "*") + "|" + row.period;
+  }
+  function alertChanges(previous, rows) {
+    previous = previous || {};
+    var send = [];
+    var state = {};
+    (rows || []).forEach(function (row) {
+      var key = alertKey(row);
+      var prior = previous[key];
+      state[key] = { scheduled: row.scheduled, available: row.available };
+      if (!prior) { send.push(row); return; }
+      var worse = Number(row.scheduled) > Number(prior.scheduled) + 0.05;
+      var forecastChanged = Math.abs(Number(row.available) - Number(prior.available)) > 0.05;
+      if (worse || forecastChanged) send.push(row);
+    });
+    return { send: send, state: state };
+  }
+  function alertText(row, lang) {
+    var es = lang === "es";
+    var title = es ? "Sobre el plan · " + row.hotel : "Over schedule · " + row.hotel;
+    var body = (es ? row.position : row.position) + " · " + row.period
+      + (es ? " · Disponibles " : " · Available ") + row.available
+      + (es ? " · Programadas " : " · Scheduled ") + row.scheduled
+      + (es ? " · " : " · ") + row.over + (es ? " horas de más" : " hours over");
+    return { title: title, body: body };
+  }
 
   var api = {
     HOTEL: HOTEL,
@@ -361,13 +515,21 @@
     prepare: prepare,
     dayPlan: dayPlan,
     scheduleFrom: scheduleFrom,
-    canEditForecast: canEditForecast
+    canEditForecast: canEditForecast,
+    DEPTS: DEPTS,
+    idForSchedulePos: idForSchedulePos,
+    budget: budget,
+    deptRows: deptRows,
+    overages: overages,
+    alertChanges: alertChanges,
+    alertText: alertText
   };
   root.HHQLaborPlan = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
-  var cache = { ready: false, mode: "loading", state: null, audit: [], error: "" };
+  var cache = { ready: false, mode: "loading", state: null, audit: [], error: "", dedupe: {}, imported: [] };
+  try { cache.dedupe = JSON.parse(localStorage.getItem("hhq_mspwe_over_alert_v1") || "{}") || {}; } catch (e) { cache.dedupe = {}; }
   var weekOffset = 0;
   var langOverride = "";
 
@@ -453,7 +615,8 @@
       sb.from("daily_occupancy").select("occ_date,source,forecast_provider,occupied_rooms,co_cleans,so_cleans,suite_cleans,deep_cleans,updated_at").eq("hotel_id", HOTEL).limit(500),
       sb.from("labor_standards").select("id,position,fixed_hours_per_day,occupancy_basis,minutes_per_checkout,minutes_per_stayover,minutes_per_suite,hours_per_occupied_room,effective_from,effective_to,kind").eq("hotel_id", HOTEL).limit(50),
       sb.from("labor_standard_bands").select("standard_id,hours_per_day,minutes_per_room,min_occ,max_occ,basis").eq("hotel_id", HOTEL).limit(50),
-      sb.from("labor_forecast_overrides").select("stay_date,occupied_rooms").eq("hotel_id", HOTEL).limit(400)
+      sb.from("labor_forecast_overrides").select("stay_date,occupied_rooms").eq("hotel_id", HOTEL).limit(400),
+      sb.from("labor_daily_positions").select("work_date,position_label,scheduled_hours,actual_hours").eq("hotel_id", HOTEL).limit(2000)
     ]).then(function (parts) {
       var occ = parts[0] && !parts[0].error ? parts[0].data : null;
       var standards = parts[1] && !parts[1].error ? parts[1].data : null;
@@ -476,6 +639,7 @@
         cache.mode = "device";
         overrides = deviceOverrides();
       }
+      cache.imported = parts[4] && !parts[4].error ? parts[4].data || [] : [];
       applyState(forecastRows(occ), historyRows(occ), standards, bands || [], overrides);
       return cache;
     }, function () {
@@ -585,8 +749,169 @@
     if (typeof weekDates === "function") days = weekDates(weekOffset).map(function (d) { return ymd(d); });
     var body = days.map(function (date) { return dayHtml(dayPlan(cache.state, date), canEdit); }).join("");
     var note = canEdit ? "" : "<p>" + esc(tx("View only. GM, AGM, and JR Corporate can change the rooms sold used for this hotel.", "Solo lectura. El gerente, el gerente asistente y JR Corporativo pueden cambiar los cuartos vendidos de este hotel.")) + "</p>";
-    return intro + "<div class=\"lp-wk\"><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(-1)\">‹</button><b>" + esc(days[0] || "") + " – " + esc(days[6] || "") + "</b><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(1)\">›</button></div>" + ratioHtml(cache.state.history) + body + note + auditHtml() + "</div>";
+    return intro + "<div class=\"lp-wk\"><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(-1)\">‹</button><b>" + esc(days[0] || "") + " – " + esc(days[6] || "") + "</b><button type=\"button\" onclick=\"HHQLaborPlan.shiftWeek(1)\">›</button></div>" + budgetCard(days) + ratioHtml(cache.state.history) + body + note + auditHtml() + "</div>";
   }
+  function weekDatesNow() {
+    if (typeof weekDates === "function") return weekDates(weekOffset).map(function (d) { return ymd(d); });
+    return [];
+  }
+  function shiftHours(start, end) {
+    if (typeof shHrs === "function") return shHrs(start, end);
+    if (!start || !end || String(start).indexOf(":") < 0 || String(end).indexOf(":") < 0) return 0;
+    var a = String(start).slice(0, 5).split(":").map(Number);
+    var b = String(end).slice(0, 5).split(":").map(Number);
+    var mins = (b[0] * 60 + b[1]) - (a[0] * 60 + a[1]);
+    if (mins < 0) mins += 24 * 60;
+    return mins / 60;
+  }
+  function usageNow(dates) {
+    var scheduled = {};
+    var actual = {};
+    var hotelShifts = false;
+    var imported = false;
+    var example = true;
+    try { example = !(typeof remoteLabor !== "undefined" && remoteLabor); } catch (e) { example = true; }
+    (cache.imported || []).forEach(function (row) {
+      var id = idForSchedulePos(row.position || row.position_label || "");
+      var date = String(row.date || row.work_date || "").slice(0, 10);
+      if (!id || dates.indexOf(date) < 0) return;
+      var key = id + "|" + date;
+      if (row.scheduled != null || row.scheduled_hours != null) {
+        scheduled[key] = (scheduled[key] || 0) + Number(row.scheduled != null ? row.scheduled : row.scheduled_hours);
+        imported = true;
+      }
+      if (row.actual != null || row.actual_hours != null) actual[key] = (actual[key] || 0) + Number(row.actual != null ? row.actual : row.actual_hours);
+    });
+    var shifts = [];
+    try { shifts = (typeof S !== "undefined" && S.shifts) || []; } catch (e2) { shifts = []; }
+    shifts.forEach(function (shift) {
+      if (!shift || shift.scope !== HOTEL || dates.indexOf(shift.date) < 0) return;
+      if (shift.origin !== "hotelhq" && !shift.sb_id) return;
+      var id = idForSchedulePos(shift.pos || "");
+      if (!id) return;
+      var key = id + "|" + shift.date;
+      scheduled[key] = (scheduled[key] || 0) + shiftHours(shift.start, shift.end);
+      hotelShifts = true;
+    });
+    return {
+      scheduled: hotelShifts ? scheduledFrom(shifts, dates) : scheduled,
+      actual: actual,
+      source: hotelShifts ? "hotelhq" : (imported ? "imported" : "none"),
+      example: example && !hotelShifts
+    };
+  }
+  function scheduledFrom(shifts, dates) {
+    var scheduled = {};
+    shifts.forEach(function (shift) {
+      if (!shift || shift.scope !== HOTEL || dates.indexOf(shift.date) < 0) return;
+      if (shift.origin !== "hotelhq" && !shift.sb_id) return;
+      var id = idForSchedulePos(shift.pos || "");
+      if (!id) return;
+      var key = id + "|" + shift.date;
+      scheduled[key] = (scheduled[key] || 0) + shiftHours(shift.start, shift.end);
+    });
+    return scheduled;
+  }
+  function currentBudget(dates) {
+    if (!cache.state) return null;
+    var usage = usageNow(dates);
+    if (usage.source !== "hotelhq") {
+      var scheduled = {};
+      (cache.imported || []).forEach(function (row) {
+        var id = idForSchedulePos(row.position || row.position_label || "");
+        var date = String(row.date || row.work_date || "").slice(0, 10);
+        if (!id || dates.indexOf(date) < 0) return;
+        if (row.scheduled == null && row.scheduled_hours == null) return;
+        var key = id + "|" + date;
+        scheduled[key] = (scheduled[key] || 0) + Number(row.scheduled != null ? row.scheduled : row.scheduled_hours);
+      });
+      usage.scheduled = scheduled;
+    }
+    return budget(cache.state, dates, usage);
+  }
+  function numCell(n) { return n == null ? "—" : fmt(n, 2); }
+  function budgetSentence(report) {
+    var total = report.weekTotal || {};
+    var left = total.left == null ? "—" : fmt(total.left, 2);
+    var avail = total.available == null ? "—" : fmt(total.available, 2);
+    var line = tx(
+      "You have " + avail + " hours available this week; " + fmt(total.scheduled, 2) + " scheduled; " + left + " left.",
+      "Tienes " + avail + " horas disponibles esta semana; " + fmt(total.scheduled, 2) + " programadas; quedan " + left + "."
+    );
+    if (report.missingDates && report.missingDates.length) {
+      line += " " + tx(
+        "Not current for " + report.missingDates.join(", ") + ". Hours that cannot be calculated are blank and are not in the week total.",
+        "No está actualizado el " + report.missingDates.join(", ") + ". Las horas que no se pueden calcular quedan en blanco y no entran en el total de la semana."
+      );
+    }
+    if (report.source === "none") {
+      line += " " + tx("No HotelHQ schedule or imported schedule yet. These are the hours to schedule to.", "Aún no hay horario de HotelHQ ni horario importado. Estas son las horas a las que hay que programar.");
+    } else if (report.source === "imported") {
+      line += " " + tx("Scheduled hours are the imported schedule.", "Las horas programadas son el horario importado.");
+    }
+    return line;
+  }
+  function budgetTable(report) {
+    var head = "<tr><th>" + esc(tx("Position", "Puesto")) + "</th><th>" + esc(tx("Available", "Disponibles")) + "</th><th>" + esc(tx("Scheduled", "Programadas")) + "</th><th>" + esc(tx("Actual so far", "Reales hasta ahora")) + "</th><th>" + esc(tx("Left", "Quedan")) + "</th></tr>";
+    function rowHtml(row, name) {
+      var flag = row.over ? " <b class=\"lp-miss\">" + esc(tx("Over by " + fmt(row.hoursOver, 2), "De más " + fmt(row.hoursOver, 2))) + "</b>" : "";
+      return "<tr data-budget=\"" + esc(row.id || name) + "\"" + (row.over ? " data-over=\"1\"" : "") + "><td>" + esc(name) + "</td><td>" + esc(numCell(row.available)) + "</td><td>" + esc(numCell(row.scheduled)) + "</td><td>" + esc(numCell(row.actual)) + "</td><td>" + esc(numCell(row.left)) + flag + "</td></tr>";
+    }
+    var body = report.week.map(function (row) { return rowHtml(row, tx(row.en, row.es)); }).join("");
+    var days = report.days.map(function (day) {
+      var lines = day.positions.map(function (row) { return rowHtml(row, tx(row.en, row.es)); }).join("");
+      return "<h3>" + esc(day.date) + "</h3><table class=\"lp-budget\"><thead>" + head + "</thead><tbody>" + lines + rowHtml(day.total, tx("Day total", "Total del día")) + "</tbody></table>";
+    }).join("");
+    return "<section class=\"lp-budget-wrap\" id=\"lpBudget\"><h3>" + esc(tx("Hours available to schedule", "Horas disponibles para programar")) + "</h3><p id=\"lpBudgetSentence\"><b>" + esc(budgetSentence(report)) + "</b></p><table class=\"lp-budget\"><thead>" + head + "</thead><tbody>" + body + rowHtml(report.weekTotal, tx("Week", "Semana")) + "</tbody></table>" + days + "</section>";
+  }
+  function corporateHtml(report) {
+    var rows = overages(report);
+    var hotels = {};
+    rows.forEach(function (row) {
+      if (row.positionId) return;
+      if (String(row.period).indexOf(":") < 0) return;
+      hotels[row.hotel] = row;
+    });
+    var keys = Object.keys(hotels);
+    if (!keys.length) {
+      var any = rows.some(function (row) { return row.positionId; });
+      if (!any) return "<section id=\"lpCorporate\"><h3>" + esc(tx("Over-schedule hotels", "Hoteles sobre el plan")) + "</h3><p>" + esc(tx("No hotels are over schedule.", "Ningún hotel está sobre el plan.")) + "</p></section>";
+    }
+    var list = rows.filter(function (row) { return row.hotel === HOTEL; }).map(function (row) {
+      return "<li data-over-alert=\"1\">" + esc(alertText(row, lang()).body) + "</li>";
+    }).join("");
+    return "<section id=\"lpCorporate\"><h3>" + esc(tx("Over-schedule hotels", "Hoteles sobre el plan")) + "</h3><p><b>Golden Valley · MSPWE</b></p><ul>" + list + "</ul></section>";
+  }
+  function budgetCard(dates) {
+    var report = currentBudget(dates);
+    if (!report || !report.enabled) return "";
+    postOverAlerts(report);
+    var corp = "";
+    try { if (roleNow() === "Above Property") corp = corporateHtml(report); } catch (e) { corp = ""; }
+    return corp + budgetTable(report);
+  }
+  function postOverAlerts(report) {
+    if (!report || report.source === "none" || report.source === "example") return;
+    var changes = alertChanges(cache.dedupe, overages(report));
+    if (!changes.send.length) return;
+    cache.dedupe = changes.state;
+    try { localStorage.setItem("hhq_mspwe_over_alert_v1", JSON.stringify(cache.dedupe)); } catch (e) {}
+    changes.send.forEach(function (row) {
+      var text = alertText(row, "en");
+      var textEs = alertText(row, "es");
+      if (typeof careAlert === "function") careAlert(text.title, lang() === "es" ? textEs.body : text.body, { roles: ["Above Property", "GM", "AGM"], hotel: HOTEL, kind: "labor_over_schedule" });
+      if (!liveOn()) return;
+      root.sb.from("notifications").insert({
+        event: "labor_over_schedule",
+        hotel_id: HOTEL,
+        payload: { position: row.position, period: row.period, available: row.available, scheduled: row.scheduled, over: row.over },
+        pending_action: "initial",
+        status: "pending",
+        requires_ack: true
+      }).then(function () {}, function () {});
+    });
+  }
+  api.budgetCard = function () { return budgetCard(weekDatesNow()); };
   api.pageHtml = pageHtml;
   api.scheduleHours = function (hotel, pos, date) {
     if (hotel !== HOTEL || !cache.state) return { calculated: false, hours: null, reason: "loading" };
@@ -648,8 +973,20 @@
     }, finishDevice);
   };
   var css = document.createElement("style");
-  css.textContent = ".lp-fc h2,.lp-fc h3{margin:0 0 8px}.lp-fc p,.lp-fc li{margin:4px 0;line-height:1.4}.lp-day{border-top:1px solid #e6e8ee;padding:12px 0}.lp-miss{color:#9a3412;font-weight:700}.lp-ov{display:flex;gap:8px;align-items:center;font-weight:700}.lp-ov input{max-width:120px}.lp-pos{padding-left:18px}.lp-wk{display:flex;gap:8px;align-items:center}";
+  css.textContent = ".lp-fc h2,.lp-fc h3{margin:0 0 8px}.lp-fc p,.lp-fc li{margin:4px 0;line-height:1.4}.lp-day{border-top:1px solid #e6e8ee;padding:12px 0}.lp-miss{color:#9a3412;font-weight:700}.lp-ov{display:flex;gap:8px;align-items:center;font-weight:700}.lp-ov input{max-width:120px}.lp-pos{padding-left:18px}.lp-wk{display:flex;gap:8px;align-items:center}.lp-budget{width:100%;border-collapse:collapse}.lp-budget td,.lp-budget th{text-align:left;padding:4px 8px;border-bottom:1px solid #e6e8ee}.lp-budget tr[data-over='1']{background:#fff7f7}";
   document.head.appendChild(css);
+  if (typeof V !== "undefined" && V.labor && !V.labor._mspweBudget) {
+    var prevLabor = V.labor;
+    V.labor = function () {
+      var extra = "";
+      try {
+        var role = roleNow();
+        if (typeof S !== "undefined" && S.hotel === HOTEL && (role === "GM" || role === "AGM" || role === "Above Property")) extra = api.budgetCard();
+      } catch (e) { extra = ""; }
+      return extra + prevLabor.apply(this, arguments);
+    };
+    V.labor._mspweBudget = true;
+  }
   if (typeof V !== "undefined" && V.lplan && !V.lplan._mspwe) {
     var prevPlan = V.lplan;
     V.lplan = function () {

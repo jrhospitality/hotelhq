@@ -210,6 +210,45 @@ test("Hampton is outside this calculation and forecast edits stay with Golden Va
   assert.equal(plan.canEditForecast("GM", "MSPWE", "MSPAM"), false);
 });
 
+test("the week budget stays fixed for salaried roles and flexes the variable ones", () => {
+  const dates = ["2026-12-01", "2026-12-02"];
+  const ready = state({
+    forecast: forecast().concat([{ date: "2026-12-02", rooms: 76, updatedAt: FRESH, provider: "lighthouse", source: "forecast" }])
+  });
+  const report = plan.budget(ready, dates, {
+    scheduled: { "fd_clerk|2026-12-01": 20, "fd_clerk|2026-12-02": 10 },
+    actual: { "fd_clerk|2026-12-01": 8 },
+    source: "imported"
+  });
+  const weekFd = report.week.find((row) => row.id === "fd_clerk");
+  const weekAgm = report.week.find((row) => row.id === "agm");
+  assert.equal(weekAgm.available, 11.42);
+  assert.equal(weekAgm.fixed, true);
+  assert.equal(weekFd.available, 36.56);
+  assert.equal(weekFd.scheduled, 30);
+  assert.equal(weekFd.actual, 8);
+  assert.equal(weekFd.left, 6.56);
+  assert.equal(weekFd.over, false);
+  const day = report.days[0].positions.find((row) => row.id === "fd_clerk");
+  assert.equal(day.over, true);
+  assert.equal(day.hoursOver, 1.72);
+  const flags = plan.overages(report);
+  assert.equal(flags.some((row) => row.positionId === "fd_clerk" && row.period === "2026-12-01"), true);
+  const first = plan.alertChanges({}, flags);
+  assert.equal(first.send.length, flags.length);
+  const again = plan.alertChanges(first.state, flags);
+  assert.equal(again.send.length, 0);
+  const worse = flags.map((row) => Object.assign({}, row, { scheduled: row.scheduled + 2, available: row.available }));
+  assert.equal(plan.alertChanges(first.state, worse).send.length > 0, true);
+  const moved = flags.map((row) => Object.assign({}, row, { available: row.available + 1 }));
+  assert.equal(plan.alertChanges(first.state, moved).send.length > 0, true);
+  const text = plan.alertText(flags[0], "en");
+  assert.match(text.title, /Over schedule · MSPWE/);
+  assert.match(text.body, /Available/);
+  assert.match(text.body, /Scheduled/);
+  assert.match(text.body, /hours over/);
+});
+
 test("the schedule hook reads Golden Valley plan hours and the migration is review-only", () => {
   const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   assert.match(html, /S\.hotel==="MSPWE"&&window\.HHQLaborPlan&&HHQLaborPlan\.scheduleHours/);
