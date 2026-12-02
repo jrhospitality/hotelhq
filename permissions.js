@@ -19,6 +19,7 @@
   var CAPS = {
     "see.allHotels": ["Above Property"],
     "leader.viewAs": ["Above Property", "GM", "AGM"],
+    "checklists.all": ["Above Property", "GM", "AGM"],
     "gamify.off": ["Above Property"],
     "hk.priority": ["Housekeeping", "GM", "AGM", "Above Property"],
     "equip.edit": ["Maintenance", "GM", "AGM", "Above Property"],
