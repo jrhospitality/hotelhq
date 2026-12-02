@@ -134,6 +134,34 @@ test("live missed-checklist loading uses the app supabase client, not only windo
 });
 
 
+test("the GM briefing weather block shows the National Weather Service feed or a not-current note", () => {
+  const weather = require("../fd-weather.js");
+  weather.forget();
+  const missing = brief.weatherSection("MSPWE", { lang: "en", demo: false });
+  assert.match(missing, /id="dbWeather"/);
+  assert.match(missing, /Weather/);
+  assert.match(missing, /Not current/);
+  assert.match(missing, /National Weather Service/);
+  assert.doesNotMatch(missing, /API key|°F|EXAMPLE/);
+  weather.rememberSummary({ line: "46°F, Clear", forecast: "Today: Partly Sunny, high 55°F." }, Date.now());
+  const live = brief.weatherSection("MSPWE", { lang: "en", demo: false });
+  assert.match(live, /46°F, Clear/);
+  assert.match(live, /high 55°F/);
+  assert.doesNotMatch(live, /Not current|EXAMPLE/);
+  const other = brief.weatherSection("MSPAM", {
+    lang: "en",
+    demo: true,
+    sample: "48°F, light rain this afternoon (EXAMPLE)"
+  });
+  assert.match(other, /EXAMPLE/);
+  assert.match(other, /not on it yet/);
+  assert.doesNotMatch(other, /46°F/);
+  const home = brief.briefHomeHtml({ show: true, lang: "en", weather: live });
+  assert.match(home, /id="dbWeather"/);
+  assert.match(home, /46°F, Clear/);
+  weather.forget();
+});
+
 test("the hotel GM home keeps a Daily Briefing shell, and the portfolio does not", () => {
   assert.equal(brief.showHomeBrief({ authRole: "GM", surfaceRole: "GM", portfolio: false }), true);
   assert.equal(brief.showHomeBrief({ authRole: "AGM", surfaceRole: "GM", portfolio: false }), true);

@@ -206,6 +206,32 @@
     if (auth === "GM" || auth === "AGM") return true;
     return auth === "Above Property" && (surface === "GM" || surface === "AGM");
   }
+  function weatherSection(hotel, opts) {
+    opts = opts || {};
+    var lang = opts.lang === "es" ? "es" : "en";
+    var es = lang === "es";
+    var title = es ? "Clima" : "Weather";
+    var W = root.FdWeather;
+    var body = "";
+    if (W && W.briefingHtml) {
+      body = W.briefingHtml(hotel, {
+        lang: lang,
+        demo: !!opts.demo,
+        sample: opts.sample || "",
+        manual: opts.manual || ""
+      });
+    } else if (opts.demo && opts.sample) {
+      body = '<div class="raw">' + esc(opts.sample) + "</div>";
+    } else {
+      body = '<p class="hhq-stale-note">' + esc(es ? "Cargando el clima." : "Loading weather.") + "</p>";
+    }
+    var source = "";
+    if (W && W.HOTEL === hotel) source = es ? "Fuente: Servicio Meteorológico Nacional" : "Source: National Weather Service";
+    else if (opts.manual) source = es ? "Fuente: Entrada del GM" : "Source: GM entry";
+    else if (hotel && hotel !== "MSPWE") source = es ? "Fuente: El pronóstico está activo para Golden Valley. Este hotel todavía no." : "Source: Weather feed is on for Golden Valley. This hotel is not on it yet.";
+    var src = source ? '<div class="brsrc">' + esc(source) + "</div>" : "";
+    return '<section class="card db-sec" id="dbWeather"><h3>' + esc(title) + "</h3>" + body + src + "</section>";
+  }
   function briefHomeHtml(opts) {
     opts = opts || {};
     if (!opts.show) return "";
@@ -214,12 +240,13 @@
     var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(es ? "Resumen completo" : "Full briefing") + "</button>";
     var missed = opts.missed || "";
     var reviews = opts.reviews || "";
+    var weather = opts.weather || "";
     if (opts.collapsed) {
       var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(es ? "Mostrar" : "Show") + "</span></button>";
       return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + missed + reviews + "</section>";
     }
     var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(es ? "Ocultar" : "Collapse") + "</button>" + full + "</div>";
-    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + missed + reviews + "</section>";
+    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + weather + missed + reviews + "</section>";
   }
 
   var api = {
@@ -229,7 +256,8 @@
     withoutAcknowledged: withoutAcknowledged,
     missedHtml: missedHtml,
     showHomeBrief: showHomeBrief,
-    briefHomeHtml: briefHomeHtml
+    briefHomeHtml: briefHomeHtml,
+    weatherSection: weatherSection
   };
   root.HHQBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -382,6 +410,31 @@
       alerts: alerts
     };
   }
+  function demoNow() {
+    try { if (typeof authMode !== "undefined" && authMode === "live") return false; } catch (e) {}
+    var cfg = root.HOTELHQ_CONFIG;
+    if (cfg && String(cfg.mode) === "live") return false;
+    return true;
+  }
+  function weatherOpts(hotel, lang) {
+    var demo = demoNow();
+    var sample = "";
+    var manual = "";
+    if (demo) {
+      try {
+        var brief = typeof brData === "function" ? brData() : null;
+        sample = (brief && String(brief.wx || "").trim()) || "48°F, light rain this afternoon (EXAMPLE)";
+      } catch (e) {
+        sample = "48°F, light rain this afternoon (EXAMPLE)";
+      }
+    } else if (hotel !== "MSPWE") {
+      try {
+        var saved = typeof brData === "function" ? brData() : null;
+        if (saved && saved.wx && !saved.ex) manual = String(saved.wx).trim();
+      } catch (e2) { manual = ""; }
+    }
+    return { lang: lang, demo: demo, sample: sample, manual: manual };
+  }
   function pageHtml() {
     if (!allowed()) return "<div class=\"raw db\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p>" + esc(L("This briefing is for the GM and AGM at their own hotel.", "Este resumen es para el GM y el AGM en su hotel.")) + "</p></div>";
     var hotel = hotelOf();
@@ -412,11 +465,12 @@
     var F = root.FeedFreshness;
     var notes = "";
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    var weather = weatherSection(hotel, weatherOpts(hotel, lang));
     if (F && F.noteFor) {
       notes += F.noteFor("hotelkey_live", hotel, lang) || "";
       notes += F.noteFor("labor_he", hotel, lang) || "";
     }
-    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + body + missed + reviews + "</div>";
+    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + weather + body + missed + reviews + "</div>";
   }
 
   if (typeof M !== "undefined") M.dbrief = ["📰", "Daily Briefing"];
@@ -566,11 +620,12 @@
     var reviews = reviewBlock(hotel);
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var grid = blocks.length ? '<div class="hhq-brief-grid">' + blocks.map(compact).join("") + "</div>" : "";
-    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, missed: missed || "", reviews: reviews || "" });
+    var weather = collapsed() ? "" : weatherSection(hotel, weatherOpts(hotel, lang));
+    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, weather: weather, missed: missed || "", reviews: reviews || "" });
   }
   root.HHQBrief.inlineHtml = inlineHtml;
 
   var css = document.createElement("style");
-  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbMissed,#dbRoot>#dbReviews{grid-column:1/-1}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}";
+  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbWeather,#dbRoot>#dbMissed,#dbRoot>#dbReviews{grid-column:1/-1}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}";
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);

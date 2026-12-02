@@ -123,6 +123,45 @@ test("migration is additive and the script loads before home-focus", () => {
   assert.match(sw, /fd-daily-briefing\.js/);
 });
 
+test("the front desk weather section shows the feed or a not-current note", () => {
+  require("../fd-weather.js").forget();
+  const fresh = brief.weatherRows({
+    state: "fresh",
+    line: "46°F, Clear",
+    forecast: "Today: Partly Sunny, high 55°F."
+  });
+  const html = brief.cardHtml(brief.sections({ weather: fresh }), "en");
+  assert.match(html, /data-sec="weather"/);
+  assert.match(html, /46°F, Clear/);
+  assert.match(html, /Today: Partly Sunny, high 55°F/);
+  assert.doesNotMatch(html, /EXAMPLE|API key|Got it/);
+
+  const stale = brief.weatherRows({ state: "stale", updatedAt: "2026-12-02T17:05:00Z" });
+  const note = brief.cardHtml(brief.sections({ weather: stale }), "en");
+  assert.match(note, /Not current, last updated/);
+  assert.match(note, /CT/);
+  assert.doesNotMatch(note, /°F|Got it|API key/);
+  assert.equal(brief.openCount(brief.sections({ weather: stale })), 0);
+
+  const missing = brief.cardHtml(brief.sections({ weather: brief.weatherRows({ state: "missing" }) }), "en");
+  assert.match(missing, />Not current</);
+  assert.doesNotMatch(missing, /last updated/);
+
+  const demo = brief.cardHtml(brief.sections({
+    weather: brief.weatherRows({ state: "stale", updatedAt: "2026-12-02T17:05:00Z" }, {
+      demo: true,
+      sample: "48°F, light rain this afternoon (EXAMPLE)"
+    })
+  }), "en");
+  assert.match(demo, /EXAMPLE/);
+  assert.doesNotMatch(demo, /Not current/);
+
+  const index = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  assert.doesNotMatch(index, /API key|bfWx|Weather \(typed\)|clave de API/);
+  assert.match(index, /brWeatherBody\(\)/);
+  assert.match(index, /National Weather Service/);
+});
+
 test("the daily briefing leaves arrival requests off the card", () => {
   assert.deepEqual(brief.KINDS, ["notes", "vips", "meetings", "groups", "shuttle", "ooo", "weather", "events"]);
   const src = fs.readFileSync(path.join(__dirname, "../fd-daily-briefing.js"), "utf8");
