@@ -325,7 +325,7 @@ test("the GM daily briefing is placed above the Today row and stays visible in t
   assert.match(scorePlace, /insertAdjacentElement\("afterend", el\)/);
   assert.doesNotMatch(scorePlace, /beforebegin/);
   const aboveLine = focus.slice(focus.indexOf("var above = audit"), focus.indexOf("var above = audit") + 80);
-  assert.match(aboveLine, /var above = audit \+ brief \+/);
+  assert.match(aboveLine, /var above = audit \+ oooRooms \+ brief \+/);
   assert.doesNotMatch(focus, /HHQBrief\.inlineHtml\) top\.insertAdjacentHTML\("beforeend"/);
   assert.doesNotMatch(glance, /#uxHero\.glance-on \.hhq-brief\{display:none/);
   assert.match(brief, /#uxHero\.hhq-home \.hhq-brief,#uxHero\.glance-on \.hhq-brief\{display:block!important\}/);
@@ -336,7 +336,7 @@ test("the GM daily briefing is placed above the Today row and stays visible in t
 });
 
 test("GM and AGM home order puts night audit above the briefing and Today", () => {
-  assert.deepEqual(home.gmHomeOrder(), ["night_audit", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"]);
+  assert.deepEqual(home.gmHomeOrder(), ["night_audit", "ooo_rooms", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"]);
   const snap = { occ: 50.4, adr: 93.97, arr: 12, dep: 9, dirty: 4, issues: 9, ooo: 2, oos: 1 };
   const model = home.leaderKpiModel(home.todayModel("GM", snap));
   assert.deepEqual(model.items.map((item) => item.en), ["Occupancy", "ADR", "Arrivals", "Departures", "Dirty"]);
@@ -360,7 +360,9 @@ test("GM and AGM home order puts night audit above the briefing and Today", () =
   const focus = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
   const stack = focus.slice(focus.indexOf("function placeGmBrief"), focus.indexOf("function buildTop"));
   const marks = ["NightAudit.homeHtml", "HHQBrief.inlineHtml", "DailyAssign.homeHtml", "oooCardHtml", "guestIssueCardHtml", "Chargebacks.homeHtml", "DailyLabor.homeHtml", "AccountsReceivable.homeHtml", "GuestRequests.homeSlotHtml", "hhqParkSlot"];
-  assert.match(stack, /var above = audit \+ brief \+/);
+  assert.match(stack, /var above = audit \+ oooRooms \+ brief \+/);
+  assert.ok(stack.indexOf("NightAudit.homeHtml") < stack.indexOf("OooRooms.homeHtml"));
+  assert.ok(stack.indexOf("OooRooms.homeHtml") < stack.indexOf("HHQBrief.inlineHtml"));
   assert.match(stack, /auditOpts = \{ hotel: hotel, role: surface === "AGM" \? "AGM" : "GM" \}/);
   assert.match(focus, /NightAudit\.homeHtml\(\)\)/);
   let at = -1;

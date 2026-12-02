@@ -27,6 +27,7 @@ var STATIC = [
   "./winter.js",
   "./guest-scores.js",
   "./night-audit.js",
+  "./ooo-rooms.js",
   "./ar.js",
   "./guest-comments.js",
   "./mention-points.js",

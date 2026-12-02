@@ -4,7 +4,7 @@
    Leads, Guest Requests, and New Request sit just after urgent alerts and
    any shuttle status. Sales Leads by Hotel (#slRollup) stays in More for
    other roles. The GM and AGM hotel home starts with the night audit check,
-   then the Daily Briefing, today's checklists, out of order, guest issues,
+   then the out-of-order rooms card, the Daily Briefing, today's checklists, the room-board out-of-order count, guest issues,
    chargebacks, and labor, then Today through AR. Above Property sees that
    same hotel home when drilled into a hotel or previewing a GM or AGM.
    The portfolio home does not get a hotel briefing. Nothing is removed from
@@ -367,7 +367,7 @@
       esc(L("New request", "Nueva solicitud")) + "</button></section>";
   }
   function gmHomeOrder() {
-    return ["night_audit", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
+    return ["night_audit", "ooo_rooms", "briefing", "checklists", "ooo", "guest_issues", "chargebacks", "labor", "occupancy", "adr", "arrivals", "departures", "booked_today", "dirty", "parking", "ar"];
   }
   function leaderKpiModel(model) {
     model = model || { items: [] };
@@ -1324,6 +1324,7 @@
       if (/^[A-Z0-9]+$/.test(String(hotel))) auditOpts = { hotel: hotel, role: surface === "AGM" ? "AGM" : "GM" };
     }
     var audit = (window.NightAudit && NightAudit.homeHtml) ? (NightAudit.homeHtml(auditOpts) || "") : "";
+    var oooRooms = (window.OooRooms && OooRooms.homeHtml) ? (OooRooms.homeHtml(auditOpts) || "") : "";
     var brief = (window.HHQBrief && HHQBrief.inlineHtml) ? (HHQBrief.inlineHtml() || "") : "";
     var checks = (window.DailyAssign && DailyAssign.homeHtml) ? (DailyAssign.homeHtml() || "") : "";
     if (!checks) checks = checklistLinkHtml();
@@ -1331,8 +1332,8 @@
     var gi = guestIssueCardHtml(guestIssueCounts());
     var cb = (window.Chargebacks && Chargebacks.homeHtml) ? (Chargebacks.homeHtml() || "") : "";
     var labor = (window.DailyLabor && DailyLabor.homeHtml) ? (DailyLabor.homeHtml() || "") : "";
-    // Night audit stays above Today. The scores card is inserted under the Today KPIs.
-    var above = audit + brief + checks + ooo + gi + cb + labor;
+    // Night audit stays above the out-of-order card, and both stay above Today.
+    var above = audit + oooRooms + brief + checks + ooo + gi + cb + labor;
     var todayBox = top.querySelector ? top.querySelector("#hhqToday") : null;
     if (above) {
       if (todayBox) todayBox.insertAdjacentHTML("beforebegin", above);
@@ -1354,6 +1355,10 @@
     if (hi) today.appendChild(hi);
     if (corporatePortfolio()) {
       today.insertAdjacentHTML("beforeend", dataBoardHtml());
+      if (window.OooRooms && OooRooms.portfolioHtml) {
+        var oooPort = OooRooms.portfolioHtml() || "";
+        if (oooPort) today.insertAdjacentHTML("beforeend", oooPort);
+      }
     } else {
       if (can("see.allHotels") && S.hhqDrill) {
         today.insertAdjacentHTML("beforeend", "<button type=\"button\" class=\"hhq-back\" onclick=\"hhqPortfolio()\">‹ " + esc(L("All hotels", "Todos los hoteles")) + "</button>");
@@ -1361,6 +1366,11 @@
       var model = todayModel(S.role, liveSnap());
       if (isGmAgmHome()) model = leaderKpiModel(model);
       today.insertAdjacentHTML("beforeend", "<p class=\"hhq-day\">" + esc(L("Today", "Hoy")) + "</p>" + kpiHtml(model));
+      if (!isGmAgmHome() && window.OooRooms && OooRooms.homeHtml) {
+        var drilledOoo = OooRooms.homeHtml() || "";
+        var dayLine = today.querySelector(".hhq-day");
+        if (drilledOoo && dayLine) dayLine.insertAdjacentHTML("beforebegin", drilledOoo);
+      }
     }
     if (search) today.appendChild(search);
     section.appendChild(today);

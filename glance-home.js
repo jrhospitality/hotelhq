@@ -411,13 +411,26 @@
       : "<b class=\"glance-num glance-soft\">" + esc(missing) + "</b><span class=\"glance-lbl\">" + esc(tx(lang, "Guest scores", "Calificaciones")) + "</span>";
     var scoreTile = tile((ytd || mtd) ? scoreTone(score) : "none", "glance-score", "gcomm", scoreInner);
     var hidden = opts.hide || [];
-    var items = attention(snapshot).filter(function (item) { return hidden.indexOf(item.id) < 0; }).map(function (item) {
+    var attn = attention(snapshot).filter(function (item) { return hidden.indexOf(item.id) < 0; });
+    function attnRow(item) {
       var copy = attentionCopy(item, lang);
       return "<button type=\"button\" class=\"glance-row glance-" + item.tone + "\" onclick=\"go('" + item.go + "')\">" +
         "<span class=\"glance-dot\" aria-hidden=\"true\"></span>" +
         "<span class=\"glance-row-tx\"><b>" + esc(copy.title) + "</b><small>" + esc(copy.detail) + "</small></span>" +
         "<span class=\"glance-go\" aria-hidden=\"true\">›</span></button>";
-    }).join("");
+    }
+    var auditHtml = "";
+    var restHtml = "";
+    attn.forEach(function (item) {
+      var row = attnRow(item);
+      if (item.id === "audit" && !auditHtml) auditHtml = row;
+      else restHtml += row;
+    });
+    var oooCard = "";
+    try {
+      if (root.OooRooms && root.OooRooms.glanceCard) oooCard = root.OooRooms.glanceCard(snapshot.code, lang) || "";
+    } catch (eOoo) { oooCard = ""; }
+    var items = auditHtml + oooCard + restHtml;
     var back = opts.back
       ? "<button type=\"button\" class=\"glance-back\" onclick=\"hhqPortfolio()\">‹ " + esc(tx(lang, "All hotels", "Todos los hoteles")) + "</button>"
       : "";
@@ -668,6 +681,11 @@
       html = corporateHtml(allowed.map(function (code) {
         return corporateRow(snapshotOf(code, guests, audit), lang);
       }), lang);
+      var oooPort = "";
+      try {
+        if (root.OooRooms && root.OooRooms.portfolioHtml) oooPort = root.OooRooms.portfolioHtml({ portfolio: true, lang: lang, id: "oooGlancePort" }) || "";
+      } catch (eOoo) { oooPort = ""; }
+      if (oooPort) html = html.replace(/<\/section>\s*$/, oooPort + "</section>");
     } else if (current) {
       html = hotelHtml(snapshotOf(current, guests, audit), lang, { back: auth === "Above Property" && drilled, hide: hide });
     }
@@ -688,7 +706,7 @@
 
   var css = document.createElement("style");
   css.textContent = [
-    "#uxHero.glance-on .hhq-kpis,#uxHero.glance-on .hhq-board,#uxHero.glance-on .hhq-day,#uxHero.glance-on .hhq-urgent,#uxHero.glance-on #naHome,#uxHero.glance-on #arHome,#uxHero.glance-on #gcHome,#uxHero.glance-on #gcScores,#uxHero.glance-on .gc-home,#uxHero.glance-on .gc-scores,#uxHero.glance-on .hhq-ops,#uxHero.glance-on .hhq-notes,#uxHero.glance-on #qotd{display:none!important}",
+    "#uxHero.glance-on .hhq-kpis,#uxHero.glance-on .hhq-board,#uxHero.glance-on .hhq-day,#uxHero.glance-on .hhq-urgent,#uxHero.glance-on #naHome,#uxHero.glance-on #oooHome,#uxHero.glance-on #oooPort,#uxHero.glance-on #arHome,#uxHero.glance-on #gcHome,#uxHero.glance-on #gcScores,#uxHero.glance-on .gc-home,#uxHero.glance-on .gc-scores,#uxHero.glance-on .hhq-ops,#uxHero.glance-on .hhq-notes,#uxHero.glance-on #qotd{display:none!important}",
     "#uxHero.glance-on.glance-portfolio .hhq-pair{display:none!important}",
     ".glance{display:flex;flex-direction:column;gap:10px;margin:0 0 8px}",
     ".glance-kicker{margin:0;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#55606f}",

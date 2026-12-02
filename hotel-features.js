@@ -37,6 +37,7 @@
     if (HOTELS.indexOf(hotel) < 0) return false;
     if (feature === "parking" && hotel === "MSPWE") return false;
     if (feature === "shuttle" && hotel === "MSPWE") return false;
+    if (feature === "ooo_rooms") return hotel === "MSPWE";
     return true;
   }
   function key(hotel, feature) { return hotel + "|" + feature; }
