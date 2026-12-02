@@ -288,7 +288,7 @@ test("spanish copy and sample labeling", () => {
   assert.match(es, /Tentativo/);
   assert.match(es, /Confirmado/);
   assert.match(es, /Cancelado/);
-  ["Meeting rooms", "Sample groups for this demo. Not real guests.", "New booking", "Tentative", "Definite", "Cancelled", "Today's events"].forEach((en) => {
+  ["Meeting rooms", "Sample groups for this demo. Not real guests.", "New booking", "Add booking", "Tentative", "Definite", "Cancelled", "Today's events"].forEach((en) => {
     assert.equal(es.includes(en), false, en);
   });
   const banner = mt.renderHome(state, { actor: fd, now: NOW, hotel: "MSPAM", lang: "es", on: true });
