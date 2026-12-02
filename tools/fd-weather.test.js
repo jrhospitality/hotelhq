@@ -106,3 +106,127 @@ test("a failed National Weather Service read clears the steps", async () => {
   assert.equal(weather.weatherNow(), null);
   assert.equal(lists.realSnowDay(lists.weatherNow()), false);
 });
+
+test("current conditions use the observation, and the forecast stays on today", () => {
+  const now = new Date("2026-12-02T17:20:00Z");
+  const summary = weather.summaryFromParts({
+    observation: {
+      properties: {
+        timestamp: "2026-12-02T17:05:00+00:00",
+        textDescription: "Clear",
+        temperature: { unitCode: "wmoUnit:degC", value: 8 }
+      }
+    },
+    hourly: {
+      properties: {
+        periods: [Object.assign(period("2026-12-02T11:00:00-06:00", "2026-12-02T12:00:00-06:00", "Partly Sunny"), {
+          temperature: 45, temperatureUnit: "F"
+        })]
+      }
+    },
+    daily: {
+      properties: {
+        periods: [
+          Object.assign(period("2026-12-02T11:00:00-06:00", "2026-12-02T18:00:00-06:00", "Partly Sunny"), {
+            name: "Today", temperature: 55, temperatureUnit: "F", isDaytime: true
+          }),
+          Object.assign(period("2026-12-02T18:00:00-06:00", "2026-12-03T06:00:00-06:00", "Partly Cloudy"), {
+            name: "Tonight", temperature: 36, temperatureUnit: "F", isDaytime: false
+          }),
+          Object.assign(period("2026-12-03T06:00:00-06:00", "2026-12-03T18:00:00-06:00", "Mostly Cloudy"), {
+            name: "Thursday", temperature: 47, temperatureUnit: "F", isDaytime: true
+          })
+        ]
+      }
+    }
+  }, "2026-12-02", now);
+  assert.equal(summary.line, "46°F, Clear");
+  assert.equal(summary.forecast, "Today: Partly Sunny, high 55°F. Tonight: Partly Cloudy, low 36°F.");
+  assert.equal(summary.hotel, "MSPWE");
+});
+
+test("the hourly forecast supplies the temperature when the observation has none", () => {
+  const now = new Date("2026-12-02T17:20:00Z");
+  const summary = weather.summaryFromParts({
+    observation: { properties: { timestamp: "2026-12-02T17:05:00+00:00", textDescription: "Clear", temperature: { value: null } } },
+    hourly: {
+      properties: {
+        periods: [Object.assign(period("2026-12-02T11:00:00-06:00", "2026-12-02T12:00:00-06:00", "Partly Sunny"), {
+          temperature: 45, temperatureUnit: "F"
+        })]
+      }
+    }
+  }, "2026-12-02", now);
+  assert.equal(summary.line, "45°F, Partly Sunny");
+});
+
+test("a stale or failed read hides the numbers and names the last update", async () => {
+  weather.forget();
+  assert.equal(weather.briefingFor("MSPWE").state, "missing");
+  assert.equal(weather.briefingHtml("MSPWE"), '<p class="hhq-stale-note">Not current</p>');
+  assert.match(weather.briefingHtml("MSPWE", { lang: "es" }), /No está actualizado/);
+  assert.doesNotMatch(weather.briefingHtml("MSPWE"), /last updated|°F/);
+
+  const at = Date.now() - 60 * 1000;
+  weather.rememberSummary({ line: "46°F, Clear", forecast: "Today: Partly Sunny, high 55°F." }, at);
+  weather.remember({ source: "nws", hotel: "MSPWE", date: "2026-12-02", snow: true, freezingRain: false }, at);
+  const failed = await weather.refresh(async function () {
+    return { ok: false, status: 503, json: async function () { return {}; } };
+  });
+  assert.equal(failed, null);
+  assert.equal(weather.weatherNow(), null);
+  assert.equal(lists.realSnowDay(lists.weatherNow()), false);
+  const view = weather.briefingFor("MSPWE");
+  assert.equal(view.state, "stale");
+  assert.equal(view.line, "");
+  assert.equal(view.forecast, "");
+  const html = weather.briefingHtml("MSPWE");
+  assert.match(html, /Not current, last updated /);
+  assert.match(html, / CT</);
+  assert.doesNotMatch(html, /46°F|Partly Sunny|EXAMPLE/);
+  assert.match(weather.briefingHtml("MSPAM", { manual: "Windy and cold" }), /Windy and cold/);
+  assert.doesNotMatch(weather.briefingHtml("MSPAM"), /46°F/);
+  assert.match(weather.briefingHtml("MSPAM"), /Not current/);
+  weather.forget();
+});
+
+test("a summary older than the freshness window is not shown", () => {
+  weather.forget();
+  weather.rememberSummary({ line: "10°F, Snow", forecast: "Today: Snow, high 12°F." }, Date.now() - weather.FRESH_MS - 1000);
+  assert.equal(weather.briefingFor("MSPWE").state, "stale");
+  assert.equal(weather.weatherNow(), null);
+  const html = weather.briefingHtml("MSPWE");
+  assert.match(html, /Not current, last updated/);
+  assert.doesNotMatch(html, /10°F|Snow/);
+  weather.forget();
+});
+
+test("the demo sample stays labeled and only fills in when the feed is not current", () => {
+  weather.forget();
+  const sample = "48°F, light rain this afternoon (EXAMPLE)";
+  const offline = weather.briefingHtml("MSPWE", { demo: true, sample: sample });
+  assert.match(offline, /48°F, light rain this afternoon \(EXAMPLE\)/);
+  weather.rememberSummary({ line: "46°F, Clear", forecast: "Today: Partly Sunny, high 55°F." }, Date.now());
+  const live = weather.briefingHtml("MSPWE", { demo: true, sample: sample });
+  assert.match(live, /46°F, Clear/);
+  assert.match(live, /high 55°F/);
+  assert.doesNotMatch(live, /EXAMPLE|48°F/);
+  weather.forget();
+});
+
+test("a live National Weather Service read renders Golden Valley conditions", { timeout: 20000 }, async () => {
+  weather.forget();
+  const result = await weather.refresh();
+  const view = weather.briefingFor("MSPWE");
+  assert.equal(result == null, false);
+  assert.equal(view.state, "fresh");
+  assert.match(view.line, /^-?\d+°F, \S/);
+  assert.match(view.forecast, /°F/);
+  const html = weather.briefingHtml("MSPWE");
+  assert.match(html, new RegExp(view.line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(html, /Not current|EXAMPLE|API key/);
+  assert.equal(weather.weatherNow() == null, false);
+  weather.forget();
+  assert.equal(weather.weatherNow(), null);
+  assert.equal(weather.briefingFor("MSPWE").state, "missing");
+});

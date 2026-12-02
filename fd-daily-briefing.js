@@ -169,15 +169,50 @@
     return out;
   }
 
+  function staleText(updatedAt, lang) {
+    var W = root.FdWeather;
+    if (W && W.staleText) return W.staleText(updatedAt, lang);
+    var F = root.FeedFreshness;
+    if (F && F.staleNote) return F.staleNote(updatedAt || null, lang).text;
+    if (!updatedAt) return lang === "es" ? "No está actualizado" : "Not current";
+    var when = String(updatedAt);
+    return lang === "es" ? "No está actualizado, última actualización " + when : "Not current, last updated " + when;
+  }
+  function weatherRows(view, opts) {
+    opts = opts || {};
+    view = view || {};
+    if (view.state === "fresh" && (view.line || view.forecast)) {
+      return [item("nws-now", view.line || view.forecast, {
+        forecast: view.line ? (view.forecast || "") : "",
+        source: "nws"
+      })];
+    }
+    if (view.state === "loading") return [item("nws-loading", "", { loading: true, source: "nws" })];
+    if (opts.demo && opts.sample) return [item("ex-wx", opts.sample, { example: true })];
+    if (view.state === "unsupported" && opts.manual) return [item("man-wx", opts.manual)];
+    return [item("nws-stale", "", { stale: true, updatedAt: view.updatedAt || "", source: "nws" })];
+  }
   function sections(input, acked) {
     input = input || {};
     acked = acked || {};
     var lib = fold();
     var out = [];
     function push(id, items) {
-      var rows = (items || []).filter(function (row) { return row && (row.line || row.room); });
+      var rows = (items || []).filter(function (row) { return row && (row.line || row.room || row.stale || row.loading); });
       if (id === "vips") rows = rows.filter(isEliteVip);
       if (!rows.length) return;
+      if (id === "weather" && rows.every(function (row) { return row.stale || row.loading || row.source === "nws"; })) {
+        out.push({
+          id: id,
+          en: LABELS[id][0],
+          es: LABELS[id][1],
+          count: 0,
+          total: rows.filter(function (row) { return row.line; }).length,
+          open: rows,
+          done: []
+        });
+        return;
+      }
       var split = lib && lib.split ? lib.split(rows, acked) : {
         open: rows.filter(function (row) { return !acked[row.id] && !row.ack; }),
         done: rows.filter(function (row) { return acked[row.id] || row.ack; })
@@ -212,7 +247,25 @@
   function openCount(secs) {
     return (secs || []).reduce(function (n, sec) { return n + (Number(sec.count) || 0); }, 0);
   }
+  function weatherBlock(sec, lang) {
+    var rows = (sec.open || []).concat(sec.done || []);
+    var body = rows.map(function (row) {
+      if (row.loading) {
+        return '<p class="hhq-stale-note">' + esc(lang === "es" ? "Cargando el clima." : "Loading weather.") + "</p>";
+      }
+      if (row.stale || !row.line) {
+        return '<p class="hhq-stale-note">' + esc(staleText(row.updatedAt, lang)) + "</p>";
+      }
+      var ex = row.example ? ' <span class="ex">' + esc(tx(lang, "example")) + "</span>" : "";
+      var forecast = row.forecast ? '<div class="raw">' + esc(row.forecast) + "</div>" : "";
+      return '<div class="raw">' + esc(row.line) + ex + "</div>" + forecast;
+    }).join("");
+    var badge = sec.count ? ' <span class="fdb-n">' + esc(String(sec.count)) + "</span>" : "";
+    return '<section class="fdb-sec" data-sec="weather"><h4>' +
+      esc(lang === "es" ? sec.es : sec.en) + badge + "</h4>" + body + "</section>";
+  }
   function sectionHtml(sec, lang) {
+    if (sec && sec.id === "weather") return weatherBlock(sec, lang);
     var lib = fold();
     var open = (sec.open || []).map(function (row) {
       var meta = [row.time, row.by, row.eliteTier, row.role].filter(Boolean).join(" · ");
@@ -275,7 +328,8 @@
     sections: sections,
     openCount: openCount,
     cardHtml: cardHtml,
-    chicagoYmd: chicagoYmd
+    chicagoYmd: chicagoYmd,
+    weatherRows: weatherRows
   };
   root.HHQFdBrief = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -448,9 +502,33 @@
       vips: pick("vips", demo.vips),
       groups: pick("groups", demo.groups),
       meetingsExtra: live.meetings || [],
-      weather: pick("weather", demo.weather),
       events: pick("events", demo.events)
     };
+  }
+  function collectWeather(hotel) {
+    var W = root.FdWeather;
+    var view = { state: "loading" };
+    try {
+      if (W && W.briefingFor) view = W.briefingFor(hotel);
+    } catch (e) { view = { state: "loading" }; }
+    var demo = demoUi();
+    var sample = "";
+    var manual = "";
+    if (demo) {
+      try {
+        var brief = typeof brData === "function" ? brData() : null;
+        sample = brief && String(brief.wx || "").trim();
+      } catch (e2) { sample = ""; }
+      if (!sample) sample = (demoEntries().weather[0] && demoEntries().weather[0].line) || "";
+    } else if (!view || view.state === "unsupported") {
+      var live = fromEntryRows(liveEntries).weather;
+      if (live.length) return live;
+      try {
+        var saved = typeof brData === "function" ? brData() : null;
+        if (saved && saved.wx && !saved.ex) manual = String(saved.wx).trim();
+      } catch (e3) { manual = ""; }
+    }
+    return weatherRows(view, { demo: demo, sample: sample, manual: manual });
   }
   function gather() {
     var hotel = hotelNow();
@@ -464,7 +542,7 @@
       groups: extra.groups,
       shuttle: collectShuttle(hotel, day),
       ooo: collectOoo(hotel),
-      weather: extra.weather,
+      weather: collectWeather(hotel),
       events: extra.events
     };
   }
@@ -540,12 +618,6 @@
     parsed.events.forEach(function (row) {
       rows.push({
         hotel: hotel, work_date: day, kind: "event", source: "brief_page",
-        title: String(row.line || "").slice(0, 160), created_by: uid || null
-      });
-    });
-    parsed.weather.forEach(function (row) {
-      rows.push({
-        hotel: hotel, work_date: day, kind: "weather", source: "brief_page",
         title: String(row.line || "").slice(0, 160), created_by: uid || null
       });
     });
