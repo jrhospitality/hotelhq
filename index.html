@@ -1992,12 +1992,19 @@ function inspFail(n){
 let inspPh="";
 function pvInsp(el){const f=el.files&&el.files[0];if(!f)return;const r=new FileReader();r.onload=e=>{inspPh=e.target.result;const img=$("inspv");if(img){img.src=inspPh;img.hidden=false}};r.readAsDataURL(f)}
 function setBoard(f){S.board=FLOW_OK[f]||f==="all"?f:"all";render()}
+function hkBoardOpen(){
+  if(S.role==="Housekeeping"||leader()) return true;
+  try{
+    var who=typeof meUser==="function"?meUser():null;
+    return !!(window.HHQHkBoard&&HHQHkBoard.canManage(typeof authRole==="function"?authRole():S.role, who));
+  }catch(e){return false}
+}
 function roomBoardPage(){
   const d=D(),counts={};FLOW_ORDER.forEach(f=>counts[f]=0);d.rooms.forEach(r=>{counts[roomFlow(r)]=(counts[roomFlow(r)]||0)+1});
   const cur=S.board==="all"||FLOW_OK[S.board]?S.board||"all":"all";
   const list=d.rooms.filter(r=>cur==="all"||roomFlow(r)===cur).slice().sort((a,b)=>{const rk=r=>{const f=roomFlow(r);return f==="dirty"?0:f==="progress"?1:f==="ready"?2:3};return cur==="all"?rk(a)-rk(b)||a.n-b.n:a.n-b.n});
   const chip=(id,label,n)=>`<button type="button" class="${cur===id?"on":""}" onclick="setBoard('${id}')"><span>${label}</span> <b class="raw">${n}</b></button>`;
-  const tools=(S.role==="Housekeeping"||leader())?roomAssignCard():"";
+  const tools=hkBoardOpen()?roomAssignCard():"";
   return `<h2>Room Board</h2><div class="card"><div class="wlseg" id="boardFilters">${chip("all","All rooms",d.rooms.length)}${FLOW_ORDER.map(f=>chip(f,flowLabel(f),counts[f]||0)).join("")}</div><p class="wlnote">Guest-ready rooms are highlighted.</p><div class="board" id="roomBoard">${list.map(boardCard).join("")||"No one on the board yet."}</div></div>${tools}`;
 }
 function boardCard(r){
