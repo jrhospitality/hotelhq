@@ -16,10 +16,12 @@
 --   PEP sends charges and payments only. Leave ending_balance null.
 --   A flag is inserted only when ending_balance is greater than
 --   ar_settings.inhouse_threshold (default 500).
--- Direct-bill aging: hotel, as_of, section (aging | settlements), account_code,
+-- Direct-bill aging: hotel, as_of, section (aging | settlements | invoices), account_code,
 --   company_label, bucket_set (pep | standard), bucket, amount, source
 --   pep buckets: current, over_7, over_14, over_30, over_60, over_90, over_120, over_150, total
 --   standard buckets: current, d30, d60, d90_plus, total
+--   Invoices use the same buckets as aging. A total bucket is not added on top of those buckets.
+--   Settlements use section = settlements. A single settlement amount uses bucket total.
 -- Ledger total: hotel, audit_date, ledger (guest | city | ar | house | deposit),
 --   yesterday_balance, today_balance, source
 -- Check state: hotel, audit_date, check_kind (checkout_balance | house_account | inhouse_over),

@@ -6,9 +6,11 @@
    Morning balance checks sit on Night Audit. The GM or AGM clears each one:
    collected, moved to direct bill, or explained. Open more than 3 days escalates.
    Hampton PEP can send closed folios, house accounts, direct-bill aging
-   (Current and Over 7/14/30/60/90/120/150, plus settlements), and in-house
-   charges and payments. That in-house file has no ending balance, so the
-   over-threshold check stays "source missing" until a balance arrives.
+   (Current and Over 7/14/30/60/90/120/150, plus settlements and invoices),
+   and in-house charges and payments. Invoice rows use the same buckets as
+   accounts receivable and are added into that grid. The in-house file has
+   no ending balance, so the over-threshold check stays "source missing"
+   until a balance arrives.
    Golden Valley and SpringHill currently send ledger totals only (guest, city,
    AR, house, deposit, yesterday and today). Those checks are "source missing"
    and the ledgers are the fallback. No row at all is "no feed yet".
@@ -443,6 +445,18 @@
     });
     return any ? round2(sum) : null;
   }
+  function sectionAmount(rows) {
+    var sum = 0;
+    var any = false;
+    PEP_BUCKETS.forEach(function (bucket) {
+      var amount = bucketAmount(rows, bucket[0]);
+      if (amount == null) return;
+      any = true;
+      sum += amount;
+    });
+    if (any) return round2(sum);
+    return bucketAmount(rows, "total");
+  }
   function ledgersFor(model, hotel) {
     var date = latestAudit(model, hotel);
     if (!date) return [];
@@ -735,13 +749,18 @@
   }
   function agingBlock(model, hotel, lang) {
     var html = "";
-    var pep = accountBuckets(model, hotel, "aging", "pep");
+    var invoices = accountBuckets(model, hotel, "invoices", "pep");
+    var pep = accountBuckets(model, hotel, "aging", "pep").concat(invoices);
     var settlements = accountBuckets(model, hotel, "settlements", "pep");
     var standard = summaryBuckets(model, hotel, "standard");
     if (pep.length) {
       html += "<p class=\"na-note\">" + esc(tx(lang, "PEP aging · Current and Over 7/14/30/60/90/120/150", "Antigüedad PEP · Corriente y más de 7/14/30/60/90/120/150")) + "</p>" + bucketGrid(PEP_BUCKETS, pep, lang);
       var settle = bucketAmount(settlements, "total");
       html += "<p class=\"na-note\">" + esc(tx(lang, "Settlements", "Liquidaciones")) + " " + esc(settle == null ? "—" : money(settle)) + "</p>";
+      if (invoices.length) {
+        var invoiceTotal = sectionAmount(invoices);
+        html += "<p class=\"na-note\">" + esc(tx(lang, "Invoices", "Facturas")) + " " + esc(invoiceTotal == null ? "—" : money(invoiceTotal)) + "</p>";
+      }
     }
     if (standard.length) {
       html += "<p class=\"na-note\">" + esc(tx(lang, "30/60/90 summary", "Resumen 30/60/90")) + "</p>" + bucketGrid(STANDARD_BUCKETS, standard, lang);
