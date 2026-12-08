@@ -242,6 +242,88 @@ test("corporate sees both aging sets, source missing, and ledger fallback", () =
   assert.equal(ar.homeCard(demo, hk, "en"), "");
 });
 
+function hotelArticle(html, hotel) {
+  const parts = html.split('<article class="card ar-hotel">');
+  return parts.find((part) => part.indexOf("<h3>" + hotel + " ·") === 0) || "";
+}
+
+test("invoice rows join the PEP aging buckets and a hotel without them is unchanged", () => {
+  const demo = model();
+  const weBefore = ar.invoiceHtml(demo, gmwe, { hotel: "MSPWE", lang: "en" });
+  const weBeforeEs = ar.invoiceHtml(demo, gmwe, { hotel: "MSPWE", lang: "es" });
+  const overBefore = ar.overviewHtml(demo, corp, { lang: "en" });
+  const overBeforeEs = ar.overviewHtml(demo, corp, { lang: "es" });
+  const hamBefore = ar.invoiceHtml(demo, gm, { hotel: "MSPAM", lang: "en" });
+  assert.match(hamBefore, /Settlements -\$200\.00/);
+  assert.equal(hamBefore.includes("Invoices $"), false);
+  assert.equal(weBefore.includes("Settlements"), false);
+  assert.equal(weBefore.includes("Invoices $"), false);
+  assert.match(weBefore, /30\/60\/90 summary/);
+  assert.match(weBefore, /\$2,400\.00/);
+
+  const next = JSON.parse(JSON.stringify(demo));
+  const audit = next.agingAccounts[0].asOf;
+  function add(section, code, label, bucket, amount) {
+    next.agingAccounts.push({
+      hotel: "MSPAM", asOf: audit, section: section, accountCode: code, companyLabel: label,
+      bucketSet: "pep", bucket: bucket, amount: amount, source: "example"
+    });
+  }
+  add("invoices", "EX-AR-100", "Example City Ledger North", "current", 50);
+  add("invoices", "EX-AR-100", "Example City Ledger North", "over_30", 25.5);
+  add("invoices", "EX-AR-100", "Example City Ledger North", "total", 75.5);
+  add("invoices", "EX-AR-102", "Example Shuttle Desk", "current", 10);
+  add("invoices", "EX-AR-102", "Example Shuttle Desk", "over_90", 4.5);
+  const ham = ar.invoiceHtml(next, gm, { hotel: "MSPAM", lang: "en" });
+  assert.equal((ham.match(/<b>Current<\/b>/g) || []).length, 1);
+  assert.match(ham, /<b>Current<\/b><span>\$1,260\.00<\/span>/);
+  assert.match(ham, /<b>Over 30<\/b><span>\$375\.50<\/span>/);
+  assert.match(ham, /<b>Over 90<\/b><span>\$54\.50<\/span>/);
+  assert.match(ham, /Settlements -\$200\.00/);
+  assert.match(ham, /Invoices \$90\.00/);
+  assert.ok(ham.indexOf("Settlements -$200.00") < ham.indexOf("Invoices $90.00"));
+  assert.equal(ar.bucketAmount(ar.accountBuckets(next, "MSPAM", "aging", "pep"), "current"), 1200);
+  const combined = ar.accountBuckets(next, "MSPAM", "aging", "pep").concat(ar.accountBuckets(next, "MSPAM", "invoices", "pep"));
+  assert.equal(ar.bucketAmount(combined, "current"), 1260);
+  assert.match(ar.invoiceHtml(next, gm, { hotel: "MSPAM", lang: "es" }), /Facturas \$90\.00/);
+  assert.equal(ar.invoiceHtml(next, gmwe, { hotel: "MSPWE", lang: "en" }), weBefore);
+  assert.equal(ar.invoiceHtml(next, gmwe, { hotel: "MSPWE", lang: "es" }), weBeforeEs);
+  const over = ar.overviewHtml(next, corp, { lang: "en" });
+  const overEs = ar.overviewHtml(next, corp, { lang: "es" });
+  assert.equal(hotelArticle(over, "MSPWE"), hotelArticle(overBefore, "MSPWE"));
+  assert.equal(hotelArticle(overEs, "MSPWE"), hotelArticle(overBeforeEs, "MSPWE"));
+  assert.equal(hotelArticle(over, "MSPMS"), hotelArticle(overBefore, "MSPMS"));
+  assert.match(hotelArticle(over, "MSPAM"), /Invoices \$90\.00/);
+  assert.equal(hotelArticle(over, "MSPWE").includes("Invoices $"), false);
+
+  const live = ar.modelFromRows({
+    agingAccounts: [
+      { hotel: "MSPAM", as_of: "2026-12-07", section: "aging", account_code: "EX-AR-100", company_label: "Example City Ledger North", bucket_set: "pep", bucket: "current", amount: 1081.13, source: "loaded" },
+      { hotel: "MSPAM", as_of: "2026-12-07", section: "invoices", account_code: "EX-AR-100", company_label: "Example City Ledger North", bucket_set: "pep", bucket: "current", amount: 4000, source: "loaded" },
+      { hotel: "MSPAM", as_of: "2026-12-07", section: "invoices", account_code: "EX-AR-102", company_label: "Example Shuttle Desk", bucket_set: "pep", bucket: "over_30", amount: 1934.97, source: "loaded" },
+      { hotel: "MSPAM", as_of: "2026-12-07", section: "invoices", account_code: "EX-AR-100", company_label: "Example City Ledger North", bucket_set: "pep", bucket: "total", amount: 5934.97, source: "loaded" }
+    ],
+    agingSummaries: [
+      { hotel: "MSPAM", as_of: "2026-12-07", bucket_set: "pep", bucket: "total", amount: 7016.10, source: "loaded" }
+    ]
+  }, "2026-12-08T18:00:00.000Z");
+  const liveRows = ar.accountBuckets(live, "MSPAM", "aging", "pep").concat(ar.accountBuckets(live, "MSPAM", "invoices", "pep"));
+  assert.equal(ar.bucketAmount(liveRows, "current"), 5081.13);
+  assert.equal(ar.bucketAmount(liveRows, "over_30"), 1934.97);
+  assert.equal(Math.round((5081.13 + 1934.97) * 100) / 100, 7016.10);
+  const liveHtml = ar.overviewHtml(live, corp, { lang: "en" });
+  assert.match(liveHtml, /<b>Current<\/b><span>\$5,081\.13<\/span>/);
+  assert.match(liveHtml, /<b>Over 30<\/b><span>\$1,934\.97<\/span>/);
+  assert.match(liveHtml, /Invoices \$5,934\.97/);
+  assert.equal((liveHtml.match(/<b>Current<\/b>/g) || []).length, 1);
+  assert.equal(liveHtml.includes("$11,869.94"), false);
+  const liveWe = ar.invoiceHtml(live, gmwe, { hotel: "MSPWE", lang: "en" });
+  assert.match(liveWe, /No aging summary on this feed/);
+  assert.equal(liveWe.includes("7,016.10"), false);
+  assert.equal(liveWe.includes("Invoices $"), false);
+  assert.equal(liveWe.includes("5,934.97"), false);
+});
+
 test("the migration is insert-only and the example loader is not live data", () => {
   const root = path.join(__dirname, "..");
   const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261117_accounts_receivable.sql"), "utf8");
