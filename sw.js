@@ -81,6 +81,7 @@ var STATIC = [
   "./revenue-capture.js",
   "./greetings.js",
   "./room-pm.js",
+  "./pm-assets.js",
   "./tools/he-labor.js",
   "./daily-labor.js",
   "./role-screen.js",
