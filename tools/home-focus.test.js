@@ -491,3 +491,181 @@ test("GM and AGM Today row keeps booked today and leaves same-day bookings off",
   assert.doesNotMatch(focus, /room night/i);
   assert.doesNotMatch(focus, /hotelkey_live_reservation_activity/);
 });
+
+test("live sales-lead KPIs use stored counts, and a click opens the leads list", () => {
+  const sl = require("../sales-leads.js");
+  const demo = sl.buildDemo("2026-12-01T16:00:00.000Z");
+  assert.equal(demo.leads.length, 5);
+  const kept = home.liveLeadState(demo, true);
+  assert.equal(kept.origin, "example");
+  assert.equal(home.leadDisplay(kept, sl.HOTELS).total, 5);
+
+  const discarded = home.liveLeadState(demo, false);
+  assert.equal(discarded.origin, "empty");
+  assert.deepEqual(discarded.leads, []);
+  const none = home.leadDisplay(discarded, sl.HOTELS);
+  assert.equal(none.total, 0);
+  assert.equal(none.avgHours, null);
+  sl.HOTELS.forEach((code) => {
+    assert.equal(none.byHotel[code].leads, 0);
+    assert.equal(none.byHotel[code].hours, null);
+  });
+
+  const stored = {
+    origin: "supabase",
+    leads: [],
+    rollup: sl.HOTELS.map((hotel) => ({ hotel, total: 0, responded: 0, awaiting: 0, avgHours: null }))
+  };
+  const live = home.leadDisplay(home.liveLeadState(stored, false), sl.HOTELS);
+  assert.equal(live.total, 0);
+  assert.equal(live.avgHours, null);
+  assert.equal(home.leadDisplay({ origin: "loading", leads: [] }, sl.HOTELS), null);
+  assert.equal(home.leadDisplay({ origin: "error", leads: [] }, sl.HOTELS), null);
+
+  const answered = home.leadDisplay({
+    origin: "supabase",
+    leads: [],
+    rollup: [
+      { hotel: "MSPWE", total: 1, responded: 1, awaiting: 0, avgHours: 4 },
+      { hotel: "MSPAM", total: 0, responded: 0, awaiting: 0, avgHours: null },
+      { hotel: "MSPMS", total: 0, responded: 0, awaiting: 0, avgHours: null }
+    ]
+  }, sl.HOTELS);
+  assert.equal(answered.total, 1);
+  assert.equal(answered.byHotel.MSPWE.hours, 4);
+  assert.equal(answered.byHotel.MSPAM.leads, 0);
+  assert.equal(answered.byHotel.MSPAM.hours, null);
+  const waiting = home.leadDisplay({
+    origin: "supabase",
+    leads: [],
+    rollup: [{ hotel: "MSPWE", total: 1, responded: 0, awaiting: 1, avgHours: null }]
+  }, ["MSPWE"]);
+  assert.equal(waiting.total, 1);
+  assert.equal(waiting.avgHours, null);
+  assert.equal(waiting.byHotel.MSPWE.hours, null);
+  assert.deepEqual(home.dataCards({ leads: "1", avgHours: waiting.avgHours }).map((card) => card.id), ["leads"]);
+
+  const zero = home.dataCards({ leads: String(live.total), avgHours: live.avgHours });
+  assert.deepEqual(zero.map((card) => card.id), ["leads"]);
+  assert.equal(zero[0].value, "0");
+  assert.equal(zero[0].en, "Sales leads");
+  assert.equal(zero[0].es, "Prospectos");
+  assert.equal(zero[0].go, "sleads");
+  const withTime = home.dataCards({ leads: "1", avgHours: sl.formatHours(answered.avgHours) });
+  const response = withTime.find((card) => card.id === "response");
+  assert.equal(response.value, "4");
+  assert.equal(response.en, "Avg response hrs");
+  assert.equal(response.es, "Horas de respuesta");
+  assert.equal(response.go, "sleads");
+
+  const allow = (tab) => tab === "sleads";
+  const deny = () => false;
+  const stat = home.statCardHtml(zero[0], allow);
+  assert.match(stat, /data-kpi="leads"/);
+  assert.match(stat, /hhqOpenLeads\(\{tab:'sleads'\}\)/);
+  assert.match(stat, /aria-label="Sales leads"/);
+  assert.match(stat, />0<\/b><span>Sales leads<\/span>/);
+  assert.equal(home.statCardHtml(zero[0], deny).includes("button"), false);
+  const time = home.statCardHtml(response, allow);
+  assert.match(time, /hhqOpenLeads\(\{tab:'sleads'\}\)/);
+  assert.match(time, /aria-label="Avg response hrs"/);
+  assert.match(time, />4<\/b><span>Avg response hrs<\/span>/);
+
+  const cols = home.compareColumns(sl.HOTELS.map((code) => ({
+    code,
+    leads: "0",
+    hours: null
+  })));
+  assert.deepEqual(cols.map((col) => col.id), ["leads"]);
+  assert.equal(cols[0].en, "Leads");
+  assert.equal(cols[0].es, "Prospectos");
+  const cell = home.compareCellHtml({ code: "MSPWE", leads: "0" }, { id: "leads" }, allow);
+  assert.match(cell, /hhqOpenLeads\(\{tab:'sleads',hotel:'MSPWE'\}\)/);
+  assert.match(cell, />0</);
+  assert.match(cell, /aria-label="Sales leads"/);
+  const hourCell = home.compareCellHtml({ code: "MSPAM", hours: "4" }, { id: "hours" }, allow);
+  assert.match(hourCell, /hhqOpenLeads\(\{tab:'sleads',hotel:'MSPAM'\}\)/);
+  assert.match(hourCell, /aria-label="Avg response hrs"/);
+  assert.equal(home.compareCellHtml({ code: "MSPWE", leads: "0" }, { id: "leads" }, deny).includes("button"), false);
+
+  global.LANG = "es";
+  try {
+    const esStat = home.statCardHtml(zero[0], allow);
+    assert.match(esStat, /aria-label="Prospectos"/);
+    assert.match(esStat, />0<\/b><span>Prospectos<\/span>/);
+    const esTime = home.statCardHtml(response, allow);
+    assert.match(esTime, /aria-label="Horas de respuesta"/);
+    assert.match(esTime, />4<\/b><span>Horas de respuesta<\/span>/);
+    const esCell = home.compareCellHtml({ code: "MSPMS", leads: "0" }, { id: "leads" }, allow);
+    assert.match(esCell, /aria-label="Prospectos"/);
+    assert.match(esCell, /hhqOpenLeads\(\{tab:'sleads',hotel:'MSPMS'\}\)/);
+  } finally {
+    delete global.LANG;
+  }
+
+  const calls = [];
+  const state = { hotel: "MSPWE", tab: "home" };
+  const opened = home.openLeads({}, {
+    access: { tiles: ["sleads"], signed: true },
+    state,
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(opened.ok, true);
+  assert.equal(state.hotel, "MSPWE");
+  assert.deepEqual(calls, ["sleads"]);
+  const drilled = home.openLeads({ hotel: "MSPAM" }, {
+    access: { tiles: ["sleads"], signed: true },
+    state,
+    go: (tab) => calls.push(tab),
+    canHotel: (code) => code === "MSPAM"
+  });
+  assert.equal(drilled.ok, true);
+  assert.equal(state.hotel, "MSPAM");
+  assert.equal(state.hhqDrill, undefined);
+  assert.deepEqual(calls, ["sleads", "sleads"]);
+  global.authRole = () => "Above Property";
+  global.meUser = () => ({ hotel: null, role: "Above Property" });
+  const corp = { hotel: "MSPWE", tab: "home" };
+  const switched = home.openLeads({ hotel: "MSPMS" }, {
+    access: { role: "GM", tiles: ["sleads"], signed: true },
+    state: corp,
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(switched.ok, true);
+  assert.equal(corp.hotel, "MSPMS");
+  global.authRole = () => "GM";
+  global.meUser = () => ({ hotel: "MSPWE", role: "GM" });
+  const own = { hotel: "MSPWE", tab: "home" };
+  const stayed = home.openLeads({ hotel: "MSPAM" }, {
+    access: { role: "GM", tiles: ["sleads"], signed: true },
+    state: own,
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(stayed.ok, true);
+  assert.equal(own.hotel, "MSPWE");
+  delete global.authRole;
+  delete global.meUser;
+  const desk = home.openLeads({}, {
+    access: { tiles: ["slead"], signed: true },
+    state: { hotel: "MSPWE", tab: "home" },
+    go: (tab) => calls.push(tab)
+  });
+  assert.equal(desk.ok, false);
+  assert.deepEqual(calls, ["sleads", "sleads", "sleads", "sleads"]);
+
+  const src = fs.readFileSync(path.join(__dirname, "../home-focus.js"), "utf8");
+  const demoFn = src.slice(src.indexOf("function demoLeadsNow"), src.indexOf("function leadBundle"));
+  assert.match(demoFn, /if \(liveApp\(\)\) return false/);
+  const body = src.slice(src.indexOf("function leadBundle"), src.indexOf("function hotelFacts"));
+  const liveFrom = body.indexOf("currentState");
+  assert.ok(liveFrom > 0);
+  assert.match(body.slice(0, liveFrom), /demoLeadsNow\(\)/);
+  assert.match(body.slice(0, liveFrom), /buildDemo/);
+  assert.doesNotMatch(body.slice(liveFrom), /buildDemo/);
+  assert.match(body, /liveLeadState\(/);
+  const facts = src.slice(src.indexOf("function hotelFacts"), src.indexOf("function dataBoardHtml"));
+  assert.doesNotMatch(facts, /buildDemo/);
+  assert.match(facts, /leadDisplay\(leadBundle\(\)/);
+  const palette = fs.readFileSync(path.join(__dirname, "../decision-charts.js"), "utf8");
+  assert.match(palette, /\.hhq-kpis button\.hhq-kpi-go/);
+});

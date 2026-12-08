@@ -270,7 +270,9 @@
     if (cards.length && cards[cards.length - 1].id === "ooo") cards[cards.length - 1].go = "rooms";
     add("score", input.score, "Guest score", "Calificación", input.scoreHint);
     add("leads", input.leads, "Sales leads", "Prospectos", input.leadsHint);
+    if (cards.length && cards[cards.length - 1].id === "leads") cards[cards.length - 1].go = "sleads";
     add("response", input.avgHours, "Avg response hrs", "Horas de respuesta", input.responseHint);
+    if (cards.length && cards[cards.length - 1].id === "response") cards[cards.length - 1].go = "sleads";
     return cards;
   }
   function compareColumns(rows) {
@@ -501,8 +503,50 @@
     if (opts.hotel && /^[A-Z0-9]+$/.test(String(opts.hotel))) parts.push("hotel:'" + opts.hotel + "'");
     return "hhqOpenRooms({" + parts.join(",") + "})";
   }
+  function leadsOnclick(opts) {
+    opts = opts || {};
+    var parts = ["tab:'sleads'"];
+    if (opts.hotel && /^[A-Z0-9]+$/.test(String(opts.hotel))) parts.push("hotel:'" + opts.hotel + "'");
+    return "hhqOpenLeads({" + parts.join(",") + "})";
+  }
+  function signedRole(access) {
+    try {
+      if (typeof authRole === "function") {
+        var signed = authRole();
+        if (signed) return signed;
+      }
+    } catch (e) {}
+    return (access && access.role) || "";
+  }
+  function openLeads(opts, env) {
+    opts = opts || {};
+    env = env || {};
+    var tab = "sleads";
+    var access = env.access || accessNow();
+    if (access.signed === false || !canOpenTab(tab, access)) return { ok: false, tab: tab };
+    var state = env.state || (typeof S !== "undefined" ? S : {});
+    var hotel = opts.hotel;
+    var hotelAccess = access;
+    if (!env.canHotel) {
+      var who = signedRole(access);
+      if (who) hotelAccess = { role: who, nav: access.nav, tiles: access.tiles, reports: access.reports, signed: access.signed };
+    }
+    var allowedHotel = hotel && (env.canHotel ? env.canHotel(hotel) : canUseHotel(hotel, hotelAccess));
+    if (allowedHotel) {
+      state.hotel = hotel;
+      if (env.setSite) env.setSite(hotel);
+      else {
+        try { if (typeof sset === "function" && typeof LAST_SITE !== "undefined") sset(LAST_SITE, hotel); } catch (e) {}
+      }
+    }
+    try { if (!env.state && typeof save === "function") save(); } catch (e2) {}
+    if (env.go) env.go(tab);
+    else if (typeof go === "function") go(tab);
+    return { ok: true, tab: tab, hotel: state.hotel };
+  }
   function kpiClick(go, opts) {
     if (go === "rooms") return roomsOnclick(opts || {});
+    if (go === "sleads") return leadsOnclick(opts || {});
     return issuesOnclick({ tab: go, hotel: opts && opts.hotel });
   }
   function openRooms(opts, env) {
@@ -571,7 +615,44 @@
     if (col.id === "ooo" && allow("rooms") && row.code) {
       return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + roomsOnclick({ hotel: row.code }) + "\" aria-label=\"" + esc(L("Out of order", "Fuera de servicio")) + "\">" + esc(text) + "</button></td>";
     }
+    if (col.id === "leads" && allow("sleads") && row.code) {
+      return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + leadsOnclick({ hotel: row.code }) + "\" aria-label=\"" + esc(L("Sales leads", "Prospectos")) + "\">" + esc(text) + "</button></td>";
+    }
+    if (col.id === "hours" && allow("sleads") && row.code) {
+      return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + leadsOnclick({ hotel: row.code }) + "\" aria-label=\"" + esc(L("Avg response hrs", "Horas de respuesta")) + "\">" + esc(text) + "</button></td>";
+    }
     return "<td>" + esc(text) + "</td>";
+  }
+  function liveLeadState(state, demo) {
+    if (demo) return state && state.origin === "example" ? state : null;
+    if (!state || state.origin === "example") return { origin: "empty", leads: [], rollup: [] };
+    return state;
+  }
+  function leadDisplay(state, hotels) {
+    hotels = hotels || [];
+    if (!state || state.origin === "loading" || state.origin === "error") return null;
+    if (state.origin !== "supabase" && state.origin !== "example" && state.origin !== "empty") return null;
+    var apiLeads = root.SalesLeads;
+    if (!apiLeads || (!apiLeads.rollupRows && !apiLeads.rollup)) return null;
+    var rows = apiLeads.rollupRows ? apiLeads.rollupRows(state, hotels) : apiLeads.rollup(state.leads || [], hotels);
+    if (!rows) return null;
+    var total = 0;
+    var hourNums = [];
+    var byHotel = {};
+    rows.forEach(function (row) {
+      if (!row) return;
+      var n = Number(row.total);
+      if (!isFinite(n) || n < 0) n = 0;
+      total += n;
+      var hours = row.avgHours == null || row.avgHours === "" || !isFinite(Number(row.avgHours)) ? null : Number(row.avgHours);
+      if (hours != null) hourNums.push(hours);
+      byHotel[row.hotel] = { leads: n, hours: hours };
+    });
+    return {
+      total: total,
+      avgHours: hourNums.length ? hourNums.reduce(function (sum, n) { return sum + n; }, 0) / hourNums.length : null,
+      byHotel: byHotel
+    };
   }
   function hotelRowHtml(row, opts) {
     opts = opts || {};
@@ -625,6 +706,10 @@
     issuesOnclick: issuesOnclick,
     openRooms: openRooms,
     roomsOnclick: roomsOnclick,
+    openLeads: openLeads,
+    leadsOnclick: leadsOnclick,
+    liveLeadState: liveLeadState,
+    leadDisplay: leadDisplay,
     countOutOfOrder: countOutOfOrder,
     outOfOrderText: outOfOrderText,
     formatAdr: formatAdr,
@@ -638,6 +723,7 @@
   root.HHQHome = api;
   root.hhqOpenIssues = function (opts, env) { return openIssues(opts, env); };
   root.hhqOpenRooms = function (opts, env) { return openRooms(opts, env); };
+  root.hhqOpenLeads = function (opts, env) { return openLeads(opts, env); };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined" || typeof V === "undefined") return;
 
@@ -954,14 +1040,36 @@
       return scoreMemo.data;
     } catch (e) { return null; }
   }
-  function leadBundle() {
-    var day = new Date().toISOString().slice(0, 10);
-    if (leadMemo && leadMemo.day === day) return leadMemo.data;
-    if (!root.SalesLeads || !SalesLeads.buildDemo || !SalesLeads.rollup) return null;
+  function demoLeadsNow() {
+    if (liveApp()) return false;
     try {
-      leadMemo = { day: day, data: SalesLeads.buildDemo(day) };
-      return leadMemo.data;
-    } catch (e2) { return null; }
+      if (root.FeedFreshness && typeof FeedFreshness.demoNow === "function") return !!FeedFreshness.demoNow();
+    } catch (e) {}
+    try {
+      if (typeof useRemote === "function" && useRemote()) return false;
+    } catch (e2) {}
+    try {
+      if (root.HOTELHQ_CONFIG && String(root.HOTELHQ_CONFIG.mode) === "live") return false;
+    } catch (e3) {}
+    try {
+      if (typeof authMode !== "undefined" && authMode === "live") return false;
+    } catch (e4) {}
+    return true;
+  }
+  function leadBundle() {
+    if (demoLeadsNow()) {
+      var day = new Date().toISOString().slice(0, 10);
+      if (leadMemo && leadMemo.day === day && leadMemo.origin === "example") return leadMemo.data;
+      if (!root.SalesLeads || !SalesLeads.buildDemo) return null;
+      try {
+        var demo = SalesLeads.buildDemo(day);
+        leadMemo = { day: day, origin: "example", data: demo };
+        return demo;
+      } catch (e5) { return null; }
+    }
+    leadMemo = null;
+    if (!root.SalesLeads || !SalesLeads.currentState) return liveLeadState(null, false);
+    try { return liveLeadState(SalesLeads.currentState(), false); } catch (e6) { return { origin: "error", leads: [], rollup: null }; }
   }
   function hotelFacts(code) {
     var bag = (typeof S !== "undefined" && S.h) ? (S.h[code] || {}) : {};
@@ -1012,26 +1120,12 @@
     }
     var leads = null;
     var hours = null;
-    if (featureOn(code, "sales_leads") && !liveApp()) {
-      var leadsData = leadBundle();
-      if (leadsData) {
-        var rolled = SalesLeads.rollup(leadsData.leads, [code]);
-        var row = rolled && rolled[0];
-        if (row) {
-          leads = row.total;
-          hours = row.avgHours;
-        }
-      }
-    } else if (featureOn(code, "sales_leads") && root.SalesLeads && SalesLeads.currentState && SalesLeads.rollup) {
-      var stored = null;
-      try { stored = SalesLeads.currentState(); } catch (eLead) { stored = null; }
-      if (stored && stored.origin === "supabase") {
-        var liveRolled = SalesLeads.rollup(stored.leads, [code]);
-        var liveRow = liveRolled && liveRolled[0];
-        if (liveRow) {
-          leads = liveRow.total;
-          hours = liveRow.avgHours;
-        }
+    if (featureOn(code, "sales_leads")) {
+      var shown = leadDisplay(leadBundle(), [code]);
+      var mine = shown && shown.byHotel && shown.byHotel[code];
+      if (mine) {
+        leads = mine.leads;
+        hours = mine.hours;
       }
     }
     if (F && F.isStaleFor && F.isStaleFor("guest_survey", code)) score = null;
@@ -1649,7 +1743,8 @@
     ".hhq-kpis div,.hhq-kpis button.hhq-kpi-go{overflow:visible}",
     ".hhq-kpis span{display:block;font-size:12px;color:#55606f;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}",
     ".hhq-kpis small{display:block;margin-top:2px;color:#55606f;font-size:11px;line-height:1.3;font-weight:700}",
-    ".hhq-kpis button.hhq-kpi-go,.hhq-cmp-go,.hhq-hotel-issues,.hhq-hotel-main{border:0;font:inherit;color:inherit;cursor:pointer;background:transparent}",
+    ".hhq-kpis button.hhq-kpi-go,.hhq-cmp-go,.hhq-hotel-issues,.hhq-hotel-main{border:0;font:inherit;color:inherit;cursor:pointer}",
+    ".hhq-cmp-go,.hhq-hotel-issues,.hhq-hotel-main{background:transparent}",
     ".hhq-kpis button.hhq-kpi-go{width:100%}",
     ".hhq-kpis button.hhq-kpi-go:focus-visible,.hhq-cmp-go:focus-visible,.hhq-hotel-issues:focus-visible,.hhq-hotel-main:focus-visible{outline:2px solid #14365d;outline-offset:2px}",
     ".hhq-cmp-go{min-height:44px;padding:0 4px;font-weight:700;text-decoration:underline}",
