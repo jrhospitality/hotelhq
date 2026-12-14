@@ -2,7 +2,8 @@
    shared picker used on inspections). Uploads go to the private
    portal-photos bucket as <hotel>/<entity>/<id>/<file> and are recorded
    in the photos table so the PHOTO_REQUIRED database gate can pass.
-   The gate itself is not changed. */
+   GM and Above Property may close a work order with no after photo.
+   A view-as preview uses the previewed role. Other completions stay gated. */
 (function (root) {
   "use strict";
 
@@ -23,6 +24,14 @@
   var loadedHotel = "";
   var loading = null;
   var forceMobile = null;
+  var actorOverride = null;
+  var ROLE_ALIAS = {
+    "JR Corporate": "Above Property",
+    corporate: "Above Property",
+    above_property: "Above Property",
+    gm: "GM",
+    GM: "GM"
+  };
 
   function tx(en, es) {
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
@@ -77,6 +86,39 @@
 
   function hotelId() {
     return (typeof S !== "undefined" && S && S.hotel) ? S.hotel : "";
+  }
+
+  function roleKey(role) {
+    var key = role == null ? "" : String(role).replace(/^\s+|\s+$/g, "");
+    if (root.HHQ && root.HHQ.norm) {
+      try {
+        var named = root.HHQ.norm(key);
+        if (named) key = named;
+      } catch (e) {}
+    }
+    return ROLE_ALIAS[key] || key;
+  }
+
+  function actingRole() {
+    if (actorOverride != null) return roleKey(actorOverride);
+    try {
+      if (root.HHQPreview && typeof root.HHQPreview.active === "function" && root.HHQPreview.active()) {
+        var sub = root.HHQPreview.subject && root.HHQPreview.subject();
+        if (sub && sub.role) return roleKey(sub.role);
+      }
+    } catch (e) {}
+    try {
+      if (typeof authRole === "function") {
+        var live = authRole();
+        if (live) return roleKey(live);
+      }
+    } catch (e2) {}
+    return "";
+  }
+
+  function photoCloseExempt(role) {
+    var key = role == null ? actingRole() : roleKey(role);
+    return key === "GM" || key === "Above Property";
   }
 
   function remote() {
@@ -395,28 +437,32 @@
     var entityId = opts.entityId;
     var step = opts.step || "after";
     var k = keyOf(entity, entityId, step);
-    var need = minRequired(entity, step) > 0 || !!opts.required;
+    var hotelNeeds = minRequired(entity, step) > 0 || !!opts.required;
+    var optional = !!opts.optional;
+    var need = hotelNeeds && !optional;
     var have = thumbsOf(entity, entityId, step);
     var err = errors[k];
     var want = needed[k];
     var inputId = "hhq-ph-" + String(entity || "").replace(/[^A-Za-z0-9_-]/g, "") + "-" + String(entityId || "").replace(/[^A-Za-z0-9_-]/g, "") + "-" + String(step || "").replace(/[^A-Za-z0-9_-]/g, "");
     var label = have.length ? tx("Change photo", "Cambiar foto") : tx("Add photo", "Agregar foto");
+    if (optional && !have.length) label = tx("Photo (optional)", "Foto (opcional)");
     var hint = isMobile()
       ? tx("Take a photo or choose one", "Toma una foto o elige una")
       : tx("Choose a photo", "Elige una foto");
     if (need) hint = tx("Photo required", "Foto requerida") + " · " + hint;
+    else if (optional && have.length) hint = tx("Photo (optional)", "Foto (opcional)") + " · " + hint;
     var thumbs = have.map(function (src) {
       return '<img class="prev hhq-photo-thumb" alt="" src="' + esc(src) + '">';
     }).join("");
     var errHtml = "";
     if (err && (want || err.code !== "wo_after" && err.code !== "pm_after" && err.code !== "missing")) {
       errHtml = '<p class="bad hhq-photo-err">' + esc(err.text) + "</p>";
-    } else if (want && !have.length) {
+    } else if (want && !have.length && !optional) {
       errHtml = '<p class="bad hhq-photo-err">' + esc((err && err.text) || errorText(entity === "pm_task" ? "pm_after" : entity === "work_order" ? "wo_after" : "missing")) + "</p>";
     }
     var room = opts.room != null ? String(opts.room) : "";
     var dept = opts.department || DEPT[entity] || "";
-    return '<div class="hhq-photo-proof" data-entity="' + esc(entity) + '" data-entity-id="' + esc(entityId) + '" data-step="' + esc(step) + '" data-room="' + esc(room) + '" data-dept="' + esc(dept) + '">' +
+    return '<div class="hhq-photo-proof"' + (optional ? ' data-optional="1"' : "") + ' data-entity="' + esc(entity) + '" data-entity-id="' + esc(entityId) + '" data-step="' + esc(step) + '" data-room="' + esc(room) + '" data-dept="' + esc(dept) + '">' +
       thumbs +
       errHtml +
       '<label class="photo-pick" for="' + esc(inputId) + '"><span class="pp-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="pp-tx"><b>' + esc(label) + "</b><small>" + esc(hint) + "</small></span>" +
@@ -425,13 +471,16 @@
 
   function woAfterHtml(w) {
     if (!w) return "";
+    var hotelNeeds = minRequired("work_order", "after") > 0;
+    var exempt = hotelNeeds && photoCloseExempt();
     return slotHtml({
       entity: "work_order",
       entityId: w.sb_id || w.id,
       step: "after",
       room: w.room,
       department: "maintenance",
-      required: minRequired("work_order", "after") > 0
+      required: hotelNeeds && !exempt,
+      optional: exempt
     });
   }
 
@@ -449,6 +498,7 @@
 
   function canCloseWorkOrder(w) {
     if (!w) return false;
+    if (photoCloseExempt()) return true;
     return hasRequired("work_order", w.sb_id || w.id, "after");
   }
 
@@ -498,6 +548,7 @@
       "Add photo": "Agregar foto",
       "Change photo": "Cambiar foto",
       "Photo required": "Foto requerida",
+      "Photo (optional)": "Foto (opcional)",
       "Take a photo or choose one": "Toma una foto o elige una",
       "Choose a photo": "Elige una foto",
       "Add an after photo to close this work order": "Agrega una foto de después para cerrar esta orden",
@@ -520,6 +571,10 @@
     requirement: requirement,
     minRequired: minRequired,
     hasRequired: hasRequired,
+    roleKey: roleKey,
+    actingRole: actingRole,
+    photoCloseExempt: photoCloseExempt,
+    setActorRole: function (role) { actorOverride = role == null ? null : String(role); },
     countHave: countHave,
     errorText: errorText,
     classifyError: classifyError,
@@ -549,6 +604,7 @@
       loadedHotel = "";
       loading = null;
       forceMobile = null;
+      actorOverride = null;
     },
     _state: function () {
       return { reqs: reqs, photos: photos, previews: previews, errors: errors, needed: needed };

@@ -207,4 +207,131 @@ test("the photo gate is not weakened in the client", () => {
   // Optional before photos do not satisfy the after gate.
   p.setPhotos([{ entity_type: "work_order", entity_id: "1", step: "before", url: "x" }]);
   assert.equal(p.hasRequired("work_order", "1", "after", "MSPWE"), false);
+  p.setActorRole("Maintenance");
+  assert.equal(p.canCloseWorkOrder({ id: "1", sb_id: "1" }), false);
+});
+
+test("GM and Above Property can close a work order without a photo", () => {
+  const p = fresh();
+  p.setRequirements([{ entity_type: "work_order", step: "after", mode: "required", min_photos: 1, active: true, hotel_id: "MSPWE" }]);
+  global.S = { hotel: "MSPWE" };
+  const wo = { id: 7, sb_id: 7, room: "204" };
+  const exempt = {
+    GM: true,
+    gm: true,
+    "Above Property": true,
+    "JR Corporate": true,
+    above_property: true,
+    corporate: true,
+    AGM: false,
+    agm: false,
+    Maintenance: false,
+    maintenance: false,
+    "Front Desk": false,
+    front_desk: false,
+    Housekeeping: false,
+    Housekeeper: false,
+    "House Person": false
+  };
+  Object.keys(exempt).forEach((role) => {
+    p.setActorRole(role);
+    assert.equal(p.photoCloseExempt(), exempt[role], role);
+    assert.equal(p.canCloseWorkOrder(wo), exempt[role], role);
+  });
+  p.setActorRole("GM");
+  const gm = p.woAfterHtml(wo);
+  assert.match(gm, /Photo \(optional\)/);
+  assert.match(gm, /data-optional="1"/);
+  assert.match(gm, /class="photo-pick"/);
+  assert.doesNotMatch(gm, /Photo required/);
+  assert.doesNotMatch(gm, /Add an after photo to close this work order/);
+  p.setActorRole("Above Property");
+  assert.match(p.woAfterHtml(wo), /Photo \(optional\)/);
+  p.setActorRole("Maintenance");
+  const mt = p.woAfterHtml(wo);
+  assert.match(mt, /Photo required/);
+  assert.doesNotMatch(mt, /Photo \(optional\)/);
+  assert.doesNotMatch(mt, /data-optional="1"/);
+  p.setMobile(true);
+  assert.match(p.woAfterHtml(wo), /Photo required/);
+  assert.match(p.woAfterHtml(wo), /Take a photo or choose one/);
+  global.LANG = "es";
+  p.setActorRole("GM");
+  assert.match(p.woAfterHtml(wo), /Foto \(opcional\)/);
+  assert.doesNotMatch(p.woAfterHtml(wo), /Foto requerida/);
+  p.setActorRole("Front Desk");
+  assert.match(p.woAfterHtml(wo), /Foto requerida/);
+  assert.doesNotMatch(p.woAfterHtml(wo), /Foto \(opcional\)/);
+  p.setPhotos([{ id: 2, entity_type: "work_order", entity_id: "7", step: "after", url: "https://example/after" }]);
+  p.setActorRole("Maintenance");
+  assert.equal(p.canCloseWorkOrder(wo), true);
+  delete global.LANG;
+  p.setActorRole("GM");
+  const task = { id: "t1", sb_id: "t1", room: "331" };
+  assert.equal(p.canCompletePm(task), false);
+  assert.match(p.pmAfterHtml(task), /Photo required/);
+  assert.doesNotMatch(p.pmAfterHtml(task), /data-optional="1"/);
+  delete global.S;
+});
+
+test("a view-as preview follows the previewed role", () => {
+  delete global.LANG;
+  const p = fresh();
+  p.setRequirements([{ entity_type: "work_order", step: "after", mode: "required", min_photos: 1, active: true, hotel_id: "MSPWE" }]);
+  global.S = { hotel: "MSPWE", role: "GM" };
+  const wo = { id: 3, sb_id: 3, room: "118" };
+  const preview = {
+    on: true,
+    role: "Maintenance"
+  };
+  global.authRole = () => "Above Property";
+  global.HHQPreview = {
+    active: () => preview.on,
+    subject: () => ({ role: preview.role, id: "view-as" })
+  };
+  assert.equal(p.actingRole(), "Maintenance");
+  assert.equal(p.canCloseWorkOrder(wo), false);
+  assert.match(p.woAfterHtml(wo), /Photo required/);
+  preview.role = "GM";
+  assert.equal(p.canCloseWorkOrder(wo), true);
+  assert.match(p.woAfterHtml(wo), /Photo \(optional\)/);
+  preview.role = "AGM";
+  assert.equal(p.canCloseWorkOrder(wo), false);
+  preview.on = false;
+  assert.equal(p.actingRole(), "Above Property");
+  assert.equal(p.canCloseWorkOrder(wo), true);
+  global.authRole = () => "AGM";
+  assert.equal(p.canCloseWorkOrder(wo), false);
+  assert.match(p.woAfterHtml(wo), /Photo required/);
+  global.authRole = () => "GM";
+  assert.equal(p.canCloseWorkOrder(wo), true);
+  delete global.authRole;
+  delete global.HHQPreview;
+  delete global.S;
+});
+
+test("the database gate exempts gm and above_property and still checks everyone else", () => {
+  const sql = fs.readFileSync(path.join(root, "supabase/migrations/20261214_wo_close_photo_exempt_gm.sql"), "utf8");
+  assert.match(sql, /create or replace function private\.trg_photo_gate\(\)/i);
+  assert.match(sql, /private\.my_role\(\)/);
+  assert.match(sql, /role_name is distinct from 'gm'/);
+  assert.match(sql, /role_name is distinct from 'above_property'/);
+  assert.match(sql, /lower\(btrim\(coalesce\(new\.status, ''\)\)\) in \('closed', 'done', 'completed'\)/);
+  assert.match(sql, /require_photos\(new\.hotel_id, 'work_order', 'after', new\.id::text\)/);
+  assert.match(sql, /coalesce\(array_length\(new\.photo_paths, 1\), 0\) = 0/);
+  assert.match(sql, /when 'pm_tasks'/);
+  assert.match(sql, /when 'room_turns'/);
+  assert.match(sql, /when 'checklist_runs'/);
+  assert.match(sql, /when 'bar_cash_drops'/);
+  assert.match(sql, /when 'purchase_orders'/);
+  assert.match(sql, /when 'lost_found_items'/);
+  assert.match(sql, /when 'incident_reports'/);
+  assert.match(sql, /pm_task', 'after'/);
+  assert.doesNotMatch(sql, /drop table/i);
+  assert.doesNotMatch(sql, /delete from/i);
+  assert.doesNotMatch(sql, /drop trigger/i);
+  assert.doesNotMatch(sql, /truncate/i);
+  assert.match(html, /\.photo-pick\{[^}]*min-height:48px/);
+  assert.match(html, /"Photo \(optional\)":"Foto \(opcional\)"/);
+  assert.match(html, /HHQPhotos\.canCloseWorkOrder\(w\)/);
 });
