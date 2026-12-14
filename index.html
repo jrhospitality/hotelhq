@@ -164,6 +164,7 @@ body.he-print .wk button{display:none}
 #welcome .wl-lang{position:absolute;right:0;top:-8px;min-width:44px;min-height:44px;border:1px solid #ffffff80;border-radius:999px;background:transparent;color:#fff;font-weight:700;cursor:pointer}
 @keyframes wlfade{from{opacity:0}to{opacity:1}}@media (prefers-reduced-motion:reduce){#welcome{animation:none}}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chip{min-height:44px;border-radius:20px;padding:6px 12px;background:#e6ebf2;color:#14365d;font-weight:600;border:1px solid #d5dbe6;font-size:13px}.chip.on{background:#14365d;color:#fff;border-color:#14365d}
+.wo-closed-when{color:#5c6570;font-size:13px;margin:4px 0}button.wo-photo-open{display:block;width:100%;max-width:100%;padding:0;border:0;background:transparent;min-height:44px;cursor:pointer}button.wo-photo-open img{width:100%;max-height:240px;object-fit:cover}.wo-nophoto{color:#5c6570;font-weight:650;margin:6px 0}
 .cx{border-left:4px solid #f9c74f}.cx .cm{margin:6px 0;line-height:1.4}.cx small{color:#556}
 .cxtags{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.cxtag{display:flex;align-items:center;gap:6px;background:#f4f7fb;border-radius:999px;padding:3px 10px 3px 4px;font-size:13px;font-weight:600}
 .brsrc{font-size:11px;color:#667;margin-top:6px}
@@ -852,6 +853,7 @@ async function applySessionProfile(){
 async function signPaths(list){
   if(!useRemote())return;
   for(const w of list||[]){
+    if(w.photo)continue;
     const path=(w.photo_paths||[])[0];if(!path)continue;
     try{
       const signed=await sb.storage.from("work-order-photos").createSignedUrl(path,3600);
@@ -892,8 +894,7 @@ async function hydrate(){
     const wos=await dbSelect("work_orders",{eq:{hotel_id:h},order:"id"});
     d._liveWo=1;
     if(wos.length){
-      d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[]},ftPick(w)));
-      await signPaths(d.wo);
+      d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[],createdAt:w.created_at||"",updatedAt:w.updated_at||"",closedAt:w.closed_at||"",closedBy:w.closed_by_name||""},ftPick(w)));
     }else if(!exampleMode())d.wo=[];
     if(window.HHQPhotos&&HHQPhotos.loadForHotel)await HHQPhotos.loadForHotel(h);
     const ins=await dbSelect("inspections",{eq:{hotel_id:h}});
@@ -1697,8 +1698,21 @@ const banner=(window.HHQPreview&&HHQPreview.active())?"":(leader()&&r!="GM"?`<di
 rooms(){return roomBoardPage()},insp(){const d=D(),tp=S.tpl||"Guestroom";return `<h2>Inspections</h2>${readyInspectCard()}<div class="card"><h3>New inspection</h3><select style="width:100%" onchange="S.tpl=this.value;render()">${Object.keys(TPL).map(k=>`<option ${k==tp?'selected':''}>${k}</option>`).join("")}</select><div class="row"><input id="ir" placeholder="Room / Area"><input id="is" placeholder="Score % (auto)" inputmode="numeric"></div>
 ${TPL[tp].map(x=>`<label class="li"><input type="checkbox" class="ic" data-i="${escH(enOf(x))}">${escH(bi(x))} (${t("pass")})</label>`).join("")}<textarea id="in" style="width:100%" placeholder="Notes"></textarea><button class="btn" style="width:100%" onclick="addI()">Save inspection</button></div>
 <div class="card"><h3>Recent</h3>${d.insp.map((x,i)=>`<div class="li" style="flex-wrap:wrap"><div style="flex:1;min-width:0"><b>${x.room}</b> ${x.score}% · ${x.by} · ${x.date}<br>${noteHtml("insp"+i,x,x.notes)}</div></div>`).join("")}</div>`},
-wo(){const d=D(),all=d.wo||[],openOnly=S.wof==="open",rows=all.map((w,i)=>({w,i})).filter(x=>!openOnly||(typeof woOpen==="function"?woOpen(x.w):x.w.s!=="Done"&&x.w.s!=="Duplicate"&&x.w.s!=="Rejected"));const filt=`<div class="chips" role="group" aria-label="Work order status"><button type="button" class="chip ${openOnly?"on":""}" aria-pressed="${openOnly}" onclick="S.wof='open';save();render()">Open</button><button type="button" class="chip ${openOnly?"":"on"}" aria-pressed="${!openOnly}" onclick="S.wof='all';save();render()">All</button></div>`;return `<h2>Work Orders</h2>${filt}<div class="card"><h3>New work order</h3><div class="row"><input id="wr" placeholder="Room/Area"><select id="wp"><option>Low</option><option>Med</option><option>High</option></select></div><input id="wt" style="width:100%" placeholder="Describe issue"><div class="row">${photoField()}</div>${photoPrev()}<button class="btn" style="width:100%" onclick="addW()">Submit</button></div>
-${rows.map(({w,i})=>`<div class="card"><b>#${w.id} · ${w.room}</b> <span class="pill ${w.p=='High'?'VD':w.p=='Med'?'OD':'VC'}">${w.p}</span><div>${noteHtml("wo"+w.id,w,w.t)}</div>${(w.comments||[]).map((c,j)=>`<div class="li" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><small>${escH(c.by||"")} · ${escH(c.at||"")}</small><br>${noteHtml("woc"+w.id+"_"+j,c,c.text||"")}</span></div>`).join("")}<div class="row"><input id="woc${i}" placeholder="Comment"><button type="button" class="btn" onclick="addWoComment(${i})">Add comment</button></div>${w.photo?`<img class="prev" src="${w.photo}">`:""}${(window.HHQPhotos&&HHQPhotos.woAfterHtml(w))||""}<select onchange="woSet(${i},this.value)">${["Open","In Progress","Done","Rejected"].concat(w.s==="Duplicate"?["Duplicate"]:[]).map(s=>`<option ${s==w.s?'selected':''}>${s}</option>`).join("")}</select></div>`).join("")||(openOnly?`<div class="card"><small>No open work orders.</small></div>`:"")}`},
+wo(){const d=D(),all=d.wo||[],mode=(S.wof==="open"||S.wof==="closed")?S.wof:"all",lang=LANG==="es"?"es":"en",lib=window.HHQWoClose;
+  const picked=lib?lib.visible(all,mode,S.woPage):{rows:all.map((w,i)=>({w,i})).filter(x=>mode!=="open"||(typeof woOpen==="function"?woOpen(x.w):x.w.s!=="Done"&&x.w.s!=="Duplicate"&&x.w.s!=="Rejected")),more:0};
+  const rows=picked.rows;
+  const chip=(id,en,es,click)=>`<button type="button" class="chip ${mode===id?"on":""}" aria-pressed="${mode===id}" onclick="${click}">${bx(en,es)}</button>`;
+  const filt=`<div class="chips" id="woFilt" role="group" aria-label="${escH(bx("Work order status","Estado de la orden"))}">${chip("open","Open","Abiertas","S.wof='open';S.woPage=50;save();render()")}${chip("closed","Closed","Cerradas","S.wof='closed';S.woPage=50;save();render()")}${chip("all","All","Todas","S.wof='all';S.woPage=50;save();render()")}</div>`;
+  const more=picked.more?`<button type="button" class="btn" style="width:100%;min-height:44px" onclick="S.woPage=${(Number(S.woPage)||50)+50};save();render()">${bx("Show more","Ver más")} (${picked.more})</button>`:"";
+  const empty=mode==="open"?`<div class="card"><small>${bx("No open work orders.","No hay órdenes abiertas.")}</small></div>`:mode==="closed"?`<div class="card"><small>${bx("No closed work orders.","No hay órdenes cerradas.")}</small></div>`:"";
+  const cards=rows.map(({w,i})=>{
+    const closedCard=typeof woOpen==="function"?!woOpen(w):(w.s==="Done"||w.s==="Duplicate"||w.s==="Rejected");
+    const when=closedCard&&lib?lib.closedLine(w,lang):"";
+    const mark=mode==="closed"&&lib?lib.marker(w,lang):"";
+    const photo=w.photo?`<button type="button" class="wo-photo-open" data-src="${escH(w.photo)}" onclick="HHQWoClose.openPhoto(this.getAttribute('data-src'))"><img class="prev" alt="" src="${escH(w.photo)}"></button>`:"";
+    return `<div class="card" data-wo="${escH(w.id)}"><b>#${escH(w.id)} · ${escH(w.room)}</b> <span class="pill ${w.p=='High'?'VD':w.p=='Med'?'OD':'VC'}">${escH(w.p)}</span>${w.ex?` <span class="pill OD">${bx("EXAMPLE","EJEMPLO")}</span>`:""}${mark?` ${mark}`:""}<div>${noteHtml("wo"+w.id,w,w.t)}</div>${when}${(w.comments||[]).map((c,j)=>`<div class="li" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><small>${escH(c.by||"")} · ${escH(c.at||"")}</small><br>${noteHtml("woc"+w.id+"_"+j,c,c.text||"")}</span></div>`).join("")}<div class="row"><input id="woc${i}" placeholder="Comment"><button type="button" class="btn" onclick="addWoComment(${i})">Add comment</button></div>${photo}${(window.HHQPhotos&&HHQPhotos.woAfterHtml(w))||""}<select onchange="woSet(${i},this.value)">${["Open","In Progress","Done","Rejected"].concat(w.s==="Duplicate"?["Duplicate"]:[]).map(s=>`<option ${s==w.s?'selected':''}>${s}</option>`).join("")}</select></div>`;
+  }).join("")||empty;
+  return `<h2>Work Orders</h2>${filt}<div class="card"><h3>New work order</h3><div class="row"><input id="wr" placeholder="Room/Area"><select id="wp"><option>Low</option><option>Med</option><option>High</option></select></div><input id="wt" style="width:100%" placeholder="Describe issue"><div class="row">${photoField()}</div>${photoPrev()}<button class="btn" style="width:100%" onclick="addW()">Submit</button></div>${cards}${more}`},
 pm(){const EQ=eqList();return `<h2>Preventive Maintenance</h2>${window.HHQRoomPm?HHQRoomPm.section():""}\n${S.pmRoom?rpmCard(S.pmRoom):`<div class="card" id="rpc"><small>Tap ☑ PM 582 on a room to open the Guestroom PM checklist.</small></div>`}<div class="card"><h3>Equipment & area PMs (by due date) ${S.hotel=="MSPWE"?'<span class="pill VC">Imported from Quore</span>':'<span class="pill OD">EXAMPLE</span>'}</h3>${EQ.map(e=>`<div class="li">${e.p.sched?"":`<input type="checkbox" ${pdn(e.p)?'checked':''} onchange="pmT(${e.i},this.checked)">`}<span style="flex:1"><b>${e.p.a}</b><br><small>${e.p.f} · due ${e.p.due}${e.p.last?" · last done "+e.p.last:""}${e.od?' <span class=bad>OVERDUE</span>':''}<br>Assigned to ${asel(ld()+"|PM|"+e.p.a,e.who)}</small></span></div>`).join("")}</div>`},
 my(){const me=cw(),EQ=eqList(),its=ITEMS().filter(it=>own(it)==me),roomPm=window.HHQRoomPm?HHQRoomPm.forUser(me):{open:0,overdue:0,total:0,html:""},ep=EQ.filter(e=>e.who==me),jobs=S.role==="Maintenance"?pmOpenJobs():[],n=its.filter(x=>!isD(x.key,x.per)).length+roomPm.open+ep.filter(e=>!pdn(e.p)).length+jobs.length,ov=its.filter(od).length+roomPm.overdue+ep.filter(e=>e.od).length+jobs.filter(j=>daysUntil(j.due)<0).length;
 const rq=myReqs(),rqOpen=rq.filter(x=>x.st!="Done").length;if(pmDoId&&S.role==="Maintenance")return pmDoPage();return `<h2>My Tasks · ${me}</h2>${rq.length?`<div class="card" id="myReqList"><h3>Requests for me <span class="badge${rqOpen?"":" zero"}">${rqOpen}</span></h3>${rq.map(reqRow).join("")}</div>`:""}${S.role==="Maintenance"?pmEngHtml(jobs):""}<div class="card"><div class="kpi"><div><b>${n}</b>Open</div><div><b class="${ov?'bad':''}">${ov}</b>Overdue</div><div><b>${its.length+roomPm.total+ep.length+jobs.length}</b>Total</div></div></div>
@@ -2550,6 +2564,30 @@ function teamPage(){
   if(teamUid){const u=rows.find(x=>x.id===teamUid);if(u)return `<h2>Team</h2>`+teamProfile(u);teamUid=""}
   return `<h2>Team</h2><div class="card">${rows.map(u=>{const shown=window.HQNames?HQNames.displayName(u):u.name;const legal=shown!==u.name?` · ${escH(u.name)}`:"";return `<button type="button" class="btn2" style="width:100%;text-align:left;margin:4px 0" onclick='openTeam(${JSON.stringify(u.id)})'><b>${escH(shown)}</b><br><small>${escH(roleName(u.role))}${u.hotel?" · "+escH(u.hotel):" · JR Corporate"}${legal}${u.active===false?" · Inactive":""}</small></button>`}).join("")||"<p>No staff in this view.</p>"}</div>`;
 }
+
+let woSignGen=0;
+function woSignTargets(){
+  if(!window.HHQWoClose||typeof D!=="function")return [];
+  const d=D();if(!d)return [];
+  if(S.tab==="wo")return HHQWoClose.visible(d.wo||[],S.wof,S.woPage).rows.map(x=>x.w);
+  if(S.tab==="home"||S.tab==="dbrief")return HHQWoClose.reviewList(d.wo||[]);
+  return [];
+}
+function signVisibleWo(){
+  const rows=woSignTargets();
+  const gen=++woSignGen;
+  const need=rows.filter(w=>w&&!w.photo&&(w.photo_paths||[])[0]);
+  const ids=rows.map(w=>w&&(w.sb_id||w.id)).filter(id=>id!=null&&id!=="");
+  const jobs=[];
+  if(need.length)jobs.push(signPaths(need));
+  if(window.HHQPhotos&&HHQPhotos.signMissing&&ids.length)jobs.push(HHQPhotos.signMissing("work_order",ids));
+  if(!jobs.length)return;
+  Promise.all(jobs).then(function(results){
+    if(gen!==woSignGen)return;
+    if(need.some(w=>w.photo)||(results||[]).some(Boolean))render();
+  }).catch(function(){});
+}
+
 function render(){
   paintTitle();
   const u=meUser();
@@ -2603,6 +2641,7 @@ function render(){
   $("role").setAttribute("aria-label",t("Department"));
   $("warn").innerHTML=(STORE_OK?"":"<div class=warn>"+escH(t("Storage blocked in this viewer: changes last until you close the page. Open in Safari/Chrome to save."))+"</div>")+(syncText()?`<div class=warn>${escH(syncText())}</div>`:"");
   if(!M[S.tab])S.tab="home";
+  if(window.HHQWoClose&&HHQWoClose.ensureDemo&&HHQWoClose.ensureDemo())save();
   $("app").innerHTML=trHtml(V[S.tab]());
   $("app").classList.toggle("wide",!!(S.tab==="sched"&&canEditSched()&&S.sv!=="clock"&&S.sv!=="win"));
   document.body.classList.toggle("he-print",!!(S.tab==="sched"&&S.heView==="print"&&canEditSched()));
@@ -2612,6 +2651,8 @@ function render(){
   consumeAckParam();
   welcomeSync();
   paintReqBadges();
+  signVisibleWo();
+  if(window.HHQWoClose&&HHQWoClose.refreshAcks&&(S.tab==="home"||S.tab==="dbrief"||S.tab==="wo"))HHQWoClose.refreshAcks();
 }
 function setHotel(k){if(authRole()!="Above Property"||!HOTELS[k])return;S.hotel=k;S.tab="home";sset(LAST_SITE,k);save();render();scrollTo(0,0)}
 function setRole(r){if(!ROLES.includes(r))return;if(window.HHQPreview&&typeof HHQPreview.viewPosition==="function"&&HHQPreview.realUser){var real=HHQPreview.realUser();if(!HHQPreview.canOpen(real))return;if(r==="GM"){if(HHQPreview.exit)HHQPreview.exit();return}return HHQPreview.viewPosition(r)}if(!leader())return;S.role=r;S.tab="home";save();render();scrollTo(0,0)}
@@ -4336,7 +4377,7 @@ window.photoTake=function(key,cb){const i=document.createElement("input");i.type
     if(window.ptsAward&&fresh)ptsAward(2,"Photo-verified","Foto verificada");else if(window.ptsToast);render();if(cb)cb()})};i.click()};
 window.photoDel=function(key,j){const o=all();(o[key]||[]).splice(j,1);put(o);render()};
 window.photoStrip=function(key,label){const ps=photosFor(key);return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0">${ps.map((p,j)=>`<span style="position:relative"><img src="${p.u}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #ccc"><button aria-label="${t("Remove")}" onclick="photoDel('${key}',${j})" style="position:absolute;top:-6px;right:-6px;padding:0 6px;border-radius:50%;min-height:0">×</button></span>`).join("")}<button onclick="photoTake('${key}')" style="min-height:44px">📷 ${t(label||"Take photo")}</button></div>`};
-window.woSet=function(i,v){const w=D().wo[i];if(!w)return;if(v==="Done"&&!(window.HHQPhotos?HHQPhotos.canCloseWorkOrder(w):photosFor("wo_after_"+w.id).length)){if(window.HHQPhotos&&HHQPhotos.markNeeded)HHQPhotos.markNeeded("work_order",w.sb_id||w.id,"after");alertBox(t("Add an after photo to close this work order"));render();return}w.s=v;save();render()};
+window.woSet=function(i,v){const w=D().wo[i];if(!w)return;if(v==="Done"&&!(window.HHQPhotos?HHQPhotos.canCloseWorkOrder(w):photosFor("wo_after_"+w.id).length)){if(window.HHQPhotos&&HHQPhotos.markNeeded)HHQPhotos.markNeeded("work_order",w.sb_id||w.id,"after");alertBox(t("Add an after photo to close this work order"));render();return}if(v==="Done"&&w.s!=="Done"){if(!w.closedAt&&!w.closed_at)w.closedAt=new Date().toISOString();if(!w.closedBy&&!w.closed_by_name)w.closedBy=cw();if(window.HHQWoClose&&HHQWoClose.noteClose)HHQWoClose.noteClose(w,w.closedAt,w.closedBy)}w.s=v;save();render()};
 function alertBox(m){const el=document.getElementById("ptsToast");if(window.ptsToast){}const d=document.createElement("div");d.textContent="📷 "+m;d.style.cssText="position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);pointer-events:none;background:#b00020;color:#fff;padding:10px 16px;border-radius:12px;z-index:9999;font-weight:600;max-width:92vw";document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 M.photos=["📷","Photos"];
 V.photos=function(){const tag=m=>m=="req"?`<b class=bad>${t("Required")}</b>`:m=="spot"?t("Spot check 1 in 10"):t("Optional");
@@ -6011,6 +6052,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="more-menu.js"></script>
 <script src="quick-tiles.js"></script>
 <script src="ack-fold.js"></script>
+<script src="work-order-closed.js"></script>
 <script src="feed-freshness.js"></script>
 <script src="review-prompts.js"></script>
 <script src="daily-briefing.js"></script>

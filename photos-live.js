@@ -321,6 +321,44 @@
     }
   }
 
+  async function signRows(rows) {
+    var c = client();
+    if (!remote() || !c) return false;
+    var pending = (rows || []).filter(function (row) { return row && row.storage_path && !row.url; });
+    if (!pending.length) return false;
+    var changed = false;
+    var i = 0;
+    while (i < pending.length) {
+      var batch = pending.slice(i, i + 50);
+      i += batch.length;
+      try {
+        var signed = await c.storage.from(BUCKET).createSignedUrls(batch.map(function (row) { return row.storage_path; }), 3600);
+        var urls = (signed && signed.data) || [];
+        urls.forEach(function (item, n) {
+          if (item && item.signedUrl && batch[n]) {
+            batch[n].url = item.signedUrl;
+            changed = true;
+          }
+        });
+      } catch (e) {}
+    }
+    return changed;
+  }
+
+  async function signMissing(entity, ids) {
+    var want = null;
+    if (ids) {
+      want = {};
+      ids.forEach(function (id) { if (id != null && id !== "") want[String(id)] = true; });
+    }
+    return signRows(photos.filter(function (row) {
+      if (!row || row.url || !row.storage_path) return false;
+      if (entity && row.entity_type !== entity) return false;
+      if (want && !want[String(row.entity_id)]) return false;
+      return true;
+    }));
+  }
+
   async function loadForHotel(hotel) {
     hotel = hotel || hotelId();
     var c = client();
@@ -335,16 +373,7 @@
       if (!r.error && Array.isArray(r.data)) reqs = r.data;
       if (!p.error && Array.isArray(p.data)) {
         photos = p.data;
-        var paths = photos.map(function (row) { return row.storage_path; }).filter(Boolean);
-        if (paths.length) {
-          try {
-            var signed = await c.storage.from(BUCKET).createSignedUrls(paths, 3600);
-            var urls = (signed && signed.data) || [];
-            urls.forEach(function (item, i) {
-              if (item && item.signedUrl && photos[i]) photos[i].url = item.signedUrl;
-            });
-          } catch (e) {}
-        }
+        await signRows(photos.filter(function (row) { return row && row.entity_type !== "work_order"; }));
       }
       return { ok: true };
     }).catch(function () { return { ok: false }; }).then(function (res) {
@@ -500,6 +529,7 @@
     upload: uploadFile,
     onPick: onPick,
     loadForHotel: loadForHotel,
+    signMissing: signMissing,
     listed: listed,
     thumbsOf: thumbsOf,
     setRequirements: function (rows) { reqs = Array.isArray(rows) ? rows.slice() : []; },

@@ -20,12 +20,13 @@ test("the GM dashboard Open WOs, Open issues, and guest-issue counts open the ma
 });
 
 test("the work-order screen can show only open tickets and keeps original row indexes", () => {
-  assert.match(html, /openOnly=S\.wof==="open"/);
+  assert.match(html, /window\.HHQWoClose/);
   assert.match(html, /rows\.map\(\(\{w,i\}\)=>/);
   assert.match(html, /woSet\(\$\{i\}/);
   assert.match(html, /addWoComment\(\$\{i\}/);
-  assert.match(html, /S\.wof='open';save\(\);render\(\)/);
-  assert.match(html, /S\.wof='all';save\(\);render\(\)/);
+  assert.match(html, /S\.wof='open';S\.woPage=50;save\(\);render\(\)/);
+  assert.match(html, /S\.wof='closed';S\.woPage=50;save\(\);render\(\)/);
+  assert.match(html, /S\.wof='all';S\.woPage=50;save\(\);render\(\)/);
   assert.match(html, /No open work orders/);
 });
 
