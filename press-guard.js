@@ -186,7 +186,10 @@
     flush();
   }
 
-  document.addEventListener("pointerdown", function (e) {
+  // Window capture runs before every document listener, so a pointerdown
+  // handler that calls render() still sees the press and cannot replace the
+  // button under the finger.
+  window.addEventListener("pointerdown", function (e) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     beginContact("p" + e.pointerId, e);
   }, true);
@@ -199,7 +202,7 @@
     endContact("p" + e.pointerId);
   }, true);
 
-  document.addEventListener("touchstart", function (e) {
+  window.addEventListener("touchstart", function (e) {
     var list = e.changedTouches || [];
     for (var i = 0; i < list.length; i++) beginContact("t" + list[i].identifier, e);
   }, true);
