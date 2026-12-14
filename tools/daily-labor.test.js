@@ -182,4 +182,8 @@ test("migration, ingest command, and push events stay additive", () => {
   assert.match(read("sw.js"), /var CACHE_VERSION = "hotelhq-static-v2"/);
   assert.match(read("sw.js"), /\.\/daily-labor\.js/);
   assert.match(read("more-menu.js"), /dlabor/);
+  assert.doesNotMatch(read("index.html"), /src="tools\/he-labor\.js"/);
+  assert.doesNotMatch(read("sw.js"), /\.\/tools\/he-labor\.js/);
+  assert.match(read("index.html"), /bx\("forecast occupancy","ocupación pronosticada"\)/);
+  assert.doesNotMatch(read("index.html"), /\$\{B\("forecast occupancy"/);
 });

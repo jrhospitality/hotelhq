@@ -158,6 +158,13 @@ async function mouse(cdp, type, x, y) {
   });
 }
 
+async function touch(cdp, type, x, y) {
+  await cdp.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: [{ x, y, id: 1, radiusX: 1, radiusY: 1 }]
+  });
+}
+
 test("one click navigates when a refresh runs during the press", { timeout: 90000 }, async () => {
   const server = await serve(root);
   const port = await freePort();
@@ -307,9 +314,9 @@ test("one click navigates when a refresh runs during the press", { timeout: 9000
         const on = document.querySelector("#nav button.on, #nav button[aria-current='page']");
         const code = on ? (on.getAttribute("onclick") || "") : "";
         const match = code.match(/go\\('([^']+)'\\)/);
-        return { connected: !!(btn && btn.isConnected), shown: match ? match[1] : "", state: S.tab };
+        return { connected: !!(btn && btn.isConnected), shown: match ? match[1] : "", state: S.tab, hold: render._hhqState ? render._hhqState() : null, nav: document.querySelectorAll("#nav button").length };
       })()`);
-      assert.equal(mid.connected, true, tabId + " button was destroyed mid-press");
+      assert.equal(mid.connected, true, tabId + " button was destroyed mid-press " + JSON.stringify(mid));
       assert.equal(mid.shown, before.shown, tabId + " changed before mouseup");
       assert.equal(mid.state, before.state);
       await mouse(cdp, "mouseReleased", spot.x, spot.y);
@@ -395,6 +402,145 @@ test("one click navigates when a refresh runs during the press", { timeout: 9000
     assert.equal(exited.active, false);
     assert.equal(exited.role, "GM");
     assert.equal(exited.uid, "mspwe-gm");
+  } finally {
+    if (cdp) try { cdp.close(); } catch (e) {}
+    if (chrome && chrome.exitCode == null && !chrome.killed) chrome.kill("SIGKILL");
+    await new Promise((resolve) => {
+      if (!chrome || chrome.exitCode != null) resolve();
+      else chrome.once("exit", resolve);
+    });
+    server.close();
+    try { fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 }); } catch (e) {}
+  }
+});
+
+test("a real touch keeps the Rooms button when a refresh lands mid-press", { timeout: 120000 }, async () => {
+  const server = await serve(root);
+  const port = await freePort();
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), "hhq-touch-"));
+  const chrome = launchChrome(port, userData);
+  const phones = [
+    { name: "iPhone 13", width: 390, height: 844, deviceScaleFactor: 3 },
+    { name: "Pixel 7", width: 412, height: 915, deviceScaleFactor: 2.625 }
+  ];
+  let cdp;
+  try {
+    await waitFor("http://127.0.0.1:" + port + "/json/version", 80);
+    const tabs = await fetch("http://127.0.0.1:" + port + "/json/list").then((res) => res.json());
+    const tab = tabs.find((item) => item.type === "page");
+    assert.ok(tab && tab.webSocketDebuggerUrl, "Chrome page target");
+    cdp = connect(tab.webSocketDebuggerUrl);
+    await cdp.ready;
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: "addEventListener('error', function (e) { window.__bootErr = (window.__bootErr || '') + e.message + ' @ ' + (e.filename || '') + ':' + e.lineno + '\\n'; });"
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    for (const phone of phones) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: phone.width,
+        height: phone.height,
+        deviceScaleFactor: phone.deviceScaleFactor,
+        mobile: true
+      });
+      const origin = "http://127.0.0.1:" + server.address().port + "/index.html?phone=" + encodeURIComponent(phone.name);
+      try {
+        await pageEval(cdp, `(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} return true; })()`);
+      } catch (e) {}
+      await cdp.send("Page.navigate", { url: "about:blank" });
+      await cdp.send("Page.navigate", { url: origin });
+      await pageEval(cdp, `new Promise((resolve) => {
+        if (document.readyState === "complete") resolve(true);
+        else addEventListener("load", () => resolve(true), { once: true });
+      })`);
+      const booted = await pageEval(cdp, `new Promise((resolve) => {
+        const started = Date.now();
+        (function check() {
+          if (typeof render === "function" && render._hhqPressGuard && document.getElementById("loginHotel")) resolve({ mode: authMode });
+          else if (Date.now() - started > 12000) resolve({
+            mode: "timeout",
+            ready: document.readyState,
+            hotel: !!document.getElementById("loginHotel"),
+            guard: typeof render === "function" && !!render._hhqPressGuard,
+            href: location.href,
+            err: window.__bootErr || "",
+            text: (document.body && document.body.innerText || "").slice(0, 180)
+          });
+          else setTimeout(check, 20);
+        })();
+      })`);
+      assert.equal(booted.mode, "demo", phone.name + " stayed on the demo " + JSON.stringify(booted));
+      const picked = await pageEval(cdp, `(() => {
+        const hotel = document.getElementById("loginHotel");
+        hotel.value = "MSPWE";
+        filterHotelPick("MSPWE");
+        const hotelHit = document.querySelector("#loginHotelHits button");
+        if (!hotelHit) return { ok: false, step: "hotel" };
+        hotelHit.click();
+        const name = document.getElementById("loginFind");
+        name.value = "Jordan";
+        filterLogin("Jordan");
+        const hit = [...document.querySelectorAll("#nameHits .name-hit")].find((b) => /Jordan Lee/.test(b.textContent));
+        if (!hit) return { ok: false, step: "name" };
+        hit.click();
+        "2110".split("").forEach(pinKey);
+        const sign = document.querySelector(".login-go");
+        if (sign) sign.click();
+        try { localStorage.setItem("hhq_tour_" + S.uid, "1"); } catch (e) {}
+        if (typeof welcomeDismiss === "function") welcomeDismiss();
+        if (typeof uxTourEnd === "function") uxTourEnd();
+        const later = document.getElementById("pwaLater");
+        if (later) later.click();
+        go("home");
+        return { ok: S.uid === "mspwe-fd" && S.role === "Front Desk", mode: authMode, phone: document.body.classList.contains("m-phone") };
+      })()`);
+      assert.equal(picked.ok, true, phone.name + " " + JSON.stringify(picked));
+      assert.equal(picked.mode, "demo");
+      await pageEval(cdp, `new Promise((resolve) => setTimeout(resolve, 250))`);
+      const spot = await pageEval(cdp, `(() => {
+        const btn = [...document.querySelectorAll("#nav button")].find((b) => (b.getAttribute("onclick") || "").indexOf("go('rooms')") >= 0);
+        if (!btn) return null;
+        btn.dataset.pressToken = "rooms";
+        const box = btn.getBoundingClientRect();
+        window.__touchWatch = { mutated: false, atClick: null };
+        const nav = document.getElementById("nav");
+        const obs = new MutationObserver(function () { window.__touchWatch.mutated = true; });
+        obs.observe(nav, { childList: true });
+        document.addEventListener("click", function () {
+          const node = document.querySelector("[data-press-token='rooms']");
+          window.__touchWatch.atClick = { connected: !!(node && node.isConnected), mutated: window.__touchWatch.mutated, tab: S.tab };
+        }, true);
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2, label: btn.innerText };
+      })()`);
+      assert.ok(spot, phone.name + " is missing the Rooms button");
+      await touch(cdp, "touchStart", spot.x, spot.y);
+      await pageEval(cdp, `new Promise((resolve) => setTimeout(resolve, 60))`);
+      const mid = await pageEval(cdp, `(() => {
+        const btn = document.querySelector("[data-press-token='rooms']");
+        const before = !!(btn && btn.isConnected);
+        render();
+        render();
+        const after = document.querySelector("[data-press-token='rooms']");
+        return { before, connected: !!(after && after.isConnected), same: after === btn, tab: S.tab, mutated: window.__touchWatch.mutated };
+      })()`);
+      assert.equal(mid.before, true, phone.name);
+      assert.equal(mid.connected, true, phone.name + " rebuilt #nav while the finger was down");
+      assert.equal(mid.same, true, phone.name);
+      assert.equal(mid.tab, "home", phone.name);
+      assert.equal(mid.mutated, false, phone.name + " changed nav children mid-press");
+      await touch(cdp, "touchEnd", spot.x, spot.y);
+      await pageEval(cdp, `new Promise((resolve) => setTimeout(resolve, 200))`);
+      const after = await pageEval(cdp, `(() => {
+        const on = document.querySelector("#nav button.on, #nav button[aria-current='page']");
+        const code = on ? (on.getAttribute("onclick") || "") : "";
+        return { tab: S.tab, shown: (code.match(/go\\('([^']+)'\\)/) || [])[1] || "", atClick: window.__touchWatch.atClick };
+      })()`);
+      assert.equal(after.tab, "rooms", phone.name + " " + JSON.stringify(after));
+      assert.equal(after.shown, "rooms", phone.name);
+      assert.equal(after.atClick && after.atClick.connected, true, phone.name + " removed the pressed button before click " + JSON.stringify(after.atClick));
+      assert.equal(after.atClick.mutated, false, phone.name + " rebuilt #nav before the click");
+    }
   } finally {
     if (cdp) try { cdp.close(); } catch (e) {}
     if (chrome && chrome.exitCode == null && !chrome.killed) chrome.kill("SIGKILL");
