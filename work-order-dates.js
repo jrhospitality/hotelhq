@@ -109,11 +109,11 @@
     var updatedLabel = label("Date updated", lang);
     if (created) {
       var createdText = formatWhen(created, lang);
-      if (createdText) bits.push('<div class="wo-when"><span>' + esc(createdLabel) + '</span> <span class="raw">' + esc(createdText) + "</span></div>");
+      if (createdText) bits.push('<div class="wo-when wo-created"><span>' + esc(createdLabel) + '</span> <span class="raw">' + esc(createdText) + "</span></div>");
     }
     if (updated) {
       var updatedText = formatWhen(updated.iso, lang);
-      if (updatedText) bits.push('<div class="wo-when"><span>' + esc(updatedLabel) + '</span> <span class="raw">' + esc(updatedText) + "</span></div>");
+      if (updatedText) bits.push('<div class="wo-when wo-updated"><span>' + esc(updatedLabel) + '</span> <span class="raw">' + esc(updatedText) + "</span></div>");
     }
     return bits.length ? '<div class="wo-when-block">' + bits.join("") + "</div>" : "";
   }

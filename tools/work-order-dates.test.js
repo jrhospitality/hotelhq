@@ -85,6 +85,8 @@ test("the work-order card and the GM open list both print the date block", () =>
   const body = html.slice(html.indexOf("function woBody"), html.indexOf("function inspBody"));
   assert.doesNotMatch(body, /created_at|updated_at|closed_at/);
   assert.match(html, /<script src="work-order-dates.js"><\/script>/);
+  assert.match(html, /bx\("Date created","Fecha de creación"\),c=>qt\(c,"\.wo-created \.raw"\)/);
+  assert.match(html, /bx\("Date updated","Fecha de actualización"\),c=>qt\(c,"\.wo-updated \.raw"\)/);
 });
 
 test("the migration adds updated_at and does not rewrite existing work orders", () => {
