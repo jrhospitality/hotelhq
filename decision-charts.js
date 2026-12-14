@@ -274,6 +274,12 @@
   }
   function draw(canvas, config) {
     if (!canvas || !root.Chart) return;
+    var prev = null;
+    try { prev = root.Chart.getChart ? root.Chart.getChart(canvas) : null; } catch (e) { prev = null; }
+    if (prev) {
+      try { prev.destroy(); } catch (e2) {}
+      charts = charts.filter(function (chart) { return chart !== prev; });
+    }
     charts.push(new root.Chart(canvas, config));
   }
   var stash = {};
@@ -558,8 +564,10 @@
     }
   }
 
+  var paintSerial = 0;
   function paint() {
     if (!signedIn() || typeof S === "undefined") return;
+    var serial = ++paintSerial;
     clearCharts();
     document.querySelectorAll("[data-hq-chart]").forEach(function (el) { el.remove(); });
     var tab = tabNow();
@@ -598,8 +606,12 @@
       else if (h2) h2.insertAdjacentElement("afterend", wrap);
       else slot.insertBefore(wrap, slot.firstChild);
     }
-    if (root.Chart) paintCanvases(lang);
-    else loadChart(function () { paintCanvases(lang); });
+    function drawIfCurrent() {
+      if (serial !== paintSerial) return;
+      paintCanvases(lang);
+    }
+    if (root.Chart) drawIfCurrent();
+    else loadChart(drawIfCurrent);
   }
   function loadChart(done) {
     if (root.Chart) { done(); return; }

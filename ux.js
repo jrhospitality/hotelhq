@@ -112,7 +112,9 @@ function steps(){const s=[["#uxHero",L("Your top tasks are right here. Tap one t
 let TI=-1;window.uxTourEnd=function(){TI=-1;const o=document.getElementById("uxTour");if(o)o.remove();try{localStorage.setItem(TK(),"1")}catch(e){}};
 window.uxTour=function(force){if(force){if(S.tab!=="home"){S.tab="home";render()}TI=0}else if(TI<0)return;const st=steps();if(TI>=st.length){uxTourEnd();const me=myHire();if(me&&!me.done.tour){me.done.tour=1;save()}return}
  let o=document.getElementById("uxTour");if(!o){o=document.createElement("div");o.id="uxTour";document.body.appendChild(o)}const [sel,txt]=st[TI],el=document.querySelector(sel);if(el&&sel!=="#nav"&&sel!=="#askHqBtn")el.scrollIntoView({block:"center"});const r=el?el.getBoundingClientRect():{top:120,left:20,width:350,height:60,bottom:180};
- const below=r.top<window.innerHeight/2;o.innerHTML=`<div class="ux-hole" style="top:${r.top-6}px;left:${r.left-6}px;width:${r.width+12}px;height:${r.height+12}px"></div><div class="ux-tip" style="${below?"top:"+Math.min(r.bottom+14,window.innerHeight-220)+"px":"bottom:"+(window.innerHeight-r.top+14)+"px"}"><small>${TI+1} / ${st.length}</small><p>${txt}</p><div class="row"><button class="btn2" onclick="uxTourEnd()">${L("Skip","Saltar")}</button>${TI?`<button class="btn2" onclick="TI_(-1)">${L("Back","Atrás")}</button>`:""}<button class="btn" onclick="TI_(1)">${TI===st.length-1?L("Done","Listo"):L("Next","Siguiente")}</button></div></div>`};
+ const below=r.top<window.innerHeight/2;const tipTop=below?Math.min(r.bottom+14,Math.max(12,window.innerHeight-220)):Math.max(12,r.top-170);
+ o.innerHTML=`<div class="ux-hole" style="top:${r.top-6}px;left:${r.left-6}px;width:${r.width+12}px;height:${r.height+12}px"></div><div class="ux-tip" style="top:${tipTop}px"><small>${TI+1} / ${st.length}</small><p>${txt}</p><div class="row"><button class="btn2" onclick="uxTourEnd()">${L("Skip","Saltar")}</button>${TI?`<button class="btn2" onclick="TI_(-1)">${L("Back","Atrás")}</button>`:""}<button class="btn" onclick="TI_(1)">${TI===st.length-1?L("Done","Listo"):L("Next","Siguiente")}</button></div></div>`;
+ o.onclick=function(e){if(e.target.closest&&e.target.closest(".ux-tip"))return;uxTourEnd()};}
 window.TI_=d=>{TI+=d;uxTour()};
 /* ---------- render wrap ---------- */
 const base=render;
@@ -168,9 +170,10 @@ nav button{min-height:60px;font-size:12px}
 .ux-good{color:#2e7d4f;font-weight:700;margin-top:6px}
 .ux-hire{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid #eef0f3;background:none;padding:8px 0;min-height:64px}.ux-hire>span:first-child{flex:1}
 .ux-back2{margin-bottom:8px}
-#uxTour{position:fixed;inset:0;z-index:200}
-.ux-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px #000a;border:3px solid #f9c74f;pointer-events:none}
-.ux-tip{position:fixed;left:12px;right:12px;background:#fff;border-radius:14px;padding:14px;font-size:16px}.ux-tip p{margin:6px 0 10px}
+#uxTour{position:fixed;left:0;right:0;top:0;bottom:0;z-index:200;overflow:hidden;transform:translateZ(0)}
+@media (max-width:1023px){#uxTour{bottom:calc(84px + env(safe-area-inset-bottom, 0px))}}
+.ux-hole{position:absolute;border-radius:14px;box-shadow:0 0 0 9999px #000a;border:3px solid #f9c74f;pointer-events:none}
+.ux-tip{position:absolute;left:12px;right:12px;background:#fff;border-radius:14px;padding:14px;font-size:16px;pointer-events:auto}.ux-tip p{margin:6px 0 10px}
 @media(min-width:1024px){
 .ux-overlay{align-items:center;justify-content:center;padding:24px}
 .ux-sheet{width:min(640px,100%);max-height:min(80vh,760px);border-radius:16px;box-shadow:0 24px 70px #0006}
