@@ -1,17 +1,17 @@
 /* Closed work orders and the GM/AGM review of ones closed from ship time.
    Closed means not open: Done, Duplicate, or Rejected.
    A closed date is shown only when closed_at is stored.
-   The Daily Briefing review is Done rows whose stored closed_at is on or
-   after 7 days before ship (2026-12-14 4:38 PM America/Chicago), so the
-   older Quore import stays off that card. One acknowledgement covers both
-   the GM and the AGM. Demo mode keeps that acknowledgement in memory. */
+   The Daily Briefing review is Done rows closed at or after
+   2026-12-14 4:38 PM America/Chicago. Rows that carry i18n.quore_key are
+   Quore imports and stay off that card even if a sync writes closed_at.
+   One acknowledgement covers both the GM and the AGM. Demo mode keeps
+   that acknowledgement in memory. */
 (function (root) {
   "use strict";
 
   var TZ = "America/Chicago";
   var PAGE = 50;
   var SHIP_AT = "2026-12-14T22:38:00.000Z";
-  var LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
   var sessionClosed = {};
   var demoAcks = {};
   var liveAcks = [];
@@ -86,7 +86,19 @@
   }
 
   function reviewStartMs() {
-    return Date.parse(SHIP_AT) - LOOKBACK_MS;
+    return Date.parse(SHIP_AT);
+  }
+
+  function quoreKey(w) {
+    if (!w) return "";
+    if (w.quoreKey) return String(w.quoreKey);
+    if (w.quore_key) return String(w.quore_key);
+    var bag = w.i18n;
+    if (typeof bag === "string") {
+      try { bag = JSON.parse(bag); } catch (e) { bag = null; }
+    }
+    if (bag && typeof bag === "object" && bag.quore_key) return String(bag.quore_key);
+    return "";
   }
 
   function idOf(w) {
@@ -127,6 +139,7 @@
 
   function eligible(w) {
     if (!w || String(w.s) !== "Done") return false;
+    if (quoreKey(w)) return false;
     var t = ms(storedClose(w));
     return t != null && t >= reviewStartMs();
   }
@@ -443,8 +456,8 @@
     if (!demo || typeof D !== "function") return false;
     var d = D();
     if (!d || !Array.isArray(d.wo) || d._demoClosedWo) return false;
-    var recent = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    var newer = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    var newer = new Date(Date.parse(SHIP_AT) + 60 * 60 * 1000).toISOString();
+    var recent = new Date(Date.parse(SHIP_AT) + 30 * 60 * 1000).toISOString();
     var old = "2026-11-01T15:00:00.000Z";
     var next = d.wo.reduce(function (max, w) { return Math.max(max, Number(w && w.id) || 0); }, 0);
     d.wo.push({
@@ -525,6 +538,7 @@
     ordered: ordered,
     visible: visible,
     reviewStartMs: reviewStartMs,
+    quoreKey: quoreKey,
     storedClose: storedClose,
     closerName: closerName,
     eligible: eligible,

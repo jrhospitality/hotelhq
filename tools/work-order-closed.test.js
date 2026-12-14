@@ -51,24 +51,32 @@ test("a closed date is the stored closed_at in Chicago and is never filled in", 
   assert.equal(closed.storedClose(blank), "");
 });
 
-test("review includes Done rows from the ship lookback and skips the old import", () => {
+test("review starts at December 14, 4:38 PM Central and skips Quore imports", () => {
   closed._reset();
   const ship = Date.parse(closed.SHIP_AT);
-  const recent = new Date(ship - 2 * 24 * 60 * 60 * 1000).toISOString();
+  assert.equal(closed.reviewStartMs(), ship);
+  assert.equal(new Date(ship).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric", year: "numeric" }), "Dec 14, 2026, 4:38 PM");
+  const after = new Date(ship + 2 * 60 * 60 * 1000).toISOString();
   const edge = new Date(closed.reviewStartMs()).toISOString();
-  const old = new Date(closed.reviewStartMs() - 60 * 1000).toISOString();
+  const before = new Date(ship - 60 * 1000).toISOString();
   const list = [
-    row({ id: 1, s: "Done", closedAt: old }),
+    row({ id: 1, s: "Done", closedAt: before }),
     row({ id: 2, s: "Done", closedAt: edge, room: "305", t: "Loose towel bar" }),
-    row({ id: 3, s: "Done", closedAt: recent }),
-    row({ id: 4, s: "Duplicate", closedAt: recent }),
-    row({ id: 5, s: "Rejected", closedAt: recent }),
+    row({ id: 3, s: "Done", closedAt: after }),
+    row({ id: 4, s: "Duplicate", closedAt: after }),
+    row({ id: 5, s: "Rejected", closedAt: after }),
     row({ id: 6, s: "Open" }),
-    row({ id: 7, s: "Done", updatedAt: recent })
+    row({ id: 7, s: "Done", updatedAt: after }),
+    row({ id: 8, s: "Done", closedAt: after, i18n: { quore_key: "imported-1" } }),
+    row({ id: 9, s: "Done", closedAt: after, quoreKey: "imported-2" })
   ];
   assert.deepEqual(closed.reviewList(list).map((w) => w.id), [3, 2]);
   assert.equal(closed.eligible(list[0]), false);
   assert.equal(closed.eligible(list[6]), false);
+  assert.equal(closed.eligible(list[7]), false);
+  assert.equal(closed.eligible(list[8]), false);
+  assert.equal(closed.quoreKey(list[7]), "imported-1");
+  assert.equal(closed.marker(list[7], "en", { authRole: "GM", surfaceRole: "GM" }, {}), "");
   const gm = { authRole: "GM", surfaceRole: "GM" };
   const fd = { authRole: "Front Desk", surfaceRole: "Front Desk" };
   assert.match(closed.marker(list[2], "en", gm, {}), /Needs review/);

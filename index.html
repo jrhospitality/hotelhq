@@ -894,7 +894,7 @@ async function hydrate(){
     const wos=await dbSelect("work_orders",{eq:{hotel_id:h},order:"id"});
     d._liveWo=1;
     if(wos.length){
-      d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[],createdAt:w.created_at||"",updatedAt:w.updated_at||"",closedAt:w.closed_at||"",closedBy:w.closed_by_name||""},ftPick(w)));
+      d.wo=wos.map(w=>Object.assign({id:w.id,sb_id:w.id,room:w.room_number||w.location||"",t:w.title||w.description||"",note:w.description||"",category:w.category||"",p:priFromDb(w.priority),s:w.status||"Open",photo:"",photo_paths:w.photo_paths||[],comments:Array.isArray(w.comments)?w.comments:[],createdAt:w.created_at||"",updatedAt:w.updated_at||"",closedAt:w.closed_at||"",closedBy:w.closed_by_name||"",quoreKey:(w.i18n&&w.i18n.quore_key)?String(w.i18n.quore_key):""},ftPick(w)));
     }else if(!exampleMode())d.wo=[];
     if(window.HHQPhotos&&HHQPhotos.loadForHotel)await HHQPhotos.loadForHotel(h);
     const ins=await dbSelect("inspections",{eq:{hotel_id:h}});
