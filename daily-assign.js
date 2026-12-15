@@ -634,7 +634,7 @@
   }
   function ensureLive(hotel, date) {
     var key = hotel + "|" + date;
-    if (cache.key === key && (cache.rows || cache.loading || cache.error)) return;
+    if (cache.key === key && (cache.rows || cache.loading || cache.error || cache.empty)) return;
     cache = { key: key, rows: null, loading: true, error: false };
     var names = namesById();
     sb.from("daily_assignments")
@@ -646,6 +646,7 @@
         cache.loading = false;
         if (res.error) { cache.error = true; cache.rows = []; return; }
         cache.rows = (res.data || []).map(function (row) { return fromDb(row, names); });
+        if (!cache.rows.length) cache.empty = true;
         if (typeof render === "function") render();
       }, function () {
         if (cache.key !== key) return;
