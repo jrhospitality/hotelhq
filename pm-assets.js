@@ -68,6 +68,22 @@
     return true;
   }
 
+  function alertAsset(body) {
+    return text(String(body || "").split(" · ")[0]);
+  }
+
+  function hiddenOverdueAlert(notification) {
+    if (!notification || notification.event !== "pm_overdue") return false;
+    var hotel = notification.hotel_id || notification.hotel || "";
+    if (!atGoldenValley(hotel)) return false;
+    var pack = notification.payload || {};
+    var bodies = [];
+    if (pack.en && pack.en.body) bodies.push(pack.en.body);
+    if (pack.es && pack.es.body) bodies.push(pack.es.body);
+    if (notification.body) bodies.push(notification.body);
+    return bodies.some(function (body) { return isRetiredPm(alertAsset(body)); });
+  }
+
   var api = {
     HOTEL: HOTEL,
     atGoldenValley: atGoldenValley,
@@ -78,7 +94,8 @@
     catalogItems: catalogItems,
     scheduleVisible: scheduleVisible,
     taskCancelled: taskCancelled,
-    taskOpen: taskOpen
+    taskOpen: taskOpen,
+    hiddenOverdueAlert: hiddenOverdueAlert
   };
   root.HHQPmAssets = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -68,6 +68,22 @@ test("the MSPWE catalog filter drops those PMs and other hotels keep them", () =
   assert.equal(pm.catalogItems(catalog, "MSPMS").length, 5);
 });
 
+test("old Golden Valley overdue alerts stay off the open-alert list", () => {
+  const note = function (body) {
+    return { event: "pm_overdue", hotel_id: "MSPWE", payload: { en: { body: body }, es: { body: body } } };
+  };
+  assert.equal(pm.hiddenOverdueAlert(note("Weekly Generator Load Testing Log · Due: 2026-09-21")), true);
+  assert.equal(pm.hiddenOverdueAlert(note("Monthly AEDs Log · Due: 2026-10-11")), true);
+  assert.equal(pm.hiddenOverdueAlert(note("AEDs · Due: 2026-11-30")), true);
+  assert.equal(pm.hiddenOverdueAlert(note("Generator Load Testing · Due: 2026-11-30")), true);
+  assert.equal(pm.hiddenOverdueAlert(note("Public Area PM: Shuttle/Vehicles · Due: 2026-11-30")), true);
+  assert.equal(pm.hiddenOverdueAlert(note("Boiler inspection · Due: 2026-12-01")), false);
+  assert.equal(pm.hiddenOverdueAlert({ event: "pm_overdue", hotel_id: "MSPAM", payload: { en: { body: "AEDs · Due: 2026-11-30" } } }), false);
+  assert.equal(pm.hiddenOverdueAlert({ event: "wo_assigned", hotel_id: "MSPWE", payload: { en: { body: "AEDs · Due: 2026-11-30" } } }), false);
+  const html = read("index.html");
+  assert.match(html, /HHQPmAssets\.hiddenOverdueAlert\(a\)/);
+});
+
 test("the MSPWE catalog no longer seeds those PMs, and shared walk items stay", () => {
   const html = read("index.html");
   const quore = html.slice(html.indexOf("const QUORE="), html.indexOf("function QL("));
