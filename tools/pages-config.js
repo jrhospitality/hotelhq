@@ -16,10 +16,20 @@ const SECRET = "SUPABASE_PUBLISHABLE_KEY";
 const DEMO_SCOPE = "/hotelhq/demo/";
 const BRAND = "#14365d";
 
-function configSource(mode, supabaseKey) {
+function vapidPublicKey() {
+  const key = String(process.env.VAPID_PUBLIC_KEY || "").trim();
+  if (!key) return "";
+  if (key.indexOf("BEGIN") >= 0 || !/^B[A-Za-z0-9_-]{80,100}$/.test(key)) {
+    fail("VAPID_PUBLIC_KEY is set but is not a public key. Put the public key in that secret and the private key only in Supabase.");
+  }
+  return key;
+}
+
+function configSource(mode, supabaseKey, vapidKey) {
   return "window.HOTELHQ_CONFIG=" + JSON.stringify({
     supabaseUrl: SUPABASE_URL,
     supabaseKey: supabaseKey,
+    vapidPublicKey: mode === "demo" ? "" : (vapidKey || ""),
     mode: mode
   }) + ";\n";
 }
@@ -232,9 +242,10 @@ function main() {
   if (!auth.isLiveKey(key)) {
     fail("The " + SECRET + " repository secret is missing or is not a publishable key. Refusing to deploy. The root site will not be published in demo mode.");
   }
+  const vapid = vapidPublicKey();
   const demoDir = path.join(site, "demo");
   copySite(site, demoDir);
-  const demoConfig = configSource("demo", "");
+  const demoConfig = configSource("demo", "", vapid);
   if (demoConfig.includes(key)) fail("Refusing to write the publishable key into the demo config.");
   fs.writeFileSync(path.join(demoDir, "config.js"), demoConfig);
   writeDemoManifest(path.join(demoDir, "manifest.webmanifest"));
@@ -242,14 +253,16 @@ function main() {
   patchDemoShell(demoDir);
   rewriteDemoInstallGuide(demoDir);
   const writtenDemo = fs.readFileSync(path.join(demoDir, "config.js"), "utf8");
-  if (writtenDemo.includes(key) || !writtenDemo.includes('"mode":"demo"') || !writtenDemo.includes('"supabaseKey":""')) {
+  if (writtenDemo.includes(key) || !writtenDemo.includes('"mode":"demo"') || !writtenDemo.includes('"supabaseKey":""') || !writtenDemo.includes('"vapidPublicKey":""')) {
     fail("Demo config was not written as mode demo with an empty key.");
   }
-  fs.writeFileSync(path.join(site, "config.js"), configSource("live", key));
+  if (vapid && writtenDemo.includes(vapid)) fail("Refusing to write the VAPID public key into the demo config.");
+  fs.writeFileSync(path.join(site, "config.js"), configSource("live", key, vapid));
   const writtenLive = fs.readFileSync(path.join(site, "config.js"), "utf8");
   if (!writtenLive.includes('"mode":"live"') || !writtenLive.includes(key)) {
     fail("Live config was not written for the root site.");
   }
+  if (vapid && !writtenLive.includes(vapid)) fail("Live config is missing the VAPID public key.");
   assertDemoPwa(site, demoDir, key);
   console.log("Wrote live config.js for /hotelhq/ and an installable demo at /hotelhq/demo/.");
 }

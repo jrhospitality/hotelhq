@@ -40,3 +40,25 @@ Do not paste a real key into that command in a file that gets committed. Supabas
 ```
 supabase functions deploy ask-hotelhq --no-verify-jwt
 ```
+
+On duty / off duty is on Home for each signed-in person, in English and Spanish. Opening the app during a published shift turns them on. About 30 minutes after that shift ends they go off and get one push, "Your shift ended, you're now off duty," with Stay on duty. With no published shift, on duty lasts at most 16 hours. Pushes for alerts already stored in `notifications` go only to people who are on duty. A GM or AGM can choose Always notify me. Demo mode shows the switch and does not send a push.
+
+The sender is the existing `send-push` Edge Function. It reads VAPID keys from Supabase secrets, not from this repo. Generate a key pair on your own machine and do not commit the output:
+
+```
+npx web-push generate-vapid-keys
+```
+
+Then, still without committing the values:
+
+```
+supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:admin@jrhospitality.com
+```
+
+Put only the public key in the GitHub Actions secret `VAPID_PUBLIC_KEY`. The Pages workflow writes it into the live `config.js` as `vapidPublicKey`. The demo config keeps that field empty. Apply `supabase/migrations/20261215_staff_duty.sql` once. That file adds the duty table, the 5-minute sweep, and the insert trigger that calls `private.call_send_push`. Do not apply it from the app. Deploy the function with JWT verification off, because the database calls it, and do not deploy `pin-auth` or `sales-lead-email` as part of this:
+
+```
+supabase functions deploy send-push --no-verify-jwt
+```
+
+iPhone push needs the Home Screen app and iOS 16.4 or newer. Android Chrome can prompt in the browser or in the installed app. Until the public key is in the live config, the On duty switch still works and push stays off.

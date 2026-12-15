@@ -175,5 +175,29 @@ test("the demo build is installable and the live shell stays put", () => {
   assert.equal(fs.existsSync(path.join(dir, "offline.html")), false);
   const demoConfig = fs.readFileSync(path.join(dir, "demo", "config.js"), "utf8");
   assert.match(demoConfig, /"mode":"demo"/);
+  assert.match(demoConfig, /"vapidPublicKey":""/);
   assert.equal(demoConfig.includes(liveKey), false);
+});
+
+test("the public VAPID key is live-only and a private value is refused", () => {
+  const dir = fixture();
+  const vapid = "B" + "A".repeat(86);
+  const good = spawnSync(process.execPath, [script], {
+    env: Object.assign({}, process.env, { PAGES_ROOT: dir, [secret]: liveKey, VAPID_PUBLIC_KEY: vapid }),
+    encoding: "utf8"
+  });
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(good.stdout.includes(vapid), false);
+  const live = fs.readFileSync(path.join(dir, "config.js"), "utf8");
+  const demo = fs.readFileSync(path.join(dir, "demo", "config.js"), "utf8");
+  assert.equal(live.includes(vapid), true);
+  assert.equal(demo.includes(vapid), false);
+  assert.match(demo, /"vapidPublicKey":""/);
+  const bad = spawnSync(process.execPath, [script], {
+    env: Object.assign({}, process.env, { PAGES_ROOT: dir, [secret]: liveKey, VAPID_PUBLIC_KEY: "BEGIN PRIVATE KEY" }),
+    encoding: "utf8"
+  });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /VAPID_PUBLIC_KEY/);
+  assert.equal(bad.stderr.includes("BEGIN PRIVATE KEY"), false);
 });
