@@ -267,6 +267,27 @@ test("demo set-PIN touch saves a good PIN, retries a mismatch, and rejects 1111"
     assert.equal(keyboard.afterClick, "4", "Enter/click with no pointerdown did not type");
     assert.equal(keyboard.afterSpace, "44", "a second keyboard click did not type");
 
+    const forgot = await pageEval(cdp, `(() => {
+      const btn = [...document.querySelectorAll("button")].find((el) => el.textContent.trim() === "Forgot PIN?");
+      if (!btn) return { missing: true };
+      __pinTap.press("2");
+      btn.click();
+      const ghostBlocked = loginForgot === false;
+      btn.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: "touch", isPrimary: true
+      }));
+      btn.click();
+      const opened = loginForgot === true;
+      const copy = /Request a PIN reset/.test(document.body.textContent);
+      if (typeof hideForgotPin === "function") hideForgotPin();
+      return { ghostBlocked: ghostBlocked, opened: opened, copy: copy, forgot: loginForgot };
+    })()`);
+    assert.equal(forgot.missing, undefined, "Forgot PIN button is missing");
+    assert.equal(forgot.ghostBlocked, true, "a keypad ghost click opened Forgot PIN " + JSON.stringify(forgot));
+    assert.equal(forgot.opened, true, "a real tap did not open Forgot PIN " + JSON.stringify(forgot));
+    assert.equal(forgot.copy, true, JSON.stringify(forgot));
+    assert.equal(forgot.forgot, false);
+
     const signInGhost = await pageEval(cdp, `(() => {
       loginPin = "";
       paintDots();
