@@ -13,9 +13,9 @@ const root = path.join(__dirname, "..");
 
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
-    [8, "AM", 41],
-    [9, "PM", 30],
-    [10, "Night Audit", 34]
+    [8, "AM", 30],
+    [9, "PM", 25],
+    [10, "Night Audit", 27]
   ]);
   const am = lists.byShift("AM").items[1];
   assert.equal(am.n, 2);
@@ -41,13 +41,14 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   const amList = lists.byShift("AM");
   assert.equal(amList.items.some((item) => item.n === 12), false);
   assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
-  assert.match(amList.items.find((item) => item.n === 13).en, /low-fund/);
+  assert.equal(amList.items.find((item) => item.n === 14).en, "Early check-in before 1 PM: the guest must be an IHG Rewards member; if not, offer enrollment before honoring early check-in");
   assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
-  assert.equal(amList.items.some((item) => item.n === 41 || item.n === 44), false);
-  assert.equal(amList.items.find((item) => item.n === 40).en, "Verify all guest messages are addressed or communicated");
-  assert.equal(amList.items.find((item) => item.n === 42).en, "Verify room-status issues are communicated");
-  assert.match(amList.items.find((item) => item.n === 43).en, /payment problems/);
-  assert.equal(amList.items.find((item) => item.n === 16).en, "Declined card → contact the guest immediately");
+  assert.equal(amList.items.some((item) => [13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 41, 44].includes(item.n)), false);
+  assert.equal(amList.items.find((item) => item.n === 38).en, "Count the cash drawer, enter the amount in the HotelHQ drawer count, and close out the shift");
+  assert.equal(lists.byShift("PM").items.some((item) => [11, 12, 13, 14, 15].includes(item.n)), false);
+  assert.equal(lists.byShift("PM").items.find((item) => item.n === 23).count, "drop");
+  assert.equal(lists.byShift("Night Audit").items.some((item) => [10, 11, 16, 20, 21, 22, 24].includes(item.n)), false);
+  assert.equal(lists.byShift("Night Audit").items.find((item) => item.n === 25).en, "Third-party reservations: document issues in HotelHQ Shift Notes");
   assert.equal(amList.items[amList.items.length - 1].n, 45);
   lists.lists().forEach((list) => {
     const added = list.items.filter((item) => item.en === "Print emergency reports");
@@ -111,7 +112,7 @@ test("snow removal and salt stay hidden until a real Golden Valley snow or freez
   assert.equal(lists.realSnowDay(snow), true);
   assert.equal(lists.realSnowDay(ice), true);
   const am = lists.shownList(lists.byShift("AM"), snow);
-  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13]);
+  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 14]);
   assert.equal(am.items.some((item) => item.n === 12), false);
   assert.equal(am.items[am.items.length - 3].en, "Print emergency reports");
   assert.deepEqual(am.items.slice(-2).map((item) => [item.n, item.en, item.es]), [
