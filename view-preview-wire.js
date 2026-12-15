@@ -226,7 +226,7 @@
   function allowedNode(node) {
     if (!node || !node.closest) return false;
     if (node.closest("[data-preview-allow]")) return true;
-    if (node.closest("#signout, #hdone, #hbar")) return true;
+    if (node.closest("#signout, #deskSignout, #shiftStay, #hdone, #hbar")) return true;
     if (node.closest("summary")) return true;
     var sub = P.subject();
     if (sub && sub.role === "Above Property" && node.closest("#hotel")) return true;

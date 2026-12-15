@@ -389,13 +389,43 @@ body.sb-mini #side{width:76px}
 body.sb-mini #side .sb-brand,body.sb-mini #side #hname,body.sb-mini #side #sbSw,body.sb-mini #side .sb-foot,body.sb-mini nav.open button em,body.sb-mini nav.open .navsec,body.sb-mini nav.open .rsearch em,body.sb-mini nav.open .rsearch kbd{display:none}
 body.sb-mini nav.open button{justify-content:center;padding:8px;gap:0}
 body.sb-mini #side .sb-top{padding:8px}
+#deskWho[hidden],#shiftStay[hidden]{display:none!important}
+body.m-desk #deskWho:not([hidden]){display:flex;position:sticky;top:0;z-index:30;align-items:center;gap:16px;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);padding:12px 28px;min-height:76px}
+body.m-desk.is-login #deskWho{display:none!important}
+#deskWho .who-copy{flex:1;min-width:0}
+#deskWho .who-name{font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+#deskWho .who-k{font-weight:800;margin-right:8px}
+#deskWho .who-meta{margin-top:4px;font-size:15px;font-weight:650;color:var(--muted)}
+#deskSignout{flex:none;min-height:48px;padding:10px 16px;font-size:16px;font-weight:800;white-space:normal;max-width:240px}
 }
+#deskWho,#shiftStay{display:none}
+@media (max-width:1023px){
+#shiftStay:not([hidden]){display:block;position:fixed;left:12px;right:12px;bottom:92px;z-index:70;background:#fff;color:#1c1f26;border:2px solid #14365d;border-radius:14px;padding:14px;box-shadow:0 10px 28px #0004}
+#shiftStay p{margin:0 0 10px;font-size:18px;font-weight:800;line-height:1.3}
+#shiftStay .row{margin:0}
+}
+body.he-print #deskWho,body.he-print #shiftStay{display:none!important}
+@media print{#deskWho,#shiftStay{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /*LOOK_END*/
 </style>
 <link rel="stylesheet" href="readability.css">
 </head><body>
 <header id="hdr"><button id="hbar" type="button" onclick="tp()"><span class="hhq" style="font-weight:800;letter-spacing:.3px;white-space:nowrap">Hotel<span style="color:#f2b705">HQ</span></span><span id="hbt"></span><span class="ex" id="hex">EXAMPLE</span><span id="hcar">▾</span></button><div id="hpanel" hidden><div id="hotel" class="seg" role="tablist" aria-label="Property"></div><div class="hname" id="hname"></div><div id="roleLabel" class="hname" hidden>Department</div><div id="langSlot"></div><div id="role" class="seg sm" aria-label="Department"></div><div id="warn"></div><button type="button" id="signout" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button><button type="button" id="hdone" class="btn2" style="width:100%;margin-top:8px" onclick="tp(0)">Done</button></div></header>
+<div id="deskWho" hidden>
+  <div class="who-copy">
+    <div class="who-name"><span class="who-k" id="deskWhoK">Signed in:</span> <b id="deskWhoName"></b></div>
+    <div class="who-meta" id="deskWhoMeta"></div>
+  </div>
+  <button type="button" id="deskSignout" class="btn" onclick="signOut()">Sign out / Switch user</button>
+</div>
+<div id="shiftStay" hidden role="region" aria-live="polite">
+  <p id="shiftStayMsg">Your shift ended. Still working?</p>
+  <div class="row">
+    <button type="button" id="shiftStayYes" class="btn" onclick="stayForShift()">Stay signed in</button>
+    <button type="button" id="shiftStayNo" class="btn2" onclick="signOut()">Sign out</button>
+  </div>
+</div>
 <main id="app"></main><nav id="nav"></nav>
 <div id="toast" class="toast" hidden></div>
 
@@ -406,6 +436,7 @@ body.sb-mini #side .sb-top{padding:8px}
 <script src="data/places.js"></script>
 <script src="config.js"></script>
 <script src="auth-pin.js"></script>
+<script src="session-keep.js"></script>
 <script src="name-match.js"></script>
 <script src="hotel-scope.js"></script>
 <script src="work-order-dates.js"></script>
@@ -492,17 +523,24 @@ function useRemote(){return !!(USE_SUPABASE&&sb&&sbSession)}
 function ensureSb(){
   if(!USE_SUPABASE)return Promise.resolve(null);
   if(sb)return Promise.resolve(sb);
-  return new Promise((resolve,reject)=>{
+  if(ensureSb.pending)return ensureSb.pending;
+  ensureSb.pending=new Promise((resolve,reject)=>{
     const s=document.createElement("script");
     s.src=SB_JS;s.async=true;
     s.onload=()=>{
       const lib=window.supabase;
-      if(!lib||!lib.createClient){reject(new Error("supabase-js did not load"));return}
-      sb=lib.createClient(SB_URL,SB_KEY);resolve(sb);
+      if(!lib||!lib.createClient){ensureSb.pending=null;reject(new Error("supabase-js did not load"));return}
+      const start=window.HQSession?HQSession.warm():Promise.resolve();
+      start.then(()=>{
+        const auth=window.HQSession?HQSession.authOptions(HQSession.browserStorage()):{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false};
+        sb=lib.createClient(SB_URL,SB_KEY,{auth:auth});
+        resolve(sb);
+      }).catch(e=>{ensureSb.pending=null;reject(e)});
     };
-    s.onerror=()=>reject(new Error("Could not load supabase-js"));
+    s.onerror=()=>{ensureSb.pending=null;reject(new Error("Could not load supabase-js"))};
     document.head.appendChild(s);
   });
+  return ensureSb.pending;
 }
 function dbBag(){try{return JSON.parse(sget(DB_CACHE)||"{}")}catch(e){return {}}}
 function dbBagSave(b){sset(DB_CACHE,JSON.stringify(b))}
@@ -997,7 +1035,7 @@ async function hydrate(){
   const shifts=(await dbSelect("schedule_shifts")).filter(s=>keepHotel(s.hotel_id));
   S._shiftsLive=1;
   if(shifts.length){
-    S.shifts=shifts.map(s=>({id:"sb"+s.id,sb_id:s.id,scope:s.department==="shuttle"?"SHUTTLE":s.hotel_id,pos:s.position||"",who:names[s.employee]||"",date:String(s.shift_date).slice(0,10),start:String(s.start_time||"").slice(0,5),end:String(s.end_time||"").slice(0,5)}));
+    S.shifts=shifts.map(s=>({id:"sb"+s.id,sb_id:s.id,scope:s.department==="shuttle"?"SHUTTLE":s.hotel_id,pos:s.position||"",who:names[s.employee]||"",employee:s.employee||"",published:s.published===true,date:String(s.shift_date).slice(0,10),start:String(s.start_time||"").slice(0,5),end:String(s.end_time||"").slice(0,5)}));
     S.pub=S.pub||{};
     shifts.filter(s=>s.published).forEach(s=>{const scope=s.department==="shuttle"?"SHUTTLE":s.hotel_id;S.pub[scope+"|"+mondayOfDate(String(s.shift_date).slice(0,10))]=1});
     S.schedSeed=1;
@@ -1273,6 +1311,12 @@ function setMoreExpanded(on){
   }
   if(typeof render==="function")render();
 }
+Object.assign(I18N.es,{
+"Signed in:":"Sesión:",
+"Sign out / Switch user":"Salir / Cambiar usuario",
+"Your shift ended. Still working?":"Tu turno terminó. ¿Sigues trabajando?",
+"Stay signed in":"Seguir conectado"
+});
 function roleName(role){
   if(role==="Housekeeping") return t("HK Lead");
   return t(role||"");
@@ -2526,7 +2570,8 @@ async function signIn(){
       if(body.pin_reset_required===true)u.pin_reset_required=true;
       const set=await sb.auth.setSession({access_token:body.access_token,refresh_token:body.refresh_token});
       if(set.error||!set.data.session){loginErr="Could not reach sign-in.";loginPin="";renderLogin();return}
-      sbSession=set.data.session;sbPush=false;
+      sbSession=set.data.session;sbPush=false;shiftBusy=false;
+      if(window.HQSession)HQSession.noteSignIn(Date.now(),HQSession.browserStorage());
       absorbRoster([],u);
       enterApp(u);
       await ensureRoster(u);
@@ -2562,7 +2607,92 @@ function clearSessionChrome(){
   const nav=$("nav");if(nav){nav.innerHTML="";if(nav.parentNode&&nav.parentNode!==document.body)document.body.appendChild(nav)}
   ["hbt","hname"].forEach(function(id){const el=$(id);if(el)el.textContent=""});
 }
-async function signOut(){sbPush=false;sbSession=null;if(window.HHQContact)HHQContact.close();if(sb){try{await sb.auth.signOut()}catch(e){}}S.uid="";S.tab="home";S.role="";loginPin="";loginUid="";loginErr="";loginQ="";loginForgot=false;forgotNote="";clearSessionChrome();loadLang();rememberPushLang();save();renderLogin()}
+let signOutBusy=false,shiftBusy=false,resumeP=null;
+async function signOut(){
+  if(signOutBusy)return;
+  signOutBusy=true;
+  sbPush=false;sbSession=null;shiftBusy=false;
+  if(window.HHQContact)HHQContact.close();
+  if(window.HQSession)HQSession.clearDevice(HQSession.browserStorage());
+  if(sb){try{await sb.auth.signOut({scope:"local"})}catch(e){}}
+  S.uid="";S.tab="home";S.role="";loginPin="";loginUid="";loginErr="";loginQ="";loginForgot=false;forgotNote="";
+  clearSessionChrome();loadLang();rememberPushLang();save();renderLogin();
+  const bar=$("deskWho");if(bar)bar.hidden=true;
+  const stay=$("shiftStay");if(stay)stay.hidden=true;
+  signOutBusy=false;
+}
+function publishedForSignOut(s){
+  if(!s)return false;
+  if(s.published===true)return true;
+  return typeof shiftPublished==="function"&&shiftPublished(s);
+}
+function currentShiftDecision(){
+  if(authMode!=="live"||!useRemote()||!window.HQSession||!S||!S._shiftsLive)return null;
+  const u=meUser();if(!u)return null;
+  const store=HQSession.browserStorage();
+  return HQSession.shiftDecision({
+    now:Date.now(),
+    shifts:(S.shifts||[]).filter(publishedForSignOut),
+    person:{id:u.id,user_id:u.user_id||u.id,name:u.name},
+    surface:(typeof rMode==="function"&&rMode()==="desk")?"desk":"phone",
+    signedInAt:HQSession.readStarted(store),
+    stayedEnd:HQSession.readStay(u,store)
+  });
+}
+function paintDeskWho(){
+  const bar=$("deskWho");if(!bar)return;
+  const u=typeof meUser==="function"?meUser():null;
+  if(!u||!document.body.classList.contains("m-desk")){bar.hidden=true;return}
+  bar.hidden=false;
+  const k=$("deskWhoK");if(k)k.textContent=t("Signed in:");
+  const n=$("deskWhoName");if(n)n.textContent=u.name||"";
+  const meta=$("deskWhoMeta");if(meta)meta.textContent=roleName(u.role)+(S.hotel?" · "+S.hotel:"");
+  const b=$("deskSignout");if(b)b.textContent=t("Sign out / Switch user");
+}
+function paintShiftPrompt(show){
+  const el=$("shiftStay");if(!el)return;
+  if(!show||document.body.classList.contains("m-desk")){el.hidden=true;return}
+  el.hidden=false;
+  const msg=$("shiftStayMsg");if(msg)msg.textContent=t("Your shift ended. Still working?");
+  const yes=$("shiftStayYes");if(yes)yes.textContent=t("Stay signed in");
+  const no=$("shiftStayNo");if(no)no.textContent=t("Sign out");
+}
+function stayForShift(){
+  const u=meUser();const d=currentShiftDecision();
+  if(u&&d&&d.end&&window.HQSession)HQSession.writeStay(u,d.end,HQSession.browserStorage());
+  paintShiftPrompt(false);
+}
+function applyShiftRule(){
+  const d=currentShiftDecision();
+  if(!d){paintShiftPrompt(false);return}
+  if(d.action==="sign_out"){
+    if(shiftBusy||signOutBusy)return;
+    shiftBusy=true;
+    setTimeout(function(){signOut()},0);
+    return;
+  }
+  paintShiftPrompt(d.action==="prompt");
+}
+function resumeLiveSession(){
+  if(resumeP)return resumeP;
+  resumeP=(async function(){
+    try{
+      if(authMode!=="live"||!sb||!sbSession||!window.HQSession)return;
+      const now=Date.now();
+      const store=HQSession.browserStorage();
+      if(HQSession.idleExpired(HQSession.readSeen(store),now)){await signOut();return}
+      HQSession.writeSeen(now,store);
+      if(HQSession.needsRefresh(sbSession,now)){
+        let refreshed=null;
+        try{refreshed=await sb.auth.refreshSession()}catch(e){refreshed={error:e}}
+        if(refreshed&&refreshed.data&&refreshed.data.session)sbSession=refreshed.data.session;
+        else if(HQSession.refreshKind(refreshed&&refreshed.error)==="fatal"){await signOut();return}
+      }
+      applyShiftRule();
+    }finally{resumeP=null}
+  })();
+  return resumeP;
+}
 // ---- Daily welcome greeting (hotel staff, GMs; not JR Corporate). Messages live in data/welcome-messages.js as [English, Spanish].
 // One message per hotel per day (same for everyone at that hotel). Shown once per person per day until they tap "Let's go".
 const WELCOME_ROLES_OFF=["Above Property"];
@@ -4427,7 +4557,23 @@ document.getElementById("app").innerHTML='<div class="card">'+t("Loading staff d
   try{
     if(USE_SUPABASE){
       try{await ensureSb()}catch(e){directoryError="Could not reach sign-in.";sb=null;USE_SUPABASE=false}
-      if(sb){try{const {data}=await sb.auth.getSession();sbSession=data.session||null}catch(e){sbSession=null}}
+      if(sb){
+        try{
+          if(window.HQSession){
+            if(!sb._hhqAuth){
+              sb._hhqAuth=true;
+              sb.auth.onAuthStateChange(function(event,session){
+                if((event==="TOKEN_REFRESHED"||event==="SIGNED_IN")&&session)sbSession=session;
+                if(event==="SIGNED_OUT"&&!signOutBusy&&authMode==="live"&&S&&S.uid)signOut();
+              });
+            }
+            sbSession=await HQSession.claim(sb);
+            HQSession.watch(resumeLiveSession);
+          }else{
+            const {data}=await sb.auth.getSession();sbSession=data.session||null;
+          }
+        }catch(e){sbSession=null}
+      }
     }
     rememberPushLang();registerPushWorker();
     const list=await loadUsers();
@@ -5631,7 +5777,7 @@ function respPost(){const u=meUser();if(!u)return;const b=document.body,m=rMode(
   const app=$("app");app.classList.toggle("cols",m==="tab"&&!NOCOLS.includes(S.tab));
   b.classList.toggle("sb-mini",m==="desk"&&!!S.sbMini);
   const col=$("sbCollapse");if(col){const label=S.sbMini?bx("Expand menu","Abrir menú"):bx("Collapse menu","Cerrar menú");col.setAttribute("aria-expanded",S.sbMini?"false":"true");col.setAttribute("aria-label",label);col.setAttribute("data-sbtip",label)}
-  b.style.paddingBottom=m==="phone"?"84px":"0";respMount(m);respNav(m);respFloors(m);respForms(m);if(window.respPost2)respPost2(m);if(window.sbTipSync)sbTipSync()}
+  b.style.paddingBottom=m==="phone"?"84px":"0";respMount(m);respNav(m);respFloors(m);respForms(m);if(window.respPost2)respPost2(m);if(window.sbTipSync)sbTipSync();paintDeskWho();applyShiftRule()}
 {const _r=render;render=function(){_r();respPost()};const _rl=renderLogin;renderLogin=function(){_rl();document.body.classList.add("is-login");document.body.classList.remove("m-phone","m-tab","m-desk");document.body.classList.add("m-"+rMode());const s=$("side");if(s)s.hidden=true}
  const _go=go;go=function(x){if(rMode()==="tab"&&S.railOpen)S.railOpen=false;return _go(x)};
  let rm=rMode(),rt=0;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(()=>{const n=rMode();if(n!==rm){rm=n;if(meUser())render();else renderLogin()}},150)});
