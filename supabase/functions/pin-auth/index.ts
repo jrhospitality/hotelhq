@@ -123,5 +123,24 @@ Deno.serve(async (req) => {
     return json(200, { pin: reset.data, emailed });
   }
 
+  // Forgot PIN only files a request for the GM and AGM.
+  // It does not mint a PIN and it does not send mail.
+  // staff_contacts.email is the later hook for a reset link.
+  // Do not call sales-lead-email from here.
+  if (action === "forgot") {
+    const userId = String(payload.user_id || "");
+    const hotel = String(payload.hotel || "").trim().toUpperCase();
+    const hotelOk = hotel === "MSPWE" || hotel === "MSPAM" || hotel === "MSPMS" || hotel === "CORP";
+    const idOk = /^[0-9a-f-]{36}$/i.test(userId);
+    if (hotelOk && idOk) {
+      try {
+        await admin.rpc("request_pin_reset", { p_user: userId, p_hotel: hotel });
+      } catch (_err) {
+        // Same response either way. Do not include the id or any contact.
+      }
+    }
+    return json(200, { ok: true });
+  }
+
   return json(400, { error: "action" });
 });
