@@ -602,6 +602,7 @@
     mapLead: mapLead,
     mapRollup: mapRollup,
     rollup: rollup,
+    rollupRows: rollupRows,
     formatHours: formatHours,
     formHtml: formHtml,
     listHtml: listHtml,
