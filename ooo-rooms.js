@@ -172,6 +172,7 @@
       status: String(status || ""),
       createdAt: created ? String(created) : "",
       updatedAt: updated ? String(updated) : "",
+      source: String(row.source || ""),
       example: !!row.example
     };
   }
@@ -243,6 +244,7 @@
             updatedAt: order.updatedAt,
             createdLabel: formatStamp(order.createdAt, lang),
             updatedLabel: formatStamp(order.updatedAt, lang),
+            source: order.source || "",
             example: order.example
           };
         })
@@ -377,8 +379,11 @@
       ? tx(lang, "Updated", "Actualizada") + " " + order.updatedLabel
       : tx(lang, "Updated date not on file", "Sin fecha de actualización");
     var ex = order.example ? ' <span class="ex">' + esc(tx(lang, "EXAMPLE", "EJEMPLO")) + "</span>" : "";
+    var survey = String(order.source || "") === "guest_survey"
+      ? ' <span class="pill wo-survey">' + esc(tx(lang, "Guest survey", "Encuesta de huésped")) + "</span>"
+      : "";
     return '<p class="ooo-wo"><b>' + esc(tx(lang, "Work order", "Orden de trabajo")) + esc(id) + "</b> " +
-      esc(title) + ex + "<br><small>" + esc(created) + " · " + esc(updated) + "</small></p>";
+      esc(title) + survey + ex + "<br><small>" + esc(created) + " · " + esc(updated) + "</small></p>";
   }
   function roomHtml(room, lang) {
     var reason = reasonLabel(room, lang);
@@ -856,7 +861,8 @@
           title: row.title || "",
           status: row.status || "",
           createdAt: row.created_at || "",
-          updatedAt: row.updated_at || ""
+          updatedAt: row.updated_at || "",
+          source: row.source || ""
         };
       })
     };
@@ -867,11 +873,22 @@
     scopeHotels().forEach(function (hotel) {
       var statusQ = sb.from("hotelkey_live_room_status").select("hotel_id,room_number,ooo,oos,changed_at,observed_at").eq("hotel_id", hotel).eq("ooo", true);
       var reasonQ = sb.from("room_ooo").select("hotel_id,room_number,reason,note,since_at,return_on,cleared_at").eq("hotel_id", hotel).is("cleared_at", null);
-      var orderQ = sb.from("work_orders").select("id,hotel_id,room_number,location,title,status,created_at,updated_at").eq("hotel_id", hotel);
+      var orderQ = sb.from("work_orders").select("id,hotel_id,room_number,location,title,status,created_at,updated_at,source,survey_issue_id").eq("hotel_id", hotel);
       Promise.all([statusQ, reasonQ, orderQ]).then(function (parts) {
         var orders = parts[2] || {};
-        if (orders.error && /updated_at/i.test(String((orders.error && orders.error.message) || orders.error))) {
-          sb.from("work_orders").select("id,hotel_id,room_number,location,title,status,created_at").eq("hotel_id", hotel).then(function (retry) {
+        var msg = String((orders.error && (orders.error.message || orders.error)) || "");
+        if (orders.error && /source|survey_issue_id|updated_at/i.test(msg)) {
+          var cols = /source|survey_issue_id/i.test(msg)
+            ? "id,hotel_id,room_number,location,title,status,created_at,updated_at"
+            : "id,hotel_id,room_number,location,title,status,created_at";
+          sb.from("work_orders").select(cols).eq("hotel_id", hotel).then(function (retry) {
+            var retryMsg = String((retry && retry.error && (retry.error.message || retry.error)) || "");
+            if (retry && retry.error && /updated_at/i.test(retryMsg)) {
+              sb.from("work_orders").select("id,hotel_id,room_number,location,title,status,created_at").eq("hotel_id", hotel).then(function (older) {
+                applyLive(hotel, (parts[0] && parts[0].data) || [], (parts[1] && parts[1].data) || [], (older && older.data) || []);
+              }, function () {});
+              return;
+            }
             applyLive(hotel, (parts[0] && parts[0].data) || [], (parts[1] && parts[1].data) || [], (retry && retry.data) || []);
           }, function () {});
           return;

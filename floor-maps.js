@@ -338,7 +338,12 @@
     bits.push("</div>");
     bits.push("<p>" + esc(hk ? L("Assigned to", "Asignada a") + " " + hk : L("No housekeeper on the board.", "Sin camarista en el tablero.")) + "</p>");
     bits.push("<p>" + esc(orders.length ? orders.length + " " + L("open work orders", "órdenes abiertas") : L("No open work orders.", "Sin órdenes abiertas.")) + "</p>");
-    if (orders.length) bits.push("<ul>" + orders.map(function (w) { return "<li>" + esc(w.t || "") + "</li>"; }).join("") + "</ul>");
+    if (orders.length) bits.push("<ul>" + orders.map(function (w) {
+      var survey = String(w && w.source || "") === "guest_survey"
+        ? ' <span class="pill wo-survey">' + esc(L("Guest survey", "Encuesta de huésped")) + "</span>"
+        : "";
+      return "<li>" + esc(w.t || "") + survey + "</li>";
+    }).join("") + "</ul>");
     bits.push("<p>" + esc(reqs.length ? reqs.length + " " + L("open guest requests", "solicitudes abiertas") : L("No open guest requests.", "Sin solicitudes abiertas.")) + "</p>");
     if (reqs.length) bits.push("<ul>" + reqs.map(function (r) { return "<li>" + esc(r.note || "") + "</li>"; }).join("") + "</ul>");
     var actions = [];

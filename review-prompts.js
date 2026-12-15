@@ -256,6 +256,38 @@
       es: "Siguiente paso sugerido: " + parts.es.join(" ")
     };
   }
+  function surveyTicketNote(survey) {
+    if (!survey || survey.hotel !== "MSPWE") return null;
+    var items = survey.surveyIssues || [];
+    if (!items.length) return null;
+    var ids = [];
+    var waiting = false;
+    items.forEach(function (item) {
+      if (!item) return;
+      var n = item.workOrderId != null ? item.workOrderId : item.work_order_id;
+      if (n != null && String(n) !== "" && String(n) !== "0") ids.push(String(n));
+      else if (String(item.status || "") === "needs_room") waiting = true;
+    });
+    if (!ids.length && !waiting) return null;
+    return { ids: ids, waiting: waiting };
+  }
+  function surveyTicketSentences(note) {
+    var en = [];
+    var es = [];
+    if (!note) return { en: en, es: es };
+    if (note.ids.length === 1) {
+      en.push("Work order #" + note.ids[0] + " was created automatically.");
+      es.push("La orden de trabajo #" + note.ids[0] + " se creó automáticamente.");
+    } else if (note.ids.length > 1) {
+      en.push("Work orders #" + note.ids.join(" and #") + " were created automatically.");
+      es.push("Las órdenes de trabajo #" + note.ids.join(" y #") + " se crearon automáticamente.");
+    }
+    if (note.waiting) {
+      en.push("Waiting for the room on your Daily Briefing.");
+      es.push("Esperando la habitación en tu Resumen diario.");
+    }
+    return { en: en, es: es };
+  }
   function suggest(survey, staff) {
     if (!survey || HOTELS.indexOf(survey.hotel) < 0) return null;
     var comment = commentOf(survey);
@@ -280,7 +312,19 @@
     var en = [];
     var es = [];
     var undecided = [];
-    if (ticket && room) {
+    var surveyNote = ticket ? surveyTicketNote(survey) : null;
+    var surveyLines = surveyTicketSentences(surveyNote);
+    if (surveyNote) {
+      en.push.apply(en, surveyLines.en);
+      es.push.apply(es, surveyLines.es);
+      if (!room && surveyNote.waiting) {
+        undecided.push({
+          code: "room",
+          en: "The room number is not stored, so it cannot be filled in.",
+          es: "El número de habitación no está guardado, así que no se puede llenar."
+        });
+      }
+    } else if (ticket && room) {
       en.push("A ticket looks needed for room " + room + ". Open Guest Issues and type that room yourself. This does not create the ticket.");
       es.push("Parece que hace falta un ticket para la habitación " + room + ". Abre Quejas de huéspedes y escribe esa habitación tú mismo. Esto no crea el ticket.");
     } else if (ticket) {
@@ -351,7 +395,8 @@
       followup: followup,
       suggestionEn: line.en,
       suggestionEs: line.es,
-      undecided: undecided
+      undecided: undecided,
+      surveyNote: surveyNote
     };
   }
   function sourceOf(value) {
@@ -395,7 +440,10 @@
   }
   function promptLines(row, lang) {
     var lines = [];
-    if (row.ticket) {
+    if (row.surveyNote) {
+      var status = surveyTicketSentences(row.surveyNote);
+      (lang === "es" ? status.es : status.en).forEach(function (line) { lines.push(line); });
+    } else if (row.ticket) {
       lines.push(row.roomKnown
         ? tx(lang, "Ticket: room " + row.room + " is stored. Open Guest Issues and type it yourself.", "Ticket: la habitación " + row.room + " está guardada. Abre Quejas de huéspedes y escríbela tú mismo.")
         : tx(lang, "Ticket: look the room up. None is stored on this review.", "Ticket: busca la habitación. Esta reseña no trae ninguna."));
@@ -656,8 +704,36 @@
       } else if (ares.error && !missingFn(ares.error) && !/Preview only/i.test(String(ares.error.message || ""))) {
         ready = false;
       }
-      feed = { hotel: hotel, rows: rows, loading: false, ackReady: ready, acks: map };
-      try { if (typeof render === "function") render(); } catch (e) {}
+      function publish() {
+        if (feed.hotel !== hotel) return;
+        feed = { hotel: hotel, rows: rows, loading: false, ackReady: ready, acks: map };
+        try { if (typeof render === "function") render(); } catch (e) {}
+      }
+      var reviewIds = [];
+      if (hotel === "MSPWE") {
+        rows.forEach(function (row) {
+          if (row && row.sourceTable === "guest_reviews" && row.sourceId != null) reviewIds.push(row.sourceId);
+        });
+      }
+      if (!reviewIds.length) { publish(); return; }
+      client.from("survey_issue_items").select("review_id,status,work_order_id").in("review_id", reviewIds).then(function (ires) {
+        if (feed.hotel !== hotel) return;
+        var byId = {};
+        if (ires && !ires.error && ires.data) {
+          ires.data.forEach(function (item) {
+            if (!item || item.review_id == null) return;
+            var key = String(item.review_id);
+            if (!byId[key]) byId[key] = [];
+            byId[key].push({ status: item.status || "", workOrderId: item.work_order_id });
+          });
+        }
+        rows.forEach(function (row) {
+          if (!row || row.sourceTable !== "guest_reviews") return;
+          var items = byId[String(row.sourceId)];
+          if (items && items.length) row.surveyIssues = items;
+        });
+        publish();
+      }, publish);
     }, function () {
       if (feed.hotel !== hotel) return;
       feed.loading = false;

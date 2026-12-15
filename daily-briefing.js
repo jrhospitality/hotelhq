@@ -232,6 +232,106 @@
     var src = source ? '<div class="brsrc">' + esc(source) + "</div>" : "";
     return '<section class="card db-sec" id="dbWeather"><h3>' + esc(title) + "</h3>" + body + src + "</section>";
   }
+  function surveyDateLabel(value, lang) {
+    var raw = String(value || "");
+    var day = raw.slice(0, 10);
+    var stamp = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      var p = day.split("-").map(Number);
+      stamp = new Date(Date.UTC(p[0], p[1] - 1, p[2], 18, 0, 0));
+    } else if (raw) {
+      stamp = new Date(raw);
+    }
+    if (!stamp || isNaN(stamp.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat(lang === "es" ? "es" : "en-US", {
+        timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric"
+      }).format(stamp);
+    } catch (e) { return day; }
+  }
+  function surveyDept(code, lang) {
+    var key = String(code || "").toLowerCase();
+    if (key === "housekeeping") return lang === "es" ? "Limpieza" : "Housekeeping";
+    if (key === "maintenance") return lang === "es" ? "Mantenimiento" : "Maintenance";
+    return String(code || "");
+  }
+  function surveyArea(value) {
+    return String(value || "").replace(/\s+/g, " ").trim().replace(/\b[a-z]/g, function (ch) { return ch.toUpperCase(); });
+  }
+  function surveySummary(row, lang) {
+    row = row || {};
+    if (lang === "es") return row.summary_es || row.summaryEs || row.summary_en || row.summaryEn || "";
+    return row.summary_en || row.summaryEn || row.summary_es || row.summaryEs || "";
+  }
+  function surveyHtml(rows, lang, errors) {
+    lang = lang === "es" ? "es" : "en";
+    rows = (rows || []).filter(Boolean);
+    if (!rows.length) return "";
+    errors = errors || {};
+    var es = lang === "es";
+    var items = rows.map(function (row) {
+      var id = String(row.id == null ? "" : row.id);
+      var area = row.public_area == null ? "" : String(row.public_area).trim();
+      var hint = row.room_hint == null ? "" : String(row.room_hint).trim();
+      var when = surveyDateLabel(row.review_date || row.reviewDate, lang);
+      var chips = '<div class="db-survey-top"><span class="pill OC">' + esc(row.category || "") + "</span>";
+      if (row.department) chips += '<span class="pill">' + esc(surveyDept(row.department, lang)) + "</span>";
+      if (row.example) chips += '<span class="pill OD">' + esc(es ? "EJEMPLO" : "EXAMPLE") + "</span>";
+      chips += "</div>";
+      var date = when ? '<p class="db-survey-date">' + esc((es ? "Encuesta " : "Survey ") + when) + "</p>" : "";
+      var summary = '<div class="raw">' + esc(surveySummary(row, lang)) + "</div>";
+      var hintHtml = hint
+        ? '<p class="db-survey-hint">' + esc(es
+          ? "El comentario menciona la habitación " + hint + ". Confírmala antes de usarla."
+          : "The comment mentions room " + hint + ". Confirm before using it.") + "</p>"
+        : "";
+      var maybe = row.maybe_resolved
+        ? '<p class="db-survey-maybe">' + esc(es ? "Puede que se haya atendido durante la estadía." : "May have been handled during the stay.") + "</p>"
+        : "";
+      var err = errors[id] ? '<p class="db-survey-err" role="alert">' + esc(errors[id]) + "</p>" : "";
+      var controls = area
+        ? '<button type="button" class="btn" data-id="' + esc(id) + '" onclick="HHQBrief.surveyArea(this.getAttribute(\'data-id\'))">' +
+          esc((es ? "Crear ticket para " : "Create ticket for ") + surveyArea(area)) + "</button>"
+        : '<div class="db-survey-acts"><input id="dbSurveyRoom-' + esc(id) + '" inputmode="numeric" maxlength="4" autocomplete="off" spellcheck="false" aria-label="' +
+          esc(es ? "Habitación" : "Room") + '" placeholder="' + esc(es ? "Habitación" : "Room") + '">' +
+          '<button type="button" class="btn" data-id="' + esc(id) + '" onclick="HHQBrief.surveyRoom(this.getAttribute(\'data-id\'))">' +
+          esc(es ? "Crear orden de trabajo" : "Create work order") + "</button></div>";
+      var dismiss = '<button type="button" class="db-survey-dismiss" data-id="' + esc(id) + '" onclick="HHQBrief.surveyDismiss(this.getAttribute(\'data-id\'))">' +
+        esc(es ? "Descartar" : "Dismiss") + "</button>";
+      return '<li class="db-survey" data-id="' + esc(id) + '">' + chips + date + summary + hintHtml + maybe + err + controls + dismiss + "</li>";
+    }).join("");
+    return '<section class="card db-sec" id="dbSurvey"><h3>' + esc(es ? "Encuesta de huésped: busca la habitación" : "Guest survey: look up the room") + "</h3><ul>" + items + "</ul></section>";
+  }
+  function demoSurveyItems() {
+    return [
+      {
+        id: "demo-room",
+        review_date: "2026-12-01",
+        department: "maintenance",
+        category: "Toilet",
+        priority: "High",
+        summary_en: "EXAMPLE: toilet needs a look",
+        summary_es: "EJEMPLO: el inodoro necesita revisión",
+        public_area: null,
+        room_hint: "101",
+        maybe_resolved: false,
+        example: true
+      },
+      {
+        id: "demo-area",
+        review_date: "2026-12-02",
+        department: "housekeeping",
+        category: "Cleanliness",
+        priority: "Medium",
+        summary_en: "EXAMPLE: pool area needs a look",
+        summary_es: "EJEMPLO: el área de la alberca necesita revisión",
+        public_area: "pool",
+        room_hint: "",
+        maybe_resolved: true,
+        example: true
+      }
+    ];
+  }
   function briefHomeHtml(opts) {
     opts = opts || {};
     if (!opts.show) return "";
@@ -239,16 +339,17 @@
     var title = es ? "Resumen diario" : "Daily Briefing";
     var full = '<button type="button" onclick="go(\'dbrief\')">' + esc(es ? "Resumen completo" : "Full briefing") + "</button>";
     var missed = opts.missed || "";
+    var survey = opts.survey || "";
     var closed = opts.closed || "";
     var reviews = opts.reviews || "";
     var weather = opts.weather || "";
     var pins = opts.pins || "";
     if (opts.collapsed) {
       var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(es ? "Mostrar" : "Show") + "</span></button>";
-      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + pins + missed + closed + reviews + "</section>";
+      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + pins + missed + survey + closed + reviews + "</section>";
     }
     var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(es ? "Ocultar" : "Collapse") + "</button>" + full + "</div>";
-    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + weather + pins + missed + closed + reviews + "</section>";
+    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + weather + pins + missed + survey + closed + reviews + "</section>";
   }
 
   var api = {
@@ -257,6 +358,8 @@
     demoAckedSample: demoAckedSample,
     withoutAcknowledged: withoutAcknowledged,
     missedHtml: missedHtml,
+    surveyHtml: surveyHtml,
+    demoSurveyItems: demoSurveyItems,
     showHomeBrief: showHomeBrief,
     briefHomeHtml: briefHomeHtml,
     weatherSection: weatherSection
@@ -461,10 +564,11 @@
       }).join("") + "</ul></section>";
     }).join("");
     var missed = hotel === "MSPWE" ? missedBlock(hotel) : "";
+    var survey = surveyBlock(hotel);
     var closed = closedBlock(hotel);
     var reviews = reviewBlock(hotel);
     var pins = pinBlock(hotel);
-    if (!body && !missed && !closed && !reviews && !pins) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
+    if (!body && !missed && !survey && !closed && !reviews && !pins) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
     var name = (typeof HOTELS !== "undefined" && HOTELS[hotel]) || hotel;
     var F = root.FeedFreshness;
     var notes = "";
@@ -474,7 +578,7 @@
       notes += F.noteFor("hotelkey_live", hotel, lang) || "";
       notes += F.noteFor("labor_he", hotel, lang) || "";
     }
-    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + weather + pins + body + missed + closed + reviews + "</div>";
+    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + weather + pins + body + missed + survey + closed + reviews + "</div>";
   }
 
   if (typeof M !== "undefined") M.dbrief = ["📰", "Daily Briefing"];
@@ -625,6 +729,193 @@
       if (typeof render === "function") render();
     }, function () {});
   };
+  var liveSurvey = { hotel: "", rows: null, loading: false };
+  var demoSurveyGone = {};
+  var surveyErrors = {};
+  function surveyRemote() {
+    try { return typeof useRemote === "function" && !!useRemote(); } catch (e) { return false; }
+  }
+  function surveyLang() { return (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en"; }
+  function surveySay(en, es) { return surveyLang() === "es" ? es : en; }
+  function ensureSurvey(hotel) {
+    var client = sbClient();
+    try { if (!(surveyRemote() && client && client.rpc)) return; } catch (e) { return; }
+    if (liveSurvey.hotel === hotel && (liveSurvey.rows || liveSurvey.loading)) return;
+    liveSurvey = { hotel: hotel, rows: [], loading: true };
+    client.rpc("list_survey_issues", { p_hotel: hotel }).then(function (res) {
+      if (liveSurvey.hotel !== hotel) return;
+      liveSurvey.loading = false;
+      liveSurvey.rows = (!res || res.error || !Array.isArray(res.data)) ? [] : res.data;
+      if (typeof render === "function") render();
+    }, function () {
+      if (liveSurvey.hotel !== hotel) return;
+      liveSurvey.loading = false;
+      liveSurvey.rows = [];
+    });
+  }
+  function surveyRows(hotel) {
+    if (!hotel) return [];
+    if (!surveyRemote()) {
+      if (hotel !== "MSPWE") return [];
+      return demoSurveyItems().filter(function (row) { return !demoSurveyGone[String(row.id)]; });
+    }
+    ensureSurvey(hotel);
+    if (liveSurvey.hotel !== hotel) return [];
+    return liveSurvey.rows || [];
+  }
+  function surveyBlock(hotel) {
+    if (!allowed()) return "";
+    return surveyHtml(surveyRows(hotel), surveyLang(), surveyErrors);
+  }
+  function surveyToast(en, es) {
+    try { if (typeof showToast === "function") showToast(surveySay(en, es)); } catch (e) {}
+  }
+  function roomMissingText() {
+    return surveySay("That room isn't at this hotel.", "Esa habitación no es de este hotel.");
+  }
+  function setSurveyError(id, message) {
+    surveyErrors[String(id)] = message || "";
+    if (typeof render === "function") render();
+  }
+  function dropSurvey(id) {
+    var key = String(id);
+    demoSurveyGone[key] = true;
+    if (liveSurvey.rows) liveSurvey.rows = liveSurvey.rows.filter(function (row) { return String(row.id) !== key; });
+    delete surveyErrors[key];
+  }
+  function findSurvey(id) {
+    var key = String(id);
+    var hotel = "";
+    try { hotel = hotelOf(); } catch (e) {}
+    var rows = surveyRows(hotel);
+    for (var i = 0; i < rows.length; i++) if (String(rows[i].id) === key) return rows[i];
+    return null;
+  }
+  function roomKnown(hotel, room) {
+    var rooms = [];
+    try { rooms = (S.h && S.h[hotel] && S.h[hotel].rooms) || []; } catch (e) { rooms = []; }
+    return rooms.some(function (r) {
+      return String(r && (r.n != null ? r.n : r.room_number) || "") === String(room);
+    });
+  }
+  function priLocal(priority) {
+    if (priority === "Low") return "Low";
+    if (priority === "High" || priority === "Urgent") return "High";
+    return "Med";
+  }
+  function rememberWorkOrder(hotel, id, room, item) {
+    try {
+      var d = S.h && S.h[hotel];
+      if (!d) return;
+      d.wo = d.wo || [];
+      if (d.wo.some(function (w) { return String(w.id) === String(id); })) return;
+      var title = surveyLang() === "es"
+        ? (item.summary_es || item.summaryEs || item.summary_en || item.summaryEn || "")
+        : (item.summary_en || item.summaryEn || item.summary_es || item.summaryEs || "");
+      d.wo.unshift({
+        id: id,
+        sb_id: id,
+        room: room,
+        t: title,
+        note: title,
+        category: item.category || "",
+        p: priLocal(item.priority),
+        s: "Open",
+        photo: "",
+        photo_paths: [],
+        comments: [],
+        source: "guest_survey",
+        surveyIssueId: item.id,
+        ex: item.example ? 1 : 0,
+        createdAt: new Date().toISOString()
+      });
+    } catch (e) {}
+  }
+  function reloadWorkOrders(hotel) {
+    if (!surveyRemote() || typeof dbSelect !== "function" || typeof hhqMapWorkOrder !== "function") return;
+    dbSelect("work_orders", { eq: { hotel_id: hotel }, order: "id" }).then(function (wos) {
+      if (!wos || !wos.length) return;
+      var d = S.h && S.h[hotel];
+      if (!d) return;
+      d._liveWo = 1;
+      d.wo = wos.map(hhqMapWorkOrder);
+      if (typeof render === "function") render();
+    }, function () {});
+  }
+  function nextWoId(hotel) {
+    var max = 0;
+    try {
+      ((S.h[hotel] && S.h[hotel].wo) || []).forEach(function (w) { max = Math.max(max, Number(w && w.id) || 0); });
+    } catch (e) {}
+    return max + 1;
+  }
+  function finishCreate(item, room, woId) {
+    var hotel = "";
+    try { hotel = hotelOf(); } catch (e) {}
+    dropSurvey(item.id);
+    if (woId != null && woId !== "") {
+      rememberWorkOrder(hotel, woId, room, item);
+      surveyToast("Work order #" + woId + " created", "Orden de trabajo #" + woId + " creada");
+    }
+    if (typeof render === "function") render();
+    if (surveyRemote()) reloadWorkOrders(hotel);
+  }
+  function rpcFailText(error) {
+    var msg = String((error && (error.message || error.details || error.code || error)) || error || "");
+    if (/ROOM_NOT_FOUND/i.test(msg)) return roomMissingText();
+    return surveySay("Could not create the work order.", "No se pudo crear la orden de trabajo.");
+  }
+  function surveyDemo(id) { return !surveyRemote() || String(id).indexOf("demo-") === 0; }
+  root.HHQBrief.surveyRoom = function (id) {
+    var item = findSurvey(id);
+    if (!item || (item.public_area != null && String(item.public_area).trim())) return;
+    var input = typeof document !== "undefined" ? document.getElementById("dbSurveyRoom-" + id) : null;
+    var room = input ? String(input.value || "").replace(/\s+/g, "") : "";
+    if (!/^\d{3,4}$/.test(room)) { setSurveyError(id, roomMissingText()); return; }
+    var hotel = "";
+    try { hotel = hotelOf(); } catch (e) {}
+    if (surveyDemo(id)) {
+      if (!roomKnown(hotel, room)) { setSurveyError(id, roomMissingText()); return; }
+      finishCreate(item, room, nextWoId(hotel));
+      return;
+    }
+    var client = sbClient();
+    if (!client) return;
+    client.rpc("survey_issue_set_room", { p_item: Number(id), p_room: room }).then(function (res) {
+      if (!res || res.error || res.data == null || res.data === "") { setSurveyError(id, rpcFailText(res && res.error)); return; }
+      finishCreate(item, room, res.data);
+    }, function (err) { setSurveyError(id, rpcFailText(err)); });
+  };
+  root.HHQBrief.surveyArea = function (id) {
+    var item = findSurvey(id);
+    var area = item && item.public_area != null ? surveyArea(item.public_area) : "";
+    if (!item || !area) return;
+    var hotel = "";
+    try { hotel = hotelOf(); } catch (e) {}
+    if (surveyDemo(id)) { finishCreate(item, area, nextWoId(hotel)); return; }
+    var client = sbClient();
+    if (!client) return;
+    client.rpc("survey_issue_ticket_area", { p_item: Number(id) }).then(function (res) {
+      if (!res || res.error || res.data == null || res.data === "") { setSurveyError(id, rpcFailText(res && res.error)); return; }
+      finishCreate(item, area, res.data);
+    }, function (err) { setSurveyError(id, rpcFailText(err)); });
+  };
+  root.HHQBrief.surveyDismiss = function (id) {
+    var item = findSurvey(id);
+    if (!item) return;
+    var reason = null;
+    try { reason = window.prompt(surveySay("Reason to dismiss (optional)", "Motivo para descartar (opcional)")); } catch (e) { reason = ""; }
+    if (reason == null) return;
+    reason = String(reason).trim().slice(0, 200);
+    if (surveyDemo(id)) { dropSurvey(id); if (typeof render === "function") render(); return; }
+    var client = sbClient();
+    if (!client) return;
+    client.rpc("survey_issue_dismiss", { p_item: Number(id), p_reason: reason || null }).then(function (res) {
+      if (res && res.error) return;
+      dropSurvey(id);
+      if (typeof render === "function") render();
+    }, function () {});
+  };
   function inlineHtml() {
     var auth = "";
     var surface = "";
@@ -637,17 +928,18 @@
     if (!hotel) return "";
     var blocks = sections(gather(hotel));
     var missed = missedBlock(hotel);
+    var survey = surveyBlock(hotel);
     var closed = closedBlock(hotel);
     var reviews = reviewBlock(hotel);
     var pins = pinBlock(hotel);
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var grid = blocks.length ? '<div class="hhq-brief-grid">' + blocks.map(compact).join("") + "</div>" : "";
     var weather = collapsed() ? "" : weatherSection(hotel, weatherOpts(hotel, lang));
-    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, weather: weather, pins: pins || "", missed: missed || "", closed: closed || "", reviews: reviews || "" });
+    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, weather: weather, pins: pins || "", missed: missed || "", survey: survey || "", closed: closed || "", reviews: reviews || "" });
   }
   root.HHQBrief.inlineHtml = inlineHtml;
 
   var css = document.createElement("style");
-  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbWeather,#dbRoot>#dbMissed,#dbRoot>#dbWoClose,#dbRoot>#dbReviews{grid-column:1/-1}#dbWoClose ul{list-style:none;margin:8px 0 0;padding:0}#dbWoClose .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbWoClose .db-wo-close{flex:1;min-width:0}#dbWoClose small{display:block;color:#5c6570;font-weight:650}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}";
+  css.textContent = ".db-hotel{font-weight:750;color:#5c6570;margin:0 0 8px}.db-sec h3{margin:0 0 6px}.db-big{font-size:28px;font-weight:800;margin:0}.db-sec ul{margin:0;padding-left:18px}.db-sec li{margin:0 0 6px}#dbMissed ul{list-style:none;margin:8px 0 0;padding:0}#dbMissed .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbMissed small{display:block;color:#9a3412;font-weight:750}.hhq-brief{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px;margin:0 0 12px}.hhq-brief-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hhq-brief-hd h3{margin:0;flex:1}.hhq-brief-hd button,.hhq-brief-bar{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:10px;min-height:36px;font-weight:750;padding:0 12px}.hhq-brief-bar{display:flex;width:100%;align-items:center;justify-content:space-between}.hhq-brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.db-mini{background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-go{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:#f7f8fa;border:1px solid #e6e8ee;border-radius:12px;padding:10px}.db-wo-inner.db-wo-go{background:transparent;border:0;padding:0}.db-wo-go:focus-visible{outline:2px solid #14365d;outline-offset:2px}.db-mini b{display:block;font-size:18px;line-height:1.2}.db-mini span{display:block;color:#5c6570;font-size:12px;font-weight:700}@media(min-width:1024px){#dbRoot{display:grid;grid-template-columns:1fr 1fr;gap:12px}#dbRoot>h2,#dbRoot>.db-hotel,#dbRoot>#dbWeather,#dbRoot>#dbMissed,#dbRoot>#dbSurvey,#dbRoot>#dbWoClose,#dbRoot>#dbReviews{grid-column:1/-1}#dbWoClose ul{list-style:none;margin:8px 0 0;padding:0}#dbWoClose .db-miss{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #e6e8ee}#dbWoClose .db-wo-close{flex:1;min-width:0}#dbWoClose small{display:block;color:#5c6570;font-weight:650}}#uxHero.hhq-home .hhq-brief,#uxHero.glance-on .hhq-brief{display:block!important}#hhqToday>.hhq-brief{margin:0 0 10px}#dbSurvey ul{list-style:none;margin:8px 0 0;padding:0}#dbSurvey .db-survey{padding:10px 0;border-top:1px solid #e6e8ee}#dbSurvey .db-survey-top{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}#dbSurvey .db-survey-date,#dbSurvey .db-survey-hint{margin:0 0 6px;color:#5c6570;font-size:13px}#dbSurvey .db-survey-maybe{margin:0 0 6px;color:#9a3412;font-weight:700}#dbSurvey .raw{margin:0 0 6px}#dbSurvey .db-survey-err{color:#c0262d;font-weight:700;margin:0 0 6px}#dbSurvey .db-survey-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#dbSurvey .db-survey-acts input{max-width:140px;min-height:44px}#dbSurvey .db-survey-dismiss{background:none;border:0;padding:8px 0;min-height:44px;color:#14365d;font-weight:750;text-decoration:underline;cursor:pointer}";
   document.head.appendChild(css);
 })(typeof window !== "undefined" ? window : globalThis);
