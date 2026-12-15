@@ -251,18 +251,14 @@
   function bag(hotel, key) {
     try { return ((S.h || {})[hotel] || {})[key] || []; } catch (e) { return []; }
   }
-  function clearCharts() {
-    charts.forEach(function (chart) { try { chart.destroy(); } catch (e) {} });
-    charts = [];
-  }
-  function reduced() {
-    try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
-  }
   function baseOptions(extra) {
     var opt = {
       responsive: true,
       maintainAspectRatio: false,
-      animation: reduced() ? false : { duration: 280 },
+      // A replayed animation is the flash. Draw the final frame, including
+      // when a phone URL bar resizes the canvas.
+      animation: false,
+      resizeDelay: 200,
       plugins: { legend: { labels: { color: "#1c1f26", font: { size: 14 }, boxWidth: 12 } } },
       scales: {
         x: { ticks: { color: "#3e4a59", font: { size: 13 } }, grid: { display: false } },
@@ -272,15 +268,46 @@
     if (extra) Object.keys(extra).forEach(function (key) { opt[key] = extra[key]; });
     return opt;
   }
+  function signature(config) {
+    try {
+      return JSON.stringify({
+        type: config.type,
+        labels: config.data && config.data.labels,
+        sets: ((config.data && config.data.datasets) || []).map(function (row) {
+          return {
+            t: row.type || "",
+            l: row.label,
+            d: row.data,
+            b: row.backgroundColor,
+            c: row.borderColor,
+            f: row.fill,
+            dash: row.borderDash
+          };
+        })
+      });
+    } catch (e) { return ""; }
+  }
   function draw(canvas, config) {
     if (!canvas || !root.Chart) return;
+    var sig = signature(config);
     var prev = null;
     try { prev = root.Chart.getChart ? root.Chart.getChart(canvas) : null; } catch (e) { prev = null; }
+    if (prev && prev.config && prev.config.type === config.type) {
+      if (charts.indexOf(prev) < 0) charts.push(prev);
+      if (sig && canvas.getAttribute("data-hq-sig") === sig) return;
+      prev.data.labels = config.data.labels;
+      prev.data.datasets = config.data.datasets;
+      if (sig) canvas.setAttribute("data-hq-sig", sig);
+      prev.update("none");
+      return;
+    }
     if (prev) {
       try { prev.destroy(); } catch (e2) {}
       charts = charts.filter(function (chart) { return chart !== prev; });
     }
-    charts.push(new root.Chart(canvas, config));
+    var created = new root.Chart(canvas, config);
+    if (sig) canvas.setAttribute("data-hq-sig", sig);
+    charts.push(created);
   }
   var stash = {};
   function kpi(value, en, es, lang) {
@@ -564,12 +591,97 @@
     }
   }
 
+  var GARAGE_ID = "hqChartGarage";
+  function garage() {
+    var box = document.getElementById(GARAGE_ID);
+    if (box) return box;
+    box = document.createElement("div");
+    box.id = GARAGE_ID;
+    box.setAttribute("aria-hidden", "true");
+    // Keep the parked chart at its current width. A display:none or zero-width
+    // holder makes ResizeObserver resize the canvas to nothing, which flashes.
+    box.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;overflow:hidden;height:0;z-index:-1";
+    if (document.body) document.body.appendChild(box);
+    return box;
+  }
+  // render() replaces #app with innerHTML. Park the chart block first so the
+  // canvas elements, and the Chart instances on them, survive that wipe.
+  function parkCharts() {
+    var box = garage();
+    if (!box || !document.body) return;
+    document.querySelectorAll("[data-hq-chart]").forEach(function (wrap) {
+      if (wrap.parentNode === box) return;
+      var width = wrap.getBoundingClientRect().width;
+      if (width) box.style.width = width + "px";
+      box.appendChild(wrap);
+    });
+  }
+  function destroyCanvas(canvas) {
+    var prev = null;
+    try { prev = root.Chart && root.Chart.getChart && root.Chart.getChart(canvas); } catch (e) { prev = null; }
+    if (!prev) return;
+    try { prev.destroy(); } catch (e2) {}
+    charts = charts.filter(function (chart) { return chart !== prev; });
+  }
+  function destroyWrap(wrap) {
+    if (!wrap) return;
+    wrap.querySelectorAll("canvas").forEach(destroyCanvas);
+    wrap.remove();
+  }
+  function chartsMissing(wrap) {
+    var canvases = wrap.querySelectorAll("canvas");
+    if (!canvases.length) return false;
+    if (!root.Chart || !root.Chart.getChart) return true;
+    for (var i = 0; i < canvases.length; i++) {
+      var prev = null;
+      try { prev = root.Chart.getChart(canvases[i]); } catch (e) { prev = null; }
+      if (!prev) return true;
+    }
+    return false;
+  }
+  function placeChart(wrap, tab) {
+    var slot = tab === "home" ? (document.getElementById("hhqToday") || document.getElementById("app")) : document.getElementById("app");
+    if (!slot) return false;
+    if (tab === "home") {
+      var glance = slot.querySelector("#glanceHome");
+      if (glance) glance.insertAdjacentElement("afterend", wrap);
+      else slot.appendChild(wrap);
+    } else {
+      var h2 = slot.querySelector("h2");
+      var bar = h2 && h2.closest ? h2.closest(".pgbar") : null;
+      if (bar) bar.insertAdjacentElement("afterend", wrap);
+      else if (h2) h2.insertAdjacentElement("afterend", wrap);
+      else slot.insertBefore(wrap, slot.firstChild);
+    }
+    return true;
+  }
+  function rebind(wrap) {
+    if (!root.Chart || !root.Chart.getChart) return;
+    wrap.querySelectorAll("canvas").forEach(function (canvas) {
+      var chart = null;
+      try { chart = root.Chart.getChart(canvas); } catch (e) { chart = null; }
+      if (!chart || !chart.unbindEvents || !chart.bindEvents) return;
+      try { chart.unbindEvents(); chart.bindEvents(); } catch (e2) {}
+    });
+  }
+  function transplant(existing, wrap) {
+    if (!existing) return;
+    var keep = {};
+    existing.querySelectorAll("canvas[id]").forEach(function (canvas) { keep[canvas.id] = canvas; });
+    wrap.querySelectorAll("canvas[id]").forEach(function (fresh) {
+      var kept = keep[fresh.id];
+      if (!kept) return;
+      fresh.replaceWith(kept);
+      delete keep[fresh.id];
+    });
+    Object.keys(keep).forEach(function (id) { destroyCanvas(keep[id]); });
+    existing.remove();
+  }
+
   var paintSerial = 0;
   function paint() {
     if (!signedIn() || typeof S === "undefined") return;
     var serial = ++paintSerial;
-    clearCharts();
-    document.querySelectorAll("[data-hq-chart]").forEach(function (el) { el.remove(); });
     var tab = tabNow();
     var role = roleNow();
     var hotel = hotelNow();
@@ -588,23 +700,24 @@
     if ((tab === "labor" || tab === "lcmd") && leader(role)) parts.push(laborBlock(hotel, lang, demo));
     if (tab === "ihg" || tab === "insp") parts.push(inspBlock(hotel, tab, lang, demo));
     var html = parts.filter(Boolean).join("");
-    if (!html) return;
-    var slot = tab === "home" ? (document.getElementById("hhqToday") || document.getElementById("app")) : document.getElementById("app");
-    if (!slot) return;
-    var wrap = document.createElement("div");
-    wrap.setAttribute("data-hq-chart", "1");
-    wrap.className = "hq-charts";
-    wrap.innerHTML = html;
-    if (tab === "home") {
-      var glance = slot.querySelector("#glanceHome");
-      if (glance) glance.insertAdjacentElement("afterend", wrap);
-      else slot.appendChild(wrap);
+    var existing = document.querySelector("[data-hq-chart]");
+    document.querySelectorAll("[data-hq-chart]").forEach(function (el) { if (el !== existing) destroyWrap(el); });
+    if (!html) {
+      destroyWrap(existing);
+      return;
+    }
+    if (existing && existing._hqSrc === html) {
+      if (!placeChart(existing, tab)) { destroyWrap(existing); return; }
+      if (!chartsMissing(existing)) return;
     } else {
-      var h2 = slot.querySelector("h2");
-      var bar = h2 && h2.closest ? h2.closest(".pgbar") : null;
-      if (bar) bar.insertAdjacentElement("afterend", wrap);
-      else if (h2) h2.insertAdjacentElement("afterend", wrap);
-      else slot.insertBefore(wrap, slot.firstChild);
+      var wrap = document.createElement("div");
+      wrap.setAttribute("data-hq-chart", "1");
+      wrap.className = "hq-charts";
+      wrap.innerHTML = html;
+      wrap._hqSrc = html;
+      transplant(existing, wrap);
+      if (!placeChart(wrap, tab)) { destroyWrap(wrap); return; }
+      rebind(wrap);
     }
     function drawIfCurrent() {
       if (serial !== paintSerial) return;
@@ -655,6 +768,7 @@
     if (typeof render !== "function") return;
     var prev = render;
     root.render = function () {
+      try { parkCharts(); } catch (e0) {}
       var result = prev.apply(this, arguments);
       try { paint(); } catch (e) {}
       return result;
