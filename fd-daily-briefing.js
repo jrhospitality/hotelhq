@@ -264,17 +264,22 @@
     return '<section class="fdb-sec" data-sec="weather"><h4>' +
       esc(lang === "es" ? sec.es : sec.en) + badge + "</h4>" + body + "</section>";
   }
+  var SEC_DRILL = { notes: "notes", vips: "vips", meetings: "meetings", groups: "groups", shuttle: "shuttle", ooo: "rooms-ooo", events: "events" };
   function sectionHtml(sec, lang) {
     if (sec && sec.id === "weather") return weatherBlock(sec, lang);
     var lib = fold();
+    var drill = SEC_DRILL[sec.id] || "";
     var open = (sec.open || []).map(function (row) {
       var meta = [row.time, row.by, row.eliteTier, row.role].filter(Boolean).join(" · ");
       var ackBtn = sec.id === "notes" ? "" :
         '<button type="button" class="btn2 fdb-ack" data-id="' + esc(row.id) + '" onclick="HHQFdBrief.ack(this.getAttribute(\'data-id\'))">' +
         esc(tx(lang, "ack")) + "</button>";
       var ex = row.example ? ' <span class="ex">' + esc(tx(lang, "example")) + "</span>" : "";
-      return '<li class="fdb-item"><span><b>' + esc(row.line) + "</b>" +
-        (meta ? "<small>" + esc(meta) + "</small>" : "") + ex + "</span>" + ackBtn + "</li>";
+      var body = "<b>" + esc(row.line) + "</b>" + (meta ? "<small>" + esc(meta) + "</small>" : "") + ex;
+      var go = drill
+        ? '<button type="button" class="hhq-tap fdb-go" data-drill="' + esc(drill) + '" onclick="hhqDrill(this)">' + body + '<span class="hhq-chev" aria-hidden="true">›</span></button>'
+        : "<span>" + body + "</span>";
+      return '<li class="fdb-item">' + go + ackBtn + "</li>";
     }).join("");
     var doneHtml = "";
     if (sec.done && sec.done.length && lib && lib.compactRow && lib.group) {
@@ -290,8 +295,12 @@
       }).join(""), sec.done.length, lang);
     }
     var list = open ? "<ul>" + open + "</ul>" : "";
+    var title = esc(lang === "es" ? sec.es : sec.en);
+    var head = drill
+      ? '<button type="button" class="hhq-tap" data-drill="' + esc(drill) + '" onclick="hhqDrill(this)">' + title + ' <span class="hhq-chev" aria-hidden="true">›</span></button>'
+      : title;
     return '<section class="fdb-sec" data-sec="' + esc(sec.id) + '"><h4>' +
-      esc(lang === "es" ? sec.es : sec.en) +
+      head +
       ' <span class="fdb-n">' + esc(String(sec.count)) + "</span></h4>" + list + doneHtml + "</section>";
   }
   function cardHtml(secs, lang, opts) {

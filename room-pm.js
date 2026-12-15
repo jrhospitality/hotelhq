@@ -387,11 +387,16 @@
     var title = lang === "es" ? view.title_es : view.title_en;
     var rows = (view.tasks || []).map(function (t) { return rowHtml(t, view, lang, extras); }).join("");
     var math = view.left + " ÷ " + view.weeks;
+    function pmBit(drill, value, label) {
+      return '<button type="button" class="hhq-tap" data-drill="' + drill + '" onclick="hhqDrill(this)" aria-label="' + esc(label) + '"><b>' + value + "</b>" + esc(label) + '<span class="hhq-chev" aria-hidden="true">›</span></button>';
+    }
     return '<div class="card" id="room-pm-' + esc(view.id) + '"><h3>' + esc(title) + "</h3>" +
-      '<div class="kpi"><div><b>' + view.done + "/" + view.total + "</b>" + esc(L("Rooms done", "Habitaciones listas", lang)) + "</div>" +
-      "<div><b>" + view.left + "</b>" + esc(L("Still to do", "Faltan", lang)) + "</div>" +
-      "<div><b>" + view.weeks + "</b>" + esc(L("Weeks left", "Semanas restantes", lang)) + "</div>" +
-      '<div><b class="' + paceClass + '">' + esc(pace) + "</b>" + esc(L("Quarter pace", "Ritmo del trimestre", lang)) + "</div></div>" +
+      '<div class="kpi">' +
+      pmBit("pm-week", view.done + "/" + view.total, L("Rooms done", "Habitaciones listas", lang)) +
+      pmBit("pm-due", view.left, L("Still to do", "Faltan", lang)) +
+      pmBit("pm-week", view.weeks, L("Weeks left", "Semanas restantes", lang)) +
+      pmBit("pm-overdue", '<span class="' + paceClass + '">' + esc(pace) + "</span>", L("Quarter pace", "Ritmo del trimestre", lang)) +
+      "</div>" +
       "<p><b>" + (view.tasks || []).length + "</b> " + esc(L("rooms this week", "habitaciones esta semana", lang)) +
       " <small>(" + esc(math) + " " + esc(L("rounded up", "redondeado hacia arriba", lang)) + ")</small></p>" +
       (rows || "<p>" + esc(L("Monday morning assigns the next rooms.", "El lunes por la mañana se asignan las siguientes habitaciones.")) + "</p>") +
@@ -614,14 +619,27 @@
     var lang = LANG === "es" ? "es" : "en";
     var F = root.FeedFreshness;
     var staleNote = remote() && F && F.noteFor ? (F.noteFor("hotelkey_live", S && S.hotel, lang) || "") : "";
+    var demoRooms = true;
+    try { if (typeof authMode !== "undefined" && authMode === "live") demoRooms = false; } catch (eDemo) { demoRooms = false; }
     var note = staleNote ? "" : (remote()
       ? L("HotelKey marks occupied and out-of-order rooms. Swap offers vacant rooms first.", "HotelKey marca ocupadas y fuera de servicio. El cambio ofrece primero las vacías.", lang)
-      : L("Example room codes. Swap offers vacant rooms first.", "Códigos de ejemplo. El cambio ofrece primero las vacías.", lang));
+      : (demoRooms
+        ? L("Example room codes. Swap offers vacant rooms first.", "Códigos de ejemplo. El cambio ofrece primero las vacías.", lang)
+        : L("Room status is not on this feed yet.", "El estado del cuarto todavía no está en esta fuente.", lang)));
     var lead = staleNote
       ? '<div id="room-pm-status">' + staleNote + "</div>"
       : '<p id="room-pm-status"><small>' + esc(note) + "</small></p>";
     return lead + bag.programs.map(function (view) {
-      return cardHtml(view, lang, {
+      var shown = view;
+      if (typeof S !== "undefined" && S && S.pmf === "overdue") {
+        var monday = view.monday || mondayOf(todayIso());
+        shown = Object.assign({}, view, {
+          tasks: (view.tasks || []).filter(function (t) {
+            return !t.done && (t.carried || (t.week && t.week < monday));
+          })
+        });
+      }
+      return cardHtml(shown, lang, {
         statuses: currentStatus(),
         monday: view.monday || mondayOf(todayIso()),
         swapId: S && S.roomPmSwap,
