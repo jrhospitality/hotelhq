@@ -1075,6 +1075,7 @@ Object.assign(I18N.es,{
 "Confirm the new PIN":"Confirma el PIN nuevo",
 "PINs do not match.":"Los PIN no coinciden.",
 "That PIN is too easy or was retired. Pick another.":"Ese PIN es muy fácil o ya se retiró. Elige otro.",
+"Could not save the PIN. Try again.":"No se pudo guardar el PIN. Inténtalo otra vez.",
 "PIN saved.":"PIN guardado.",
 "Reset PIN":"Restablecer PIN",
 "Temporary PIN. Shown once on this screen only. It is not saved in HotelHQ.":"PIN temporal. Se muestra una sola vez en esta pantalla. HotelHQ no lo guarda.",
@@ -2374,16 +2375,30 @@ function pinRun(key){
   if(key==="save"){submitNewPin();return}
   pinKey(key);
 }
+let pinPointerAt=0;
+// pointerdown runs the key, then the screen may re-render and drop that button.
+// The click that follows can land on a new control. Ignore any click in this
+// window. Enter/Space still work: they click with no preceding pointerdown.
+// A new press outside the keypad clears the window so that control can click.
+document.addEventListener("pointerdown",function(e){
+  const kp=e.target&&e.target.closest&&e.target.closest(".kp button");
+  if(!kp)pinPointerAt=0;
+},true);
+document.addEventListener("click",function(e){
+  if(pinPointerAt&&Date.now()-pinPointerAt<800){e.preventDefault();e.stopPropagation()}
+},true);
 function pinPress(e, key){
   if(!e)return;
   if(e.type==="pointerdown"){
     if(e.button!=null&&e.button!==0)return;
     if(e.cancelable)e.preventDefault();
+    pinPointerAt=Date.now();
     const el=e.currentTarget;
     if(el){el._pinDown=1;setTimeout(function(){el._pinDown=0},700)}
     pinRun(key);
     return;
   }
+  if(pinPointerAt&&Date.now()-pinPointerAt<800)return;
   if(e.currentTarget&&e.currentTarget._pinDown)return;
   pinRun(key);
 }
@@ -2536,20 +2551,27 @@ function renderSetPin(){
   const step=setPinMode==="confirm"?"Confirm the new PIN":"Enter a new PIN";
   $("app").innerHTML=trHtml(`<div class="card login">${langSwitch()}<img src="hotelhq-wordmark.svg" alt="HotelHQ" style="display:block;height:40px;margin:6px 0"><h2>Set a new PIN</h2><p>This temporary PIN only works once. Choose a new 4 to 6 digit PIN.</p><p class="step">${step}</p><div class="dots" id="pinDots" aria-label="PIN">${(setPinMode==="confirm"?setPinB:setPinA)?"•".repeat((setPinMode==="confirm"?setPinB:setPinA).length):"••••••"}</div>${pinPadHtml("Save","save")}<p id="loginErr" class="bad">${escH(loginErr)}</p><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="signOut()">Sign out</button></div>`);
 }
+function pinSaveRejected(error){
+  const msg=typeof error==="string"?error:[error&&error.message,error&&error.details,error&&error.hint].filter(Boolean).join(" ");
+  return /trivial|retired|4 to 6 digits/i.test(msg);
+}
 async function submitNewPin(){
   const u=meUser();if(!u){renderLogin();return}
   if(setPinMode!=="confirm"){
-    if(!window.HQAuth||HQAuth.pinRejected(setPinA)){loginErr="That PIN is too easy or was retired. Pick another.";setPinA="";renderSetPin();return}
-    setPinMode="confirm";setPinB="";loginErr="";renderSetPin();return;
+    if(!window.HQAuth||HQAuth.pinRejected(setPinA)){loginErr="That PIN is too easy or was retired. Pick another.";setPinA="";render();return}
+    setPinMode="confirm";setPinB="";loginErr="";render();return;
   }
-  if(setPinB!==setPinA){loginErr="PINs do not match.";setPinMode="";setPinA="";setPinB="";renderSetPin();return}
+  if(setPinB!==setPinA){loginErr="PINs do not match.";setPinMode="";setPinA="";setPinB="";render();return}
   if(authMode==="live"){
     try{
       await ensureSb();
       const {error}=await sb.rpc("set_my_pin",{p_pin:setPinA});
-      if(error){loginErr="That PIN is too easy or was retired. Pick another.";setPinMode="";setPinA="";setPinB="";renderSetPin();return}
+      if(error){
+        loginErr=pinSaveRejected(error)?"That PIN is too easy or was retired. Pick another.":"Could not save the PIN. Try again.";
+        setPinMode="";setPinA="";setPinB="";render();return
+      }
       u.pin_reset_required=false;
-    }catch(e){loginErr="Could not reach sign-in.";renderSetPin();return}
+    }catch(e){loginErr="Could not reach sign-in.";render();return}
   }else{
     const st=demoState(u);st.pin=setPinA;st.resetRequired=false;u.pin_reset_required=false;u.pin=setPinA;
   }
