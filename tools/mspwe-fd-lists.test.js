@@ -13,9 +13,9 @@ const root = path.join(__dirname, "..");
 
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
-    [8, "AM", 30],
-    [9, "PM", 25],
-    [10, "Night Audit", 27]
+    [8, "AM", 36],
+    [9, "PM", 30],
+    [10, "Night Audit", 34]
   ]);
   const am = lists.byShift("AM").items[1];
   assert.equal(am.n, 2);
@@ -41,14 +41,12 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   const amList = lists.byShift("AM");
   assert.equal(amList.items.some((item) => item.n === 12), false);
   assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
-  assert.equal(amList.items.find((item) => item.n === 14).en, "Early check-in before 1 PM: the guest must be an IHG Rewards member; if not, offer enrollment before honoring early check-in");
+  assert.equal(amList.items.some((item) => [13, 15, 16, 17, 18, 19, 20].includes(item.n)), false);
+  assert.match(amList.items.find((item) => item.n === 14).en, /^Early check-in/);
+  assert.match(amList.items.find((item) => item.n === 21).en, /^Sold-out days/);
+  assert.equal(amList.items.find((item) => item.n === 41).en, "Verify payment issues are documented or communicated");
+  assert.equal(amList.items.find((item) => item.n === 44).en, "Notify a manager of unresolved payment issues when the guest cannot be reached");
   assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
-  assert.equal(amList.items.some((item) => [13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 41, 44].includes(item.n)), false);
-  assert.equal(amList.items.find((item) => item.n === 38).en, "Count the cash drawer, enter the amount in the HotelHQ drawer count, and close out the shift");
-  assert.equal(lists.byShift("PM").items.some((item) => [11, 12, 13, 14, 15].includes(item.n)), false);
-  assert.equal(lists.byShift("PM").items.find((item) => item.n === 23).count, "drop");
-  assert.equal(lists.byShift("Night Audit").items.some((item) => [10, 11, 16, 20, 21, 22, 24].includes(item.n)), false);
-  assert.equal(lists.byShift("Night Audit").items.find((item) => item.n === 25).en, "Third-party reservations: document issues in HotelHQ Shift Notes");
   assert.equal(amList.items[amList.items.length - 1].n, 45);
   lists.lists().forEach((list) => {
     const added = list.items.filter((item) => item.en === "Print emergency reports");

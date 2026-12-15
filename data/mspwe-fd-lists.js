@@ -92,6 +92,26 @@
         "es": "Check-in temprano antes de la 1 PM: el huésped debe ser miembro de IHG Rewards; si no lo es, ofrece la inscripción antes de aceptar el check-in temprano"
       },
       {
+        "n": 21,
+        "en": "Sold-out days: ensure all reservations are charged or authorized as required",
+        "es": "Días con ocupación completa: asegúrate de que todas las reservaciones estén cobradas o autorizadas según se requiera"
+      },
+      {
+        "n": 22,
+        "en": "Sold-out days: decline → contact guest → verify card → request a valid card if needed",
+        "es": "Días con ocupación completa: rechazo → contacta al huésped → verifica la tarjeta → pide una tarjeta válida si es necesario"
+      },
+      {
+        "n": 23,
+        "en": "Sold-out days: guest unreachable → notify a manager for instructions",
+        "es": "Días con ocupación completa: huésped sin contacto → avisa a un gerente para recibir instrucciones"
+      },
+      {
+        "n": 24,
+        "en": "Sold-out days: charge all eligible prepaid third-party reservations per hotel procedure",
+        "es": "Días con ocupación completa: cobra todas las reservaciones prepagadas de terceros que correspondan según el procedimiento del hotel"
+      },
+      {
         "n": 25,
         "en": "11:00 AM: run the Due Out Report and give it to Housekeeping",
         "es": "11:00 AM: corre el reporte de salidas (Due Out) y entrégalo a ama de llaves",
@@ -197,6 +217,11 @@
         "es": "Verifica que todos los mensajes de huéspedes estén atendidos o comunicados"
       },
       {
+        "n": 41,
+        "en": "Verify payment issues are documented or communicated",
+        "es": "Verifica que los problemas de pago estén documentados o comunicados"
+      },
+      {
         "n": 42,
         "en": "Verify room-status issues are communicated",
         "es": "Verifica que los problemas de estado de habitaciones estén comunicados"
@@ -209,6 +234,11 @@
         "hint_en": "Pass-on for the next shift (write None if all clear)",
         "hint_es": "Pass-On para el siguiente turno (escribe Ninguno si no hay novedades)",
         "required": true
+      },
+      {
+        "n": 44,
+        "en": "Notify a manager of unresolved payment issues when the guest cannot be reached",
+        "es": "Avisa a un gerente de problemas de pago sin resolver cuando no se pueda contactar al huésped"
       },
       {
         "n": 45,
@@ -283,6 +313,31 @@
         "unit_en": "work orders entered",
         "unit_es": "órdenes de trabajo ingresadas",
         "required": true
+      },
+      {
+        "n": 11,
+        "en": "Sold-out days: ensure all reservations are charged or authorized as required",
+        "es": "Días con ocupación completa: asegúrate de que todas las reservaciones estén cobradas o autorizadas según se requiera"
+      },
+      {
+        "n": 12,
+        "en": "Sold-out days: declined card → contact the guest and verify the payment card",
+        "es": "Días con ocupación completa: tarjeta rechazada → contacta al huésped y verifica la tarjeta de pago"
+      },
+      {
+        "n": 13,
+        "en": "Sold-out days: request a valid card with sufficient available funds if needed",
+        "es": "Días con ocupación completa: pide una tarjeta válida con fondos suficientes si es necesario"
+      },
+      {
+        "n": 14,
+        "en": "Sold-out days: guest unreachable → notify a manager for next-step instructions",
+        "es": "Días con ocupación completa: huésped sin contacto → avisa a un gerente para recibir instrucciones"
+      },
+      {
+        "n": 15,
+        "en": "Sold-out days: charge all eligible third-party reservations per hotel procedures",
+        "es": "Días con ocupación completa: cobra todas las reservaciones de terceros que correspondan según los procedimientos del hotel"
       },
       {
         "n": 16,
@@ -476,6 +531,16 @@
         "required": true
       },
       {
+        "n": 10,
+        "en": "Run credit cards for payment authorization",
+        "es": "Pasa las tarjetas de crédito para autorizar el pago"
+      },
+      {
+        "n": 11,
+        "en": "If a card declines before arrival and the reservation cannot be secured, cancel per hotel policy",
+        "es": "Si una tarjeta es rechazada antes de la llegada y no se puede garantizar la reservación, cancélala según la política del hotel"
+      },
+      {
         "n": 12,
         "en": "11:30 PM pool: ensure guests have exited, collect towels, wash/dry/fold towels for 7 AM, restock towels, and straighten the area",
         "es": "11:30 PM alberca: asegúrate de que los huéspedes hayan salido, recoge las toallas, lava/seca/dobla toallas para las 7 AM, reabastece toallas y ordena el área"
@@ -501,6 +566,11 @@
         "required": true
       },
       {
+        "n": 16,
+        "en": "Cancel reservations without payment according to policy",
+        "es": "Cancela las reservaciones sin pago según la política"
+      },
+      {
         "n": 17,
         "en": "Run the Night Audit in HotelKey: click Night Audit → follow all prompts until complete",
         "es": "Corre la auditoría nocturna en HotelKey: haz clic en Night Audit → sigue todas las indicaciones hasta terminar"
@@ -521,6 +591,21 @@
         "required": true
       },
       {
+        "n": 20,
+        "en": "In-house: review all in-house reservations and verify sufficient authorization",
+        "es": "Huéspedes en casa: revisa todas las reservaciones en casa y verifica que tengan autorización suficiente"
+      },
+      {
+        "n": 21,
+        "en": "In-house: authorize additional funds when needed",
+        "es": "Huéspedes en casa: autoriza fondos adicionales cuando sea necesario"
+      },
+      {
+        "n": 22,
+        "en": "In-house: declined card → create a HotelHQ task for the morning shift",
+        "es": "Huéspedes en casa: tarjeta rechazada → crea una tarea en HotelHQ para el turno de la mañana"
+      },
+      {
         "n": 23,
         "en": "Next-day arrivals: assign rooms when vacant clean rooms are available and the hotel was not sold out",
         "es": "Llegadas del día siguiente: asigna habitaciones cuando haya habitaciones vacías y limpias y el hotel no haya tenido ocupación completa",
@@ -529,6 +614,11 @@
         "unit_en": "next-day arrivals assigned",
         "unit_es": "llegadas del día siguiente asignadas",
         "required": true
+      },
+      {
+        "n": 24,
+        "en": "Third-party reservations: charge all prepaid third-party reservations",
+        "es": "Reservaciones de terceros: cobra todas las reservaciones prepagadas de terceros"
       },
       {
         "n": 25,
