@@ -58,13 +58,16 @@ const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{
   "work_order.created": {
     roles: ["maintenance", "gm", "agm"],
     build: async (id) => {
-      const { data: wo } = await db.from("work_orders").select("hotel_id,location,title,description,priority,i18n").eq("id", id).single();
+      const { data: wo } = await db.from("work_orders").select("hotel_id,location,title,description,priority,i18n,department,source").eq("id", id).single();
       const d = await tr(wo, wo?.title ? "title" : "description");
+      const housekeeping = String(wo?.department || "").toLowerCase() === "housekeeping";
+      const survey = wo?.source === "guest_survey";
       return {
+        roles: housekeeping ? ["hk_lead", "gm", "agm"] : ["maintenance", "gm", "agm"],
         url: `${PORTAL}#workorders`,
         text: (l) => ({
           title: `${STR[l].newWO} - ${wo?.hotel_id ?? ""}`,
-          body: [wo?.location, d(l), wo?.priority && `${STR[l].priority}: ${l === "es" ? (PRI_ES[wo.priority] ?? wo.priority) : wo.priority}`].filter(Boolean).join(" · "),
+          body: (survey ? (l === "es" ? "Encuesta · " : "Guest survey · ") : "") + [wo?.location, d(l), wo?.priority && `${STR[l].priority}: ${l === "es" ? (PRI_ES[wo.priority] ?? wo.priority) : wo.priority}`].filter(Boolean).join(" · "),
         }),
       };
     },
