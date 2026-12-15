@@ -276,6 +276,7 @@ test("one click navigates when a refresh runs during the press", { timeout: 9000
     await mouse(cdp, "mouseReleased", sign.x, sign.y);
     await pageEval(cdp, `(() => {
       if (typeof welcomeDismiss === "function") welcomeDismiss();
+      if (window.HHQContact && HHQContact.skip) HHQContact.skip();
       try { localStorage.setItem("hhq_tour_" + S.uid, "1"); } catch (e) {}
       if (typeof uxTourEnd === "function") uxTourEnd();
       const later = document.getElementById("pwaLater");
@@ -489,6 +490,7 @@ test("a real touch keeps the Rooms button when a refresh lands mid-press", { tim
         if (sign) sign.click();
         try { localStorage.setItem("hhq_tour_" + S.uid, "1"); } catch (e) {}
         if (typeof welcomeDismiss === "function") welcomeDismiss();
+        if (window.HHQContact && HHQContact.skip) HHQContact.skip();
         if (typeof uxTourEnd === "function") uxTourEnd();
         const later = document.getElementById("pwaLater");
         if (later) later.click();

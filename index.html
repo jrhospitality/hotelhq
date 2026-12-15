@@ -1113,7 +1113,27 @@ Object.assign(I18N.es,{
 "Name saved.":"Nombre guardado.",
 "Could not save the name.":"No se pudo guardar el nombre.",
 "That name is too long.":"Ese nombre es muy largo.",
-"Goes by":"Le dicen"
+"Goes by":"Le dicen",
+"Forgot PIN?":"¿Olvidaste tu PIN?",
+"Request a PIN reset. This does not change your PIN.":"Pide restablecer el PIN. Esto no cambia el PIN.",
+"Request a PIN reset":"Pedir restablecer el PIN",
+"Back to sign in":"Volver a entrar",
+"Select your name.":"Elige tu nombre.",
+"Could not send the request.":"No se pudo enviar la solicitud.",
+"If this name is on the team, the managers for that hotel will see a request. The PIN does not change.":"Si este nombre está en el equipo, los gerentes de ese hotel verán la solicitud. El PIN no cambia.",
+"Your phone and email":"Tu teléfono y correo",
+"How can we reach you?":"¿Cómo te contactamos?",
+"Phone and email are optional. You can skip this.":"El teléfono y el correo son opcionales. Puedes omitir esto.",
+"Mobile phone":"Teléfono móvil",
+"Phone and email":"Teléfono y correo",
+"Skip":"Omitir",
+"Remind me later":"Recordarme después",
+"That email is not valid.":"Ese correo no es válido.",
+"That phone number is not valid.":"Ese teléfono no es válido.",
+"Could not save the contact.":"No se pudo guardar el contacto.",
+"No phone or email yet.":"Todavía no hay teléfono ni correo.",
+"A manager at this person's hotel, or JR Corporate, resets this PIN.":"Un gerente del hotel de esta persona, o JR Corporativo, restablece este PIN.",
+"PIN reset requests":"Solicitudes para restablecer el PIN"
 });
 const LANG_KEY="jrportal_lang";
 const USER_LANG_KEY="jrportal_user_lang";
@@ -2123,6 +2143,7 @@ const LAST_PERSON="jrportal_last_person";
 let loginSite="",loginQ="",loginUid="",loginPin="",loginErr="",loginBoot=false,loginPinShow=false,signInBusy=false;
 let loginHits=[],loginSearchNote="",loginSearchGen=0,loginFallback=null,nameTimer=0,prefMsg="";
 let setPinMode="",setPinA="",setPinB="",teamUid="",resetReveal=null;
+let loginForgot=false,forgotNote="",forgotBusy=false;
 function urlSite(){
   try{
     const q=new URLSearchParams(location.search);
@@ -2201,7 +2222,9 @@ function nameListHtml(){
 }
 function loginNameHtml(pinFace){
   if(!loginSite)return `<p class="hotel-empty">Choose a hotel to see its staff.</p>`;
-  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div><div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div>${pinPadHtml("Sign in","go")}<p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
+  const pin=loginForgot?"":`<div class="pin-head"><label class="login-lab" id="pinLab" for="pinDots">3. PIN</label><button type="button" class="pin-eye" id="pinEye" aria-pressed="${loginPinShow?"true":"false"}" onclick="togglePinShow()">${loginPinShow?"Hide PIN":"Show PIN"}</button></div><div class="dots" id="pinDots" role="status" aria-labelledby="pinLab">${pinFace}</div>${pinPadHtml("Sign in","go")}`;
+  const forgot=loginForgot?`<p>Request a PIN reset. This does not change your PIN.</p><button type="button" class="btn" style="width:100%;margin-top:8px" onclick="sendForgotPin()">Request a PIN reset</button><button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="hideForgotPin()">Back to sign in</button>${forgotNote?`<p class="wlnote raw">${escH(forgotNote)}</p>`:""}`:`<button type="button" class="btn2" style="width:100%;margin-top:8px" onclick="showForgotPin()">Forgot PIN?</button>`;
+  return `<label class="login-lab" for="loginFind">2. Your name</label><input id="loginFind" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type your name" aria-label="Your name" value="${escH(loginQ)}" oninput="filterLogin(this.value)"><div id="nameHits">${nameListHtml()}</div>${pin}${forgot}<p id="loginErr" class="bad" role="alert">${escH(loginErr)}</p>`;
 }
 let loginModeChoice="";
 function bothLang(en,es){
@@ -2266,7 +2289,7 @@ function renderLogin(){
 }
 function pickHotel(id){
   if(!LOGIN_SITES.some(s=>s[0]===id))return;
-  if(loginSite!==id){loginUid="";loginPin="";loginQ="";loginErr="";loginHits=[];loginSearchNote=""}
+  if(loginSite!==id){loginUid="";loginPin="";loginQ="";loginErr="";loginHits=[];loginSearchNote="";forgotNote=""}
   loginSite=id;sset(LAST_SITE,id);renderLogin();
 }
 function paintNameHits(){const box=$("nameHits");if(!box)return;box.innerHTML=nameListHtml()}
@@ -2392,6 +2415,31 @@ function paintDots(){
   d.textContent=v?(show?v:"•".repeat(v.length)):"••••••";
   const e=$("loginErr");if(e)e.textContent="";
 }
+function showForgotPin(){loginForgot=true;loginPin="";loginErr="";forgotNote="";renderLogin()}
+function hideForgotPin(){loginForgot=false;loginErr="";forgotNote="";renderLogin()}
+async function sendForgotPin(){
+  if(forgotBusy)return;
+  const u=loginPerson(loginUid);
+  const mode=loginMode();
+  const siteOk=!!u&&u.active!==false&&((window.HQNames&&HQNames.inSignInScope(u,loginSite,mode))||(window.HQAuth&&HQAuth.listedForSite(u,loginSite,mode)));
+  if(!loginSite||!u||!siteOk){loginErr="Select your name.";forgotNote="";renderLogin();return}
+  const note=window.HHQPinReset?HHQPinReset.confirmation(LANG==="es"?"es":"en"):t("If this name is on the team, the managers for that hotel will see a request. The PIN does not change.");
+  forgotBusy=true;
+  try{
+    if(authMode!=="live"){
+      if(window.HHQPinReset)HHQPinReset.submitDemo({user:u,picked:loginSite,now:Date.now()});
+      forgotNote=note;loginErr="";
+      return;
+    }
+    if(!USE_SUPABASE||!window.HQAuth||!window.HQAuth.allowsNetwork("live")){loginErr="Could not send the request.";forgotNote="";return}
+    await ensureSb();
+    const res=await fetch(SB_URL+"/functions/v1/pin-auth",{method:"POST",headers:{"content-type":"application/json",apikey:SB_KEY,authorization:"Bearer "+SB_KEY},body:JSON.stringify({action:"forgot",user_id:u.user_id||u.id,hotel:loginSite})});
+    await res.json().catch(()=>({}));
+    if(!res.ok){loginErr="Could not send the request.";forgotNote="";return}
+    forgotNote=note;loginErr="";
+  }catch(e){loginErr="Could not send the request.";forgotNote=""}
+  finally{forgotBusy=false;renderLogin()}
+}
 function enterApp(u){
   rememberPerson(u);
   sset(LAST_SITE,loginSite);
@@ -2462,14 +2510,14 @@ function clearSessionChrome(){
   const nav=$("nav");if(nav){nav.innerHTML="";if(nav.parentNode&&nav.parentNode!==document.body)document.body.appendChild(nav)}
   ["hbt","hname"].forEach(function(id){const el=$(id);if(el)el.textContent=""});
 }
-async function signOut(){sbPush=false;sbSession=null;if(sb){try{await sb.auth.signOut()}catch(e){}}S.uid="";S.tab="home";S.role="";loginPin="";loginUid="";loginErr="";loginQ="";clearSessionChrome();loadLang();rememberPushLang();save();renderLogin()}
+async function signOut(){sbPush=false;sbSession=null;if(window.HHQContact)HHQContact.close();if(sb){try{await sb.auth.signOut()}catch(e){}}S.uid="";S.tab="home";S.role="";loginPin="";loginUid="";loginErr="";loginQ="";loginForgot=false;forgotNote="";clearSessionChrome();loadLang();rememberPushLang();save();renderLogin()}
 // ---- Daily welcome greeting (hotel staff, GMs; not JR Corporate). Messages live in data/welcome-messages.js as [English, Spanish].
 // One message per hotel per day (same for everyone at that hotel). Shown once per person per day until they tap "Let's go".
 const WELCOME_ROLES_OFF=["Above Property"];
 function welcomeDay(){const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())}
 function welcomeMsg(){const m=window.WELCOME_MSGS||[];if(!m.length)return null;const d=new Date(),day=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5),off={MSPWE:0,MSPAM:21,MSPMS:43}[S.hotel]||0;return m[(day+off)%m.length]}
 function welcomeDone(){return !!sget("hhq_welcome_"+S.uid+"_"+welcomeDay())}
-function welcomeDismiss(){sset("hhq_welcome_"+S.uid+"_"+welcomeDay(),"1");const el=document.getElementById("welcome");if(el)el.remove();document.body.style.overflow=""}
+function welcomeDismiss(){sset("hhq_welcome_"+S.uid+"_"+welcomeDay(),"1");const el=document.getElementById("welcome");if(el)el.remove();document.body.style.overflow="";if(window.HHQContact)HHQContact.sync()}
 function welcomeToggleLang(){setLang(LANG==="es"?"en":"es")}
 function welcomeSync(){
   const el=document.getElementById("welcome"),u=meUser(),m=welcomeMsg();
@@ -2482,6 +2530,7 @@ function welcomeSync(){
   const b=document.getElementById("wlGo");if(b)b.focus({preventScroll:true});
 }
 function renderSetPin(){
+  if(window.HHQContact)HHQContact.close();
   $("hdr").hidden=true;$("hpanel").hidden=true;$("nav").innerHTML="";
   document.body.style.paddingBottom="16px";
   const step=setPinMode==="confirm"?"Confirm the new PIN":"Enter a new PIN";
@@ -2544,16 +2593,24 @@ async function savePreferred(){
   }catch(e){prefMsg="Could not save the name.";render()}
 }
 function hideTempPin(){resetReveal=null;render()}
+function showTempPin(target){
+  const actor=meUser();
+  if(window.HHQPinReset)HHQPinReset.markReset(target.id,{by:actor&&actor.name||"",at:new Date().toISOString()});
+  teamUid=target.id;S.tab="team";save();render();
+}
 async function resetStaffPin(id){
-  const actor=meUser();const target=USERS.find(u=>u.id===id);
-  if(!actor||!target||!window.HQAuth||!HQAuth.canResetPin(actor,target))return;
+  const actor=meUser();const target=USERS.find(u=>u.id===id||u.user_id===id);
+  if(!actor||!target||!window.HQAuth||!HQAuth.canResetPin(actor,target)){
+    if(window.HHQPinReset)HHQPinReset.fail("You can't reset this PIN.");
+    render();return;
+  }
   if(authMode!=="live"){
     const st=demoState(target);
     let pin="";
     for(let i=0;i<20&&(!pin||HQAuth.pinRejected(pin));i++)pin=String(Math.floor(100000+Math.random()*900000));
     st.pin=pin;st.resetRequired=true;st.fails=0;st.lockedUntil=0;target.pin_reset_required=true;
     resetReveal={id:target.id,pin,demo:true};
-    render();return;
+    showTempPin(target);return;
   }
   try{
     await ensureSb();
@@ -2562,18 +2619,19 @@ async function resetStaffPin(id){
     if(!token)return;
     const res=await fetch(SB_URL+"/functions/v1/pin-auth",{method:"POST",headers:{"content-type":"application/json",apikey:SB_KEY,authorization:"Bearer "+token},body:JSON.stringify({action:"reset",user_id:target.user_id||target.id,redirect_to:location.href.split("#")[0]})});
     const body=await res.json().catch(()=>({}));
-    if(!res.ok||!body.pin){loginErr="You can't reset this PIN.";return}
+    if(!res.ok||!body.pin){if(window.HHQPinReset)HHQPinReset.fail("You can't reset this PIN.");render();return}
     target.pin_reset_required=true;
     resetReveal={id:target.id,pin:String(body.pin),emailed:!!body.emailed,demo:false};
-    render();
-  }catch(e){}
+    showTempPin(target);
+  }catch(e){if(window.HHQPinReset)HHQPinReset.fail("You can't reset this PIN.");render()}
 }
 function teamProfile(u){
   const can=window.HQAuth&&HQAuth.canResetPin(meUser(),u);
   const reveal=resetReveal&&resetReveal.id===u.id?resetReveal:null;
   const shown=window.HQNames?HQNames.displayName(u):u.name;
   const aka=shown!==u.name?`<p><b>Goes by</b> ${escH(shown)}</p>`:"";
-  return `<button type="button" class="btn2" onclick="teamUid='';resetReveal=null;prefMsg='';render()">Back to team</button><div class="card"><h3>${escH(u.name)}</h3>${aka}<p><b>Position</b> ${escH(roleName(u.role))}</p><p><b>Hotel</b> ${u.hotel?escH(u.hotel):"JR Corporate"}</p>${u.active===false?"<p>Inactive</p>":""}${preferredForm(u)}${u.pin_reset_required&&!reveal?"<p>PIN reset is waiting for this person.</p>":""}${can?`<button type="button" class="btn" onclick='resetStaffPin(${JSON.stringify(u.id)})'>Reset PIN</button>`:"<p>You can't reset this PIN.</p>"}${reveal?`<p class="warn">${reveal.demo?"Demo only. Supabase was not contacted.":"Temporary PIN. Shown once on this screen only. It is not saved in HotelHQ."}</p><div class="once-pin">${escH(reveal.pin)}</div>${reveal.emailed?"<p>A reset email was also sent to the address on file.</p>":""}<button type="button" class="btn2" onclick="hideTempPin()">Hide code</button>`:""}</div>`;
+  const contact=window.HHQContact&&HHQContact.profileHtml?HHQContact.profileHtml(u):"";
+  return `<button type="button" class="btn2" onclick="teamUid='';resetReveal=null;prefMsg='';render()">Back to team</button><div class="card"><h3>${escH(u.name)}</h3>${aka}<p><b>Position</b> ${escH(roleName(u.role))}</p><p><b>Hotel</b> ${u.hotel?escH(u.hotel):"JR Corporate"}</p>${u.active===false?"<p>Inactive</p>":""}${preferredForm(u)}${contact}${u.pin_reset_required&&!reveal?"<p>PIN reset is waiting for this person.</p>":""}${can?`<button type="button" class="btn" onclick='resetStaffPin(${JSON.stringify(u.id)})'>Reset PIN</button>`:"<p>You can't reset this PIN.</p>"}${reveal?`<p class="warn">${reveal.demo?"Demo only. Supabase was not contacted.":"Temporary PIN. Shown once on this screen only. It is not saved in HotelHQ."}</p><div class="once-pin">${escH(reveal.pin)}</div>${reveal.emailed?"<p>A reset email was also sent to the address on file.</p>":""}<button type="button" class="btn2" onclick="hideTempPin()">Hide code</button>`:""}</div>`;
 }
 function teamPage(){
   if(!leader())return `<h2>Team</h2><div class="card">You can't reset this PIN.</div>`;
@@ -2668,6 +2726,7 @@ function render(){
   if(af){const el=document.getElementById("alert-"+af); if(el) el.scrollIntoView({block:"center"})}
   consumeAckParam();
   welcomeSync();
+  if(window.HHQContact&&HHQContact.sync)HHQContact.sync();
   paintReqBadges();
   signVisibleWo();
   if(window.HHQWoClose&&HHQWoClose.refreshAcks&&(S.tab==="home"||S.tab==="dbrief"||S.tab==="wo"))HHQWoClose.refreshAcks();
@@ -6063,6 +6122,8 @@ const css=document.createElement("style");css.textContent=`
 <script src="meetings-live.js"></script>
 <script src="today.js"></script>
 <script src="notify.js"></script>
+<script src="pin-reset.js"></script>
+<script src="staff-contact.js"></script>
 <script src="device-sync.js"></script>
 <script src="request-fold.js"></script>
 <script src="forms.js"></script>

@@ -242,12 +242,13 @@
     var closed = opts.closed || "";
     var reviews = opts.reviews || "";
     var weather = opts.weather || "";
+    var pins = opts.pins || "";
     if (opts.collapsed) {
       var show = '<button type="button" class="hhq-brief-bar" onclick="HHQBriefToggle()"><b>' + esc(title) + '</b><span>' + esc(es ? "Mostrar" : "Show") + "</span></button>";
-      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + missed + closed + reviews + "</section>";
+      return '<section class="hhq-brief" id="hhqBrief"><div class="hhq-brief-hd">' + show + full + "</div>" + pins + missed + closed + reviews + "</section>";
     }
     var bar = '<div class="hhq-brief-hd"><h3>' + esc(title) + '</h3><button type="button" onclick="HHQBriefToggle()">' + esc(es ? "Ocultar" : "Collapse") + "</button>" + full + "</div>";
-    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + weather + missed + closed + reviews + "</section>";
+    return '<section class="hhq-brief" id="hhqBrief">' + bar + (opts.grid || "") + weather + pins + missed + closed + reviews + "</section>";
   }
 
   var api = {
@@ -462,7 +463,8 @@
     var missed = hotel === "MSPWE" ? missedBlock(hotel) : "";
     var closed = closedBlock(hotel);
     var reviews = reviewBlock(hotel);
-    if (!body && !missed && !closed && !reviews) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
+    var pins = pinBlock(hotel);
+    if (!body && !missed && !closed && !reviews && !pins) body = "<p class=\"db-missing\">" + esc(L("No feeds are connected for this hotel. This is not an all-clear.", "No hay datos conectados para este hotel. Esto no es un todo en orden.")) + "</p>";
     var name = (typeof HOTELS !== "undefined" && HOTELS[hotel]) || hotel;
     var F = root.FeedFreshness;
     var notes = "";
@@ -472,7 +474,7 @@
       notes += F.noteFor("hotelkey_live", hotel, lang) || "";
       notes += F.noteFor("labor_he", hotel, lang) || "";
     }
-    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + weather + body + missed + closed + reviews + "</div>";
+    return "<div class=\"raw db\" id=\"dbRoot\"><h2>" + esc(L("Daily Briefing", "Resumen diario")) + "</h2><p class=\"db-hotel\">" + esc(name) + "</p>" + notes + weather + pins + body + missed + closed + reviews + "</div>";
   }
 
   if (typeof M !== "undefined") M.dbrief = ["📰", "Daily Briefing"];
@@ -578,6 +580,12 @@
     ensureMissed(hotel);
     return liveMiss.rows || [];
   }
+  function pinBlock(hotel) {
+    var lib = root.HHQPinReset;
+    if (!lib || !lib.html) return "";
+    var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
+    try { return lib.html(hotel, lang) || ""; } catch (e) { return ""; }
+  }
   function missedBlock(hotel) {
     return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en", demoAck);
   }
@@ -631,10 +639,11 @@
     var missed = missedBlock(hotel);
     var closed = closedBlock(hotel);
     var reviews = reviewBlock(hotel);
+    var pins = pinBlock(hotel);
     var lang = (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en";
     var grid = blocks.length ? '<div class="hhq-brief-grid">' + blocks.map(compact).join("") + "</div>" : "";
     var weather = collapsed() ? "" : weatherSection(hotel, weatherOpts(hotel, lang));
-    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, weather: weather, missed: missed || "", closed: closed || "", reviews: reviews || "" });
+    return briefHomeHtml({ show: true, lang: lang, collapsed: collapsed(), grid: grid, weather: weather, pins: pins || "", missed: missed || "", closed: closed || "", reviews: reviews || "" });
   }
   root.HHQBrief.inlineHtml = inlineHtml;
 
