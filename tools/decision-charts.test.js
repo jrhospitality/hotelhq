@@ -86,6 +86,10 @@ test("empty states are bilingual and do not invent a market number", () => {
   const src = fs.readFileSync(path.join(__dirname, "../decision-charts.js"), "utf8");
   assert.match(src, /Chart\.getChart/);
   assert.match(src, /serial !== paintSerial/);
+  assert.match(src, /parkCharts/);
+  assert.match(src, /update\("none"\)/);
+  assert.match(src, /animation: false/);
+  assert.match(src, /_hqSrc === html/);
 });
 
 test("pace card keeps last night occupancy, ADR, and RevPAR and leaves out today's live occupancy", () => {
