@@ -120,6 +120,30 @@ test("the weekly walk hides shuttle only at Golden Valley", () => {
   assert.equal(mspwe.walkFor(walk, "MSPMS").Exterior.length, 3);
 });
 
+test("Golden Valley renames the AED cabinet line and the other hotels keep it", () => {
+  const walk = {
+    "Heart of House": [
+      "Kitchen",
+      "Fire extinguisher & AED cabinets",
+      { en: "Fire extinguisher & AED cabinets", es: "Gabinetes de extintor y DEA" }
+    ]
+  };
+  const valley = mspwe.walkFor(walk, "MSPWE");
+  assert.equal(valley["Heart of House"][1].en, "Fire extinguisher cabinets");
+  assert.equal(valley["Heart of House"][1].es, "Gabinetes de extintores");
+  assert.equal(valley["Heart of House"][2].en, "Fire extinguisher cabinets");
+  assert.equal(valley["Heart of House"][2].es, "Gabinetes de extintores");
+  assert.equal(walk["Heart of House"][1], "Fire extinguisher & AED cabinets");
+  assert.equal(walk["Heart of House"][2].es, "Gabinetes de extintor y DEA");
+  const hampton = mspwe.walkFor(walk, "MSPAM")["Heart of House"];
+  const spring = mspwe.walkFor(walk, "MSPMS")["Heart of House"];
+  assert.equal(hampton[1], "Fire extinguisher & AED cabinets");
+  assert.equal(hampton[2].en, "Fire extinguisher & AED cabinets");
+  assert.equal(hampton[2].es, "Gabinetes de extintor y DEA");
+  assert.equal(spring[2].en, "Fire extinguisher & AED cabinets");
+  assert.equal(spring[2].es, "Gabinetes de extintor y DEA");
+});
+
 test("lost and found can record a release on the log form", () => {
   assert.deepEqual(mspwe.foundStatus("", "", "2026-11-02T00:00:00.000Z"), { st: "stored", rel: null });
   const released = mspwe.foundStatus("Front desk drawer", "2026-11-02", "2026-11-01T00:00:00.000Z");
