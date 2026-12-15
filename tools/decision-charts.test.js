@@ -100,7 +100,7 @@ test("pace card keeps last night occupancy, ADR, and RevPAR and leaves out today
   assert.equal(auditOnly.live, null);
   const src = fs.readFileSync(path.join(__dirname, "../decision-charts.js"), "utf8");
   assert.match(src, /paceOccupancyView\(points && points\.lines && points\.lines\.occupancy, null\)/);
-  assert.match(src, /kpi\(occView\.lastNight != null \? fmtPct\(occView\.lastNight\) : "—", "Last night \(night audit\)", "Anoche \(auditoría\)", lang\)/);
+  assert.match(src, /kpi\(occView\.lastNight != null \? fmtPct\(occView\.lastNight\) : "—", "Last night \(night audit\)", "Anoche \(auditoría\)", lang, "naudit"\)/);
   assert.match(src, /ADR last night/);
   assert.match(src, /RevPAR last night/);
   assert.match(src, /Last night occupancy, ADR, and RevPAR come from the night audit\. Rooms booked last night are that day's HotelKey bookings minus cancellations\./);

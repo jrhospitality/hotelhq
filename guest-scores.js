@@ -1113,14 +1113,19 @@ function fillScores(n, pct) {
     try { return bundle(); } catch (e) { return null; }
   };
 
-  function kpi(summary) {
+  function kpi(summary, metric, plain) {
+    var period = "";
+    try { period = (typeof S !== "undefined" && S && S.gsPeriod) || ""; } catch (e) { period = ""; }
     return '<div class="gs-k">' + ["t14", "mtd", "wave"].map(function (key) {
       var name = key === "t14" ? tx("T14", "14 días") : key === "mtd" ? tx("MTD", "Mes") : tx("Wave", "Ola");
       var row = summary[key];
-      return '<div><b>' + esc(fmt(row)) + '</b><span>' + esc(name) + '</span><small>n=' + row.n + '</small></div>';
+      var inner = '<b>' + esc(fmt(row)) + '</b><span>' + esc(name) + '</span><small>n=' + row.n + '</small>';
+      if (plain || !metric) return '<div>' + inner + "</div>";
+      var on = period === key ? " on" : "";
+      return '<button type="button" class="hhq-tap' + on + '" data-drill="gss" data-period="' + key + '" data-metric="' + esc(metric) + '" onclick="hhqDrill(this)" aria-label="' + esc(name) + '">' + inner + '<span class="hhq-chev" aria-hidden="true">›</span></button>';
     }).join("") + "</div>";
   }
-  function chart(rows, kind) {
+  function chart(rows, kind, metric) {
     var max = kind === "stars" ? 5 : 100;
     var w = 360, h = 168, padL = 28, padB = 24, padT = 8, padR = 8;
     var iw = w - padL - padR, ih = h - padT - padB, y0 = padT + ih;
@@ -1132,7 +1137,8 @@ function fillScores(n, pct) {
       function rect(px, val, fill) {
         if (val == null || !Number.isFinite(val)) return "";
         var bh = Math.max(0, ih * (val / max));
-        return '<rect x="' + (px).toFixed(1) + '" y="' + (y0 - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + fill + '"></rect>';
+        var label = monthName(r.month) + " " + (metric || "");
+        return '<rect class="hhq-tap" role="button" tabindex="0" data-drill="gss" data-period="' + esc(r.month) + '" data-metric="' + esc(metric || "") + '" onclick="hhqDrill(this)" aria-label="' + esc(label) + '" x="' + (px).toFixed(1) + '" y="' + (y0 - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + fill + '"></rect>';
       }
       var fill = r.meet == null ? "#0c3d5c" : (r.meet ? "#0d7a32" : "#b42318");
       bars += rect(x + gw * 0.16, r.goal, "#c5d4e0");
@@ -1158,14 +1164,14 @@ function fillScores(n, pct) {
         var val = r.goal == null ? "" : String(r.goal);
         goalCell = '<input type="number" min="' + min + '" max="' + max + '" step="0.1" value="' + esc(val) + '" aria-label="' + esc(monthName(r.month) + " " + metric) + '" onchange="gsSetGoal(\'' + hotel + '\',\'' + r.month + '\',\'' + metric + '\',this.value)">';
       } else goalCell = esc(fmtGoal(r.goal, kind));
-      return '<tr class="' + cls + '"><td>' + esc(monthName(r.month)) + "</td><td>" + goalCell + "</td><td>" + esc(fmt({ value: r.actual, kind: kind })) + "</td><td>" + r.n + "</td><td>" + esc(resultText(r)) + "</td></tr>";
+      return '<tr class="' + cls + '" id="gs-m-' + esc(r.month) + '"><td><button type="button" class="hhq-tap" data-drill="gss" data-period="' + esc(r.month) + '" data-metric="' + esc(metric) + '" onclick="hhqDrill(this)" aria-label="' + esc(monthName(r.month)) + '">' + esc(monthName(r.month)) + ' <span class="hhq-chev" aria-hidden="true">›</span></button></td><td>' + goalCell + "</td><td>" + esc(fmt({ value: r.actual, kind: kind })) + "</td><td>" + r.n + "</td><td>" + esc(resultText(r)) + "</td></tr>";
     }).join("");
     return '<table class="gs-t"><thead><tr><th>' + esc(tx("Month", "Mes")) + "</th><th>" + esc(tx("Goal", "Meta")) + "</th><th>" + esc(tx("Actual", "Real")) + "</th><th>n</th><th>" + esc(tx("Result", "Resultado")) + "</th></tr></thead><tbody>" + body + "</tbody></table>";
   }
   function metricBlock(surveys, goals, today, hotel, meta, withChart) {
     var sum = summarize(surveys, today, hotel, meta.id, meta.kind);
     var rows = monthRows(surveys, goals, today, hotel, meta.id, meta.kind);
-    return '<section class="gs-metric"><h3>' + esc(labelOf(meta)) + "</h3>" + kpi(sum) + (withChart ? chart(rows, meta.kind) : "") + monthTable(rows, hotel, meta.id, meta.kind, false) + "</section>";
+    return '<section class="gs-metric"><h3>' + esc(labelOf(meta)) + "</h3>" + kpi(sum, meta.id) + (withChart ? chart(rows, meta.kind, meta.id) : "") + monthTable(rows, hotel, meta.id, meta.kind, false) + "</section>";
   }
   function sampleNote(origin) {
     if (origin !== "example") return "";
@@ -1266,13 +1272,34 @@ function fillScores(n, pct) {
     }).join("");
     var grid = list.map(function (meta) {
       var sum = summarize(mine, data.today, detail, meta.id, meta.kind);
-      return '<section class="gs-metric"><h3>' + esc(labelOf(meta)) + "</h3>" + kpi(sum) + "</section>";
+      return '<section class="gs-metric"><h3>' + esc(labelOf(meta)) + "</h3>" + kpi(sum, meta.id) + "</section>";
     }).join("");
     var chips = list.map(function (meta) {
       return '<button type="button" class="' + (meta.id === chosen ? "on" : "") + '" onclick="gsPickMetric(\'' + meta.id + '\')">' + esc(shortOf(meta)) + "</button>";
     }).join("");
     var rows = monthRows(mine, data.goals, data.today, detail, chosen, chosenMeta.kind);
-    var lows = lowScores(mine, detail, data.today).slice(0, 40);
+    var lows = lowScores(mine, detail, data.today);
+    var focusMonth = "";
+    var focusPeriod = "";
+    try { focusMonth = S.gsMonth || ""; focusPeriod = S.gsPeriod || ""; } catch (eFocus) {}
+    if (focusMonth) lows = lows.filter(function (s) { return String(s.date || "").indexOf(focusMonth) === 0; });
+    else if (focusPeriod === "mtd" || focusPeriod === "ytd" || focusPeriod === "t14") {
+      var todayKey = String(data.today || "");
+      var start = focusPeriod === "mtd" ? todayKey.slice(0, 7) : (focusPeriod === "ytd" ? todayKey.slice(0, 4) : "");
+      if (focusPeriod === "t14") {
+        var end = Date.parse(todayKey + "T12:00:00Z");
+        var from = isNaN(end) ? "" : new Date(end - 13 * 86400000).toISOString().slice(0, 10);
+        lows = lows.filter(function (s) { return from && String(s.date || "") >= from && String(s.date || "") <= todayKey; });
+      } else if (start) {
+        lows = lows.filter(function (s) { return String(s.date || "").indexOf(start) === 0; });
+      }
+    }
+    var focusNote = "";
+    if (focusMonth || focusPeriod) {
+      var focusLabel = focusMonth || (focusPeriod === "t14" ? tx("Last 14 days", "Últimos 14 días") : focusPeriod === "mtd" ? tx("This month", "Este mes") : tx("This wave", "Esta ola"));
+      focusNote = '<p class="gs-note">' + esc(tx("Showing reviews for ", "Mostrando reseñas de ") + focusLabel) + ' <button type="button" class="chip" onclick="S.gsMonth=\'\';S.gsPeriod=\'\';render()">' + esc(tx("Show all", "Ver todo")) + "</button></p>";
+    }
+    lows = lows.slice(0, 40);
     var woRows = lows.map(function (s) {
       var made = false;
       try { made = ((S.h[s.hotel] || {}).wo || []).some(function (w) { return w.gsId === s.id; }); } catch (e) { made = false; }
@@ -1291,10 +1318,10 @@ function fillScores(n, pct) {
           (hotelButtons ? '<div class="gs-hotels">' + hotelButtons + "</div>" : "") +
           '<div class="card"><h3>' + esc(detail + " · " + BRAND[detail]) + " · " + esc(tx("All metrics", "Todas las métricas")) + "</h3>" + grid + "</div>" +
           '<div class="card" id="gsGoal"><h3>' + esc(labelOf(chosenMeta)) + " · " + esc(tx("Goal vs actual", "Meta contra real")) + "</h3>" +
-          '<div class="wlseg">' + chips + "</div>" + chart(rows, chosenMeta.kind) +
+          '<div class="wlseg">' + chips + "</div>" + chart(rows, chosenMeta.kind, chosen) +
           '<p class="gs-note">' + esc(tx("The pale bar is the goal. Green means the month met the goal. Red means it missed.", "La barra clara es la meta. Verde significa que el mes cumplió. Rojo significa que no cumplió.")) + (editable ? " " + esc(tx("JR Corporate can set a goal for any metric.", "JR Corporativo puede poner una meta para cualquier métrica.")) : "") + "</p>" +
           monthTable(rows, detail, chosen, chosenMeta.kind, editable) + "</div>" +
-          '<div class="card" id="gsLow"><h3>' + esc(tx("Surveys with ITR of 6 or less", "Encuestas con ITR de 6 o menos")) + "</h3>" +
+          '<div class="card" id="gsLow"><h3>' + esc(tx("Surveys with ITR of 6 or less", "Encuestas con ITR de 6 o menos")) + "</h3>" + focusNote +
           (woRows || '<p class="gs-note">' + esc(tx("No surveys at 6 or below in this wave.", "No hay encuestas de 6 o menos en esta ola.")) + "</p>") + "</div>"
         : (hotels.length > 1 ? '<div class="gs-hotels">' + hotels.map(function (hotel) {
           return '<button type="button" class="' + (hotel === detail ? "on" : "") + '" onclick="gsPickHotel(\'' + hotel + '\')">' + esc(hotel + " · " + BRAND[hotel]) + "</button>";

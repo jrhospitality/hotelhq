@@ -188,7 +188,7 @@
     if (box.net == null || box.booked == null || box.cancelled == null) return "";
     var detailEn = countText(box.booked) + " booked − " + countText(box.cancelled) + " cancelled";
     var detailEs = countText(box.booked) + " reservados − " + countText(box.cancelled) + " cancelados";
-    return '<div data-kpi="booked-yesterday"><b>' + esc(countText(box.net)) + "</b><small>" + esc(tx(lang, detailEn, detailEs)) + "</small><span>" + esc(tx(lang, labelEn, labelEs)) + "</span></div>";
+    return '<button type="button" class="hhq-tap" data-kpi="booked-yesterday" data-drill="booked" onclick="hhqDrill(this)" aria-label="' + esc(tx(lang, labelEn, labelEs)) + '"><b>' + esc(countText(box.net)) + "</b><small>" + esc(tx(lang, detailEn, detailEs)) + "</small><span>" + esc(tx(lang, labelEn, labelEs)) + '</span><span class="hhq-chev" aria-hidden="true">›</span></button>';
   }
   function loadingPanel(opts) {
     opts = opts || {};
@@ -283,8 +283,26 @@
     charts.push(new root.Chart(canvas, config));
   }
   var stash = {};
-  function kpi(value, en, es, lang) {
-    return '<div><b>' + esc(value) + "</b><span>" + esc(tx(lang, en, es)) + "</span></div>";
+  function kpi(value, en, es, lang, drill) {
+    var inner = '<b>' + esc(value) + "</b><span>" + esc(tx(lang, en, es)) + "</span>";
+    if (!drill) return "<div>" + inner + "</div>";
+    return '<button type="button" class="hhq-tap" data-drill="' + esc(drill) + '" onclick="hhqDrill(this)" aria-label="' + esc(tx(lang, en, es)) + '">' + inner + '<span class="hhq-chev" aria-hidden="true">›</span></button>';
+  }
+  function chartClick(id, keys) {
+    return function (evt, elements) {
+      if (!elements || !elements.length || !root.hhqDrill) return;
+      var hit = elements[0];
+      var key = keys && keys[hit.index] != null ? keys[hit.index] : "";
+      var spec = { id: id, period: key };
+      if (id === "rev-bar") {
+        spec.id = hit.datasetIndex === 1 ? "revpar" : "adr";
+        spec.period = ["today", "mtd", "ytd"][hit.index] || "";
+      }
+      if (id === "gss" && stash.hqScores && stash.hqScores.rows && stash.hqScores.rows[hit.index]) {
+        spec.metric = stash.hqScores.rows[hit.index].id || "";
+      }
+      root.hhqDrill(spec);
+    };
   }
 
   function paceBlock(hotel, lang, demo) {
@@ -322,19 +340,20 @@
     if (points) {
       var adr = points.lines.adr;
       var rev = points.lines.revpar;
+      var moneyDrill = seesRevenue(roleNow());
       chips = '<div class="hq-kpis">' +
-        kpi(occView.lastNight != null ? fmtPct(occView.lastNight) : "—", "Last night (night audit)", "Anoche (auditoría)", lang) +
-        kpi(adr ? fmtMoney(adr.today) : "—", "ADR last night", "ADR anoche", lang) +
-        kpi(rev ? fmtMoney(rev.today) : "—", "RevPAR last night", "RevPAR anoche", lang) +
+        kpi(occView.lastNight != null ? fmtPct(occView.lastNight) : "—", "Last night (night audit)", "Anoche (auditoría)", lang, "naudit") +
+        kpi(adr ? fmtMoney(adr.today) : "—", "ADR last night", "ADR anoche", lang, moneyDrill ? "adr" : "") +
+        kpi(rev ? fmtMoney(rev.today) : "—", "RevPAR last night", "RevPAR anoche", lang, moneyDrill ? "revpar" : "") +
         yesterday +
         "</div>";
     } else if (yesterday) {
       chips = '<div class="hq-kpis">' + yesterday + "</div>";
     }
     var canvases = "";
-    if (trend.length) canvases += '<div class="hq-can"><canvas id="hqOccTrend" aria-label="' + esc(tx(lang, "Occupancy by day", "Ocupación por día")) + '"></canvas></div>';
-    if (points && points.lines.occupancy) canvases += '<div class="hq-can"><canvas id="hqOccPace" aria-label="' + esc(tx(lang, "Occupancy last night, month, and year", "Ocupación anoche, mes y año")) + '"></canvas></div>';
-    if (points && (points.lines.adr || points.lines.revpar)) canvases += '<div class="hq-can"><canvas id="hqRevPace" aria-label="' + esc(tx(lang, "ADR and RevPAR", "ADR y RevPAR")) + '"></canvas></div>';
+    if (trend.length) canvases += '<div class="hq-can" data-preview-allow="1"><canvas id="hqOccTrend" aria-label="' + esc(tx(lang, "Occupancy by day", "Ocupación por día")) + '"></canvas></div>';
+    if (points && points.lines.occupancy) canvases += '<div class="hq-can" data-preview-allow="1"><canvas id="hqOccPace" aria-label="' + esc(tx(lang, "Occupancy last night, month, and year", "Ocupación anoche, mes y año")) + '"></canvas></div>';
+    if (points && (points.lines.adr || points.lines.revpar) && seesRevenue(roleNow())) canvases += '<div class="hq-can" data-preview-allow="1"><canvas id="hqRevPace" aria-label="' + esc(tx(lang, "ADR and RevPAR", "ADR y RevPAR")) + '"></canvas></div>';
     title.example = (points && points.origin === "example") || (!points && trend.length);
     title.noteEn = points
       ? "Last night occupancy, ADR, and RevPAR come from the night audit. Rooms booked last night are that day's HotelKey bookings minus cancellations."
@@ -469,7 +488,10 @@
           labels: pace.trend.map(function (row) { return row.label; }),
           datasets: [{ label: tx(lang, "Occupancy", "Ocupación"), data: pace.trend.map(function (row) { return row.occ; }), borderColor: BRAND, backgroundColor: "rgba(12,61,92,.12)", fill: true, tension: 0.25, pointRadius: 3 }]
         },
-        options: baseOptions({ scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }) } })
+        options: baseOptions({
+          onClick: chartClick("occ", (pace.trend || []).map(function (row) { return row.label; })),
+          scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }) }
+        })
       });
     }
     var occPace = document.getElementById("hqOccPace");
@@ -481,7 +503,10 @@
       draw(occPace, {
         type: "bar",
         data: { labels: labels, datasets: [{ label: tx(lang, "Night audit occupancy", "Ocupación de la auditoría"), data: occSeries, backgroundColor: BRAND, borderRadius: 6 }] },
-        options: baseOptions({ scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }) } })
+        options: baseOptions({
+          onClick: chartClick("occ", ["today", "mtd", "ytd"]),
+          scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }) }
+        })
       });
     }
     var revPace = document.getElementById("hqRevPace");
@@ -492,7 +517,10 @@
       draw(revPace, {
         type: "bar",
         data: { labels: labels, datasets: sets },
-        options: baseOptions({ scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { ticks: { callback: function (v) { return "$" + v; }, color: "#3e4a59", font: { size: 13 } } }) } })
+        options: baseOptions({
+          onClick: seesRevenue(roleNow()) ? chartClick("rev-bar") : undefined,
+          scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { ticks: { callback: function (v) { return "$" + v; }, color: "#3e4a59", font: { size: 13 } } }) }
+        })
       });
     }
     var scoreCanvas = document.getElementById("hqScoreChart");
@@ -508,7 +536,11 @@
             { type: "line", label: tx(lang, "Floor 80", "Piso 80"), data: score.rows.map(function () { return FLOOR; }), borderColor: SLATE, pointRadius: 0, borderDash: [2, 3], fill: false }
           ]
         },
-        options: baseOptions({ indexAxis: "y", scales: { x: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }), y: baseOptions().scales.x } })
+        options: baseOptions({
+          onClick: chartClick("gss"),
+          indexAxis: "y",
+          scales: { x: Object.assign({}, baseOptions().scales.y, { max: 100, ticks: { callback: function (v) { return v + "%"; }, color: "#3e4a59", font: { size: 13 } } }), y: baseOptions().scales.x }
+        })
       });
     }
     var fairCanvas = document.getElementById("hqFairChart");
@@ -532,7 +564,7 @@
             };
           })
         },
-        options: baseOptions()
+        options: baseOptions({ onClick: chartClick("rev", fair.series ? fair.series.map(function (row) { return row.hotel; }) : []) })
       });
     }
     var laborCanvas = document.getElementById("hqLaborChart");
@@ -547,7 +579,7 @@
             { label: tx(lang, "Plan", "Plan"), data: labor.rows.map(function (row) { return row.plan; }), backgroundColor: SLATE, borderRadius: 6 }
           ]
         },
-        options: baseOptions()
+        options: baseOptions({ onClick: chartClick("labor") })
       });
     }
     var inspCanvas = document.getElementById("hqInspChart");
@@ -559,7 +591,10 @@
           labels: insp.rows.map(function (row) { return row.room ? row.date + " · " + row.room : row.date; }),
           datasets: [{ label: tx(lang, "Score", "Puntaje"), data: insp.rows.map(function (row) { return row.score; }), borderColor: BRAND, backgroundColor: "rgba(12,61,92,.12)", fill: true, tension: 0.2, pointRadius: 4 }]
         },
-        options: baseOptions({ scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100 }) } })
+        options: baseOptions({
+          onClick: chartClick("insp"),
+          scales: { x: baseOptions().scales.x, y: Object.assign({}, baseOptions().scales.y, { max: 100 }) }
+        })
       });
     }
   }

@@ -43,6 +43,27 @@
     if (!canJumpRooms()) return "<div class=\"" + klass + "\">" + inner + "</div>";
     return "<button type=\"button\" class=\"" + klass + " db-wo-go\" onclick=\"" + roomsOnclick() + "\" aria-label=\"" + esc(label) + "\">" + inner + "</button>";
   }
+  var SECTION_DRILL = { occ: "occ", forecast: "occ", travel: "arrivals", labor: "labor", meet: "meetings", leads: "leads", alerts: "alerts" };
+  function canJump(id) {
+    try {
+      if (root.HHQDrill && root.HHQDrill.allowed) {
+        var role = "";
+        try { role = (typeof authRole === "function" && authRole()) || ""; } catch (e2) { role = ""; }
+        return root.HHQDrill.allowed(id, {
+          role: role,
+          canTab: function (tab) {
+            try { return !(root.HHQHome && root.HHQHome.liveCanOpenTab) || root.HHQHome.liveCanOpenTab(tab); } catch (e3) { return true; }
+          }
+        });
+      }
+    } catch (e) {}
+    return true;
+  }
+  function jumpWrap(id, inner, klass, labelEn, labelEs) {
+    var label = L(labelEn, labelEs);
+    if (!id || !canJump(id)) return "<div class=\"" + klass + "\">" + inner + "</div>";
+    return "<button type=\"button\" class=\"" + klass + " hhq-tap db-jump\" data-drill=\"" + esc(id) + "\" onclick=\"hhqDrill(this)\" aria-label=\"" + esc(label) + "\">" + inner + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
+  }
 
   function sections(input) {
     input = input || {};
@@ -152,8 +173,8 @@
   function missedLine(row, lang, withButton) {
     var es = lang === "es";
     var title = es ? (row.checklistEs || row.checklistEn) : row.checklistEn;
-    var html = '<span><b>' + esc(row.person) + "</b> · " + esc(title) +
-      "<small>" + esc((es ? "Vence " : "Due ") + (row.dueLabel || "")) + "</small></span>";
+    var html = '<button type="button" class="hhq-tap db-miss-go" data-drill="check-missed" data-focus="' + esc(row.assignmentId) + '" onclick="hhqDrill(this)"><b>' + esc(row.person) + "</b> · " + esc(title) +
+      "<small>" + esc((es ? "Vence " : "Due ") + (row.dueLabel || "")) + "</small><span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
     if (withButton) {
       html += '<button type="button" class="btn2" data-id="' + esc(row.assignmentId) + '" onclick="HHQBrief.ackMiss(this.getAttribute(\'data-id\'))">' +
         esc(es ? "Enterado" : "Acknowledge") + "</button>";
@@ -184,7 +205,8 @@
       }).join(""), split.done.length, lang);
     }
     var list = openLines ? "<ul>" + openLines + "</ul>" : "";
-    return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3>" + list + doneHtml + "</section>";
+    var head = '<button type="button" class="hhq-tap" data-drill="check-missed" onclick="hhqDrill(this)">' + esc(es ? "Listas no terminadas" : "Missed checklists") + ' <span class="hhq-chev" aria-hidden="true">›</span></button>';
+    return '<section class="card db-sec" id="dbMissed"><h3>' + head + "</h3>" + list + doneHtml + "</section>";
   }
 
   function aliasBriefRole(role) {
@@ -444,19 +466,27 @@
     var body = blocks.map(function (block) {
       if (block.value) {
         var valInner = "<h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.value) + "</p>" + (block.note ? "<p class=\"hhq-stale-note\">" + esc(block.note) + "</p>" : "");
-        return "<section class=\"card db-sec\">" + (block.id === "ooo" ? oooWrap(valInner, "db-wo-inner") : valInner) + "</section>";
+        var valueBody = block.id === "ooo" ? oooWrap(valInner, "db-wo-inner") : (SECTION_DRILL[block.id] ? jumpWrap(SECTION_DRILL[block.id], valInner, "db-wo-inner", block.en, block.es) : valInner);
+        return "<section class=\"card db-sec\">" + valueBody + "</section>";
       }
       if (block.rows) return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3>" + block.rows.map(function (row) {
-        return "<p><b>" + esc(row.value) + "</b> " + esc(L(row.en, row.es)) + "</p>";
+        var rowId = row.en === "Departures" ? "departures" : "arrivals";
+        var line = "<b>" + esc(row.value) + "</b> " + esc(L(row.en, row.es));
+        return jumpWrap(rowId, line, "db-line", row.en, row.es);
       }).join("") + "</section>";
-      if (block.id === "labor") return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.actual) + "h</p><p>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</p></section>";
+      if (block.id === "labor") {
+        var laborInner = "<h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.actual) + "h</p><p>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</p>";
+        return "<section class=\"card db-sec\">" + jumpWrap("labor", laborInner, "db-wo-inner", block.en, block.es) + "</section>";
+      }
       if (block.id === "wo") {
         var extra = block.overdue != null && block.overdue !== "0" ? "<p>" + esc(block.overdue) + " " + esc(L("overdue", "atrasadas")) + "</p>" : "";
         var woInner = "<h3>" + esc(L(block.en, block.es)) + "</h3><p class=\"db-big\">" + esc(block.open) + "</p><p>" + esc(L("open", "abiertas")) + "</p>" + extra;
         return "<section class=\"card db-sec\">" + woWrap(woInner, "db-wo-inner", block.en, block.es) + "</section>";
       }
-      return "<section class=\"card db-sec\"><h3>" + esc(L(block.en, block.es)) + "</h3><ul>" + (block.items || []).map(function (line) {
-        return "<li>" + esc(line) + "</li>";
+      var listId = SECTION_DRILL[block.id] || "";
+      return "<section class=\"card db-sec\"><h3>" + (listId ? jumpWrap(listId, esc(L(block.en, block.es)), "db-head", block.en, block.es) : esc(L(block.en, block.es))) + "</h3><ul>" + (block.items || []).map(function (line) {
+        var item = "<span>" + esc(line) + "</span>";
+        return "<li>" + (listId ? jumpWrap(listId, item, "db-line", block.en, block.es) : item) + "</li>";
       }).join("") + "</ul></section>";
     }).join("");
     var missed = hotel === "MSPWE" ? missedBlock(hotel) : "";
@@ -513,13 +543,18 @@
   function compact(block) {
     if (block.value) {
       var mini = "<b>" + esc(block.value) + "</b><span>" + esc(L(block.en, block.es)) + "</span>" + (block.note ? "<small class=\"hhq-stale-note\">" + esc(block.note) + "</small>" : "");
-      return block.id === "ooo" ? oooWrap(mini, "db-mini") : "<div class=\"db-mini\">" + mini + "</div>";
+      if (block.id === "ooo") return oooWrap(mini, "db-mini");
+      return SECTION_DRILL[block.id] ? jumpWrap(SECTION_DRILL[block.id], mini, "db-mini", block.en, block.es) : "<div class=\"db-mini\">" + mini + "</div>";
     }
-    if (block.rows) return "<div class=\"db-mini\"><b>" + esc(block.rows.map(function (row) { return row.value + " " + L(row.en, row.es); }).join(" · ")) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
-    if (block.id === "labor") return "<div class=\"db-mini\"><b>" + esc(block.actual) + "h</b><span>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</span></div>";
+    if (block.rows) {
+      var travel = "<b>" + esc(block.rows.map(function (row) { return row.value + " " + L(row.en, row.es); }).join(" · ")) + "</b><span>" + esc(L(block.en, block.es)) + "</span>";
+      return jumpWrap("arrivals", travel, "db-mini", block.en, block.es);
+    }
+    if (block.id === "labor") return jumpWrap("labor", "<b>" + esc(block.actual) + "h</b><span>" + esc(L("Plan", "Plan")) + " " + esc(block.plan) + "h</span>", "db-mini", block.en, block.es);
     if (block.id === "wo") return woWrap("<b>" + esc(block.open) + "</b><span>" + esc(L("open", "abiertas")) + (block.overdue && block.overdue !== "0" ? " · " + esc(block.overdue) + " " + esc(L("overdue", "atrasadas")) : "") + "</span>", "db-mini", "Work orders", "Órdenes de trabajo");
     var first = (block.items || [])[0] || "";
-    return "<div class=\"db-mini\"><b>" + esc(String(first).slice(0, 72)) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
+    var miniItems = "<b>" + esc(String(first).slice(0, 72)) + "</b><span>" + esc(L(block.en, block.es)) + "</span>";
+    return SECTION_DRILL[block.id] ? jumpWrap(SECTION_DRILL[block.id], miniItems, "db-mini", block.en, block.es) : "<div class=\"db-mini\">" + miniItems + "</div>";
   }
   var demoAck = {};
   var liveMiss = { hotel: "", rows: null, loading: false };
@@ -581,6 +616,15 @@
   function missedBlock(hotel) {
     return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en", demoAck);
   }
+  root.HHQBrief.currentMissed = function () {
+    try { return missedRows(hotelOf()); } catch (e) { return []; }
+  };
+  root.HHQBrief.currentAlerts = function () {
+    try {
+      var data = gather(hotelOf());
+      return (data.alerts || []).map(function (line) { return { line: String(line || "") }; });
+    } catch (e) { return []; }
+  };
   function reviewBlock(hotel) {
     try {
       var lib = root.ReviewPrompts;

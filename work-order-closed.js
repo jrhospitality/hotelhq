@@ -47,7 +47,14 @@
   }
 
   function modeOf(value) {
-    return value === "open" || value === "closed" ? value : "all";
+    return value === "open" || value === "closed" || value === "overdue" ? value : "all";
+  }
+
+  function isOverdue(w, today) {
+    if (!isOpen(w)) return false;
+    if (w && (w.od || w.overdue)) return true;
+    if (!w || w.due == null || w.due === "" || today == null || today === "") return false;
+    return String(w.due) < String(today);
   }
 
   function indexed(list) {
@@ -68,18 +75,19 @@
     return a.i - b.i;
   }
 
-  function ordered(list, mode) {
+  function ordered(list, mode, today) {
     var rows = indexed(list);
     mode = modeOf(mode);
     if (mode === "open") return rows.filter(function (row) { return isOpen(row.w); });
+    if (mode === "overdue") return rows.filter(function (row) { return isOverdue(row.w, today); });
     if (mode === "closed") return rows.filter(function (row) { return !isOpen(row.w); }).sort(byNewestClosed);
     return rows;
   }
 
-  function visible(list, mode, shown) {
+  function visible(list, mode, shown, today) {
     mode = modeOf(mode);
-    var rows = ordered(list, mode);
-    if (mode === "open") return { mode: mode, rows: rows, more: 0, total: rows.length, limit: rows.length };
+    var rows = ordered(list, mode, today);
+    if (mode === "open" || mode === "overdue") return { mode: mode, rows: rows, more: 0, total: rows.length, limit: rows.length };
     var limit = Math.max(PAGE, Number(shown) || PAGE);
     if (!isFinite(limit)) limit = PAGE;
     return { mode: mode, rows: rows.slice(0, limit), more: Math.max(0, rows.length - limit), total: rows.length, limit: limit };
@@ -534,6 +542,7 @@
     PAGE: PAGE,
     SHIP_AT: SHIP_AT,
     isOpen: isOpen,
+    isOverdue: isOverdue,
     modeOf: modeOf,
     ordered: ordered,
     visible: visible,

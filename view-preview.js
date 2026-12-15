@@ -27,7 +27,7 @@
     staff_sign_in_search: 1,
     staff_sign_in_directory: 1
   };
-  var NAV_CLICK = /^(go|setRole|setHotel|hhqOpenIssues|hhqOpenRooms|hhqOpenHotel|hhqPortfolio|tp|respBack|qaGo)\(/;
+  var NAV_CLICK = /^(go|setRole|setHotel|hhqOpenIssues|hhqOpenRooms|hhqOpenHotel|hhqPortfolio|hhqDrill|hhqDrillBack|tp|respBack|qaGo)\(/;
   var state = null;
 
   function norm(role) {
