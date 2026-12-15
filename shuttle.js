@@ -1282,7 +1282,7 @@
     };
   }
   function ensureRemote() {
-    if (!remoteOn() || remoteState === "loading" || remoteState === "ready" || remoteState === "demo") return;
+    if (!remoteOn() || remoteState === "loading" || remoteState === "ready" || remoteState === "demo" || remoteState === "empty") return;
     remoteState = "loading";
     Promise.all([
       sb.from("hotel_features").select("hotel,feature,enabled").eq("feature", FEATURE),

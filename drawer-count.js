@@ -234,7 +234,7 @@
   }
   function ensureCash(viewer) {
     var key = viewer.hotel || "";
-    if (cashCache.key === key && (cashCache.rows || cashCache.loading)) return;
+    if (cashCache.key === key && (cashCache.rows || cashCache.loading || cashCache.done)) return;
     cashCache = { key: key, rows: [], loading: true };
     var sb = root.sb;
     if (!sb || !sb.from) { cashCache.loading = false; return; }
@@ -246,6 +246,7 @@
       .then(function (res) {
         if (cashCache.key !== key) return;
         cashCache.loading = false;
+        cashCache.done = true;
         var names = {};
         try {
           (typeof USERS !== "undefined" ? USERS : []).forEach(function (user) {
@@ -275,6 +276,7 @@
       }, function () {
         if (cashCache.key !== key) return;
         cashCache.loading = false;
+        cashCache.done = true;
         cashCache.rows = [];
       });
   }

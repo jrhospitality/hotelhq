@@ -430,7 +430,7 @@
   }
   function loadLive(hotel, date, force) {
     if (demoUi() || !hotelOk(hotel)) return;
-    if (!force && liveHotel === hotel && liveDate === date && (liveState === "loading" || liveState === "ready")) {
+    if (!force && liveHotel === hotel && liveDate === date && (liveState === "loading" || liveState === "ready" || liveState === "error")) {
       startRealtime(hotel);
       return;
     }
