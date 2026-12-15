@@ -87,49 +87,9 @@
         "required": true
       },
       {
-        "n": 13,
-        "en": "Review low-fund and potential-decline reservations",
-        "es": "Revisa las reservaciones con fondos bajos o posible rechazo",
-        "type": "number",
-        "unit": "reservations",
-        "unit_en": "low-fund or decline-risk reservations",
-        "unit_es": "reservaciones con fondos bajos o riesgo de rechazo",
-        "required": true
-      },
-      {
         "n": 14,
         "en": "Early check-in before 1 PM: the guest must be an IHG Rewards member; if not, offer enrollment before honoring early check-in",
         "es": "Check-in temprano antes de la 1 PM: el huésped debe ser miembro de IHG Rewards; si no lo es, ofrece la inscripción antes de aceptar el check-in temprano"
-      },
-      {
-        "n": 15,
-        "en": "Authorize cards with low available funds or potential declines",
-        "es": "Autoriza las tarjetas con fondos bajos o posible rechazo"
-      },
-      {
-        "n": 16,
-        "en": "Declined card → contact the guest immediately",
-        "es": "Tarjeta rechazada → contacta al huésped de inmediato"
-      },
-      {
-        "n": 17,
-        "en": "Verify the card on file is the intended payment card",
-        "es": "Verifica que la tarjeta registrada sea la tarjeta de pago correcta"
-      },
-      {
-        "n": 18,
-        "en": "If using another card, obtain one with sufficient available funds",
-        "es": "Si se usa otra tarjeta, obtén una con fondos suficientes"
-      },
-      {
-        "n": 19,
-        "en": "If payment cannot be collected: document the issue, follow hotel procedure for room access when appropriate, and leave detailed notes",
-        "es": "Si no se puede cobrar: documenta el problema, sigue el procedimiento del hotel para el acceso a la habitación cuando corresponda y deja notas detalladas"
-      },
-      {
-        "n": 20,
-        "en": "If the guest cannot be reached, notify a manager for next steps",
-        "es": "Si no se puede contactar al huésped, avisa a un gerente para los siguientes pasos"
       },
       {
         "n": 21,

@@ -13,7 +13,7 @@ const root = path.join(__dirname, "..");
 
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
-    [8, "AM", 43],
+    [8, "AM", 36],
     [9, "PM", 30],
     [10, "Night Audit", 34]
   ]);
@@ -41,7 +41,11 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   const amList = lists.byShift("AM");
   assert.equal(amList.items.some((item) => item.n === 12), false);
   assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
-  assert.match(amList.items.find((item) => item.n === 13).en, /low-fund/);
+  assert.equal(amList.items.some((item) => [13, 15, 16, 17, 18, 19, 20].includes(item.n)), false);
+  assert.match(amList.items.find((item) => item.n === 14).en, /^Early check-in/);
+  assert.match(amList.items.find((item) => item.n === 21).en, /^Sold-out days/);
+  assert.equal(amList.items.find((item) => item.n === 41).en, "Verify payment issues are documented or communicated");
+  assert.equal(amList.items.find((item) => item.n === 44).en, "Notify a manager of unresolved payment issues when the guest cannot be reached");
   assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
   assert.equal(amList.items[amList.items.length - 1].n, 45);
   lists.lists().forEach((list) => {
@@ -106,7 +110,7 @@ test("snow removal and salt stay hidden until a real Golden Valley snow or freez
   assert.equal(lists.realSnowDay(snow), true);
   assert.equal(lists.realSnowDay(ice), true);
   const am = lists.shownList(lists.byShift("AM"), snow);
-  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13]);
+  assert.deepEqual(am.items.slice(0, 11).map((item) => item.n), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 14]);
   assert.equal(am.items.some((item) => item.n === 12), false);
   assert.equal(am.items[am.items.length - 3].en, "Print emergency reports");
   assert.deepEqual(am.items.slice(-2).map((item) => [item.n, item.en, item.es]), [
