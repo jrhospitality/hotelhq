@@ -96,7 +96,8 @@ var STATIC = [
   "./data/restaurants.js",
   "./data/places.js",
   "./vendor/dicebear/core.min.js",
-  "./press-guard.js"
+  "./press-guard.js",
+  "./duty.js"
 ];
 var OFFLINE_FALLBACK = "<!DOCTYPE html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HotelHQ</title><body style=\"margin:0;font-family:sans-serif;background:#f2f4f7;color:#1d2433\"><header style=\"background:#14365d;color:#fff;padding:16px 20px\"><h1 style=\"margin:0;font-size:20px\">HotelHQ</h1></header><main style=\"padding:20px\"><p>You're offline. HotelHQ needs a connection. This screen has no staff or guest data.</p><p>Estás sin conexión. HotelHQ necesita una conexión. Esta pantalla no tiene datos del personal ni de huéspedes.</p><button type=\"button\" onclick=\"location.reload()\" style=\"min-height:44px;padding:8px 14px;border:0;border-radius:8px;background:#14365d;color:#fff;font-weight:700\">Try again · Reintentar</button></main></body></html>";
 
@@ -274,7 +275,8 @@ function readPayload(event) {
     url: raw.url || nested.url || note.url || "",
     tag: raw.tag || nested.tag || "",
     alert_id: alertId == null ? null : alertId,
-    lang: raw.lang || nested.lang || ""
+    lang: raw.lang || nested.lang || "",
+    actions: Array.isArray(raw.actions) ? raw.actions : []
   };
 }
 
@@ -290,6 +292,16 @@ function appUrl(alertId) {
   return u.href;
 }
 
+function stayUrl(url) {
+  try {
+    var u = new URL(url || appUrl(null), self.registration.scope);
+    u.searchParams.set("duty", "stay");
+    return u.href;
+  } catch (e) {
+    return appUrl(null);
+  }
+}
+
 async function storedLang(fallback) {
   var lang = await idbGet("lang");
   if (lang === "es" || lang === "en") return lang;
@@ -303,6 +315,10 @@ async function showPush(event) {
   var hasAlert = payload.alert_id != null && payload.alert_id !== "";
   var actions = [];
   if (hasAlert) actions.push({ action: "ack", title: lang === "es" ? "Confirmar" : "Acknowledge" });
+  (payload.actions || []).forEach(function (item) {
+    if (!item || item.action !== "stay") return;
+    actions.push({ action: "stay", title: lang === "es" ? "Seguir de turno" : "Stay on duty" });
+  });
   await self.registration.showNotification(title, {
     body: payload.body || "",
     icon: "icon-192.png",
@@ -367,6 +383,10 @@ self.addEventListener("notificationclick", function (event) {
   var data = event.notification.data || {};
   if (event.action === "ack") {
     event.waitUntil(openClient(appUrl(data.alert_id)));
+    return;
+  }
+  if (event.action === "stay") {
+    event.waitUntil(openClient(stayUrl(data.url)));
     return;
   }
   event.waitUntil(openClient(data.url || appUrl(null)));

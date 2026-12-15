@@ -7,5 +7,6 @@
 window.HOTELHQ_CONFIG = {
   supabaseUrl: "https://clxvmtbmveusrbxacnxe.supabase.co",
   supabaseKey: "",
+  vapidPublicKey: "",
   mode: "demo"
 };

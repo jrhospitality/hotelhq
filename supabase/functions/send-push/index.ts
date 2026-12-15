@@ -7,17 +7,17 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { translate } from "./translate.ts";
 
-const PORTAL = "https://jbhakta1988.github.io/JR-staff-page/";
+const PORTAL = "https://jrhospitality.github.io/hotelhq/";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 type L = "en" | "es";
 
 const STR = {
   en: { newWO: "New work order", rush: "Rush room", prio: "Priority room", priority: "Priority", ack: "Acknowledge",
         dlNew: "Daily labor", dlOver: "Daily labor overdue", dlItems: "action items", dlStill: "still open at the end of the day",
-        realert: "Reminder", escalate: "Escalated - not acknowledged", room: "Room", pmOver: "PM overdue", pmAsg: "PM assigned", ckAsg: "Checklist assigned", ckLate: "Checklist not finished", walkAsg: "Property walk assigned", due: "Due", rCleaned: "Ready to inspect", rReady: "Room ready", rFailed: "Inspection failed", by: "by", gc: "Guest complaint", gcHigh: "HIGH guest complaint", gcOver: "Complaint open 24h+", pm: "Missing punch", pmStaff: "Please clock in or tell your manager", pmOut: "Please clock out or tell your manager", cm: "Cleans missing", no_clock_in: "No clock-in", no_clock_out: "No clock-out", open_punch: "Open punch over 12h", missing_meal_break: "Missing meal break", no_cleans: "No rooms marked cleaned", open_turn: "Room left in progress", bar_count_missing: "Bar closing count missing", bar_variance: "Bar variance", bar_comp_void: "Comp/void needs approval", bar_cash_over_short: "Bar cash over/short", bar_below_par: "Bar item below par", fd_no_login: "Front desk not logged in", fd_idle: "Front desk inactive in app", shift: "Shift", lastSeen: "Last seen", never: "never", clocked: "Clocked in (HE), not in app" },
+        realert: "Reminder", escalate: "Escalated - not acknowledged", room: "Room", pmOver: "PM overdue", pmAsg: "PM assigned", ckAsg: "Checklist assigned", ckLate: "Checklist not finished", walkAsg: "Property walk assigned", due: "Due", rCleaned: "Ready to inspect", rReady: "Room ready", rFailed: "Inspection failed", by: "by", gc: "Guest complaint", gcHigh: "HIGH guest complaint", gcOver: "Complaint open 24h+", pm: "Missing punch", pmStaff: "Please clock in or tell your manager", pmOut: "Please clock out or tell your manager", cm: "Cleans missing", no_clock_in: "No clock-in", no_clock_out: "No clock-out", open_punch: "Open punch over 12h", missing_meal_break: "Missing meal break", no_cleans: "No rooms marked cleaned", open_turn: "Room left in progress", bar_count_missing: "Bar closing count missing", bar_variance: "Bar variance", bar_comp_void: "Comp/void needs approval", bar_cash_over_short: "Bar cash over/short", bar_below_par: "Bar item below par", fd_no_login: "Front desk not logged in", fd_idle: "Front desk inactive in app", shift: "Shift", lastSeen: "Last seen", never: "never", clocked: "Clocked in (HE), not in app", stayOn: "Stay on duty" },
   es: { newWO: "Nueva orden de trabajo", rush: "Habitación urgente", prio: "Habitación prioritaria", priority: "Prioridad", ack: "Confirmar",
         dlNew: "Labor del día", dlOver: "Labor del día atrasada", dlItems: "tareas", dlStill: "siguen abiertas al final del día",
-        realert: "Recordatorio", escalate: "Escalada - sin confirmar", room: "Habitación", pmOver: "Mantenimiento preventivo vencido", pmAsg: "MP asignado", ckAsg: "Lista asignada", ckLate: "Lista sin terminar", walkAsg: "Recorrido asignado", due: "Vence", rCleaned: "Lista para inspeccionar", rReady: "Habitación lista", rFailed: "Inspección no aprobada", by: "por", gc: "Queja de huésped", gcHigh: "Queja URGENTE de huésped", gcOver: "Queja abierta más de 24h", pm: "Marcación faltante", pmStaff: "Por favor marque su entrada o avise a su gerente", pmOut: "Por favor marque su salida o avise a su gerente", cm: "Limpiezas faltantes", no_clock_in: "Sin entrada", no_clock_out: "Sin salida", open_punch: "Marcación abierta más de 12h", missing_meal_break: "Falta descanso de comida", no_cleans: "Sin habitaciones marcadas limpias", open_turn: "Habitación quedó en progreso", bar_count_missing: "Falta conteo de cierre del bar", bar_variance: "Variación en el bar", bar_comp_void: "Cortesía/anulación requiere aprobación", bar_cash_over_short: "Sobrante/faltante de caja del bar", bar_below_par: "Artículo del bar bajo el nivel par", fd_no_login: "Recepción sin iniciar sesión", fd_idle: "Recepción inactiva en la app", shift: "Turno", lastSeen: "Última vez", never: "nunca", clocked: "Marcó entrada (HE), no en la app" },
+        realert: "Recordatorio", escalate: "Escalada - sin confirmar", room: "Habitación", pmOver: "Mantenimiento preventivo vencido", pmAsg: "MP asignado", ckAsg: "Lista asignada", ckLate: "Lista sin terminar", walkAsg: "Recorrido asignado", due: "Vence", rCleaned: "Lista para inspeccionar", rReady: "Habitación lista", rFailed: "Inspección no aprobada", by: "por", gc: "Queja de huésped", gcHigh: "Queja URGENTE de huésped", gcOver: "Queja abierta más de 24h", pm: "Marcación faltante", pmStaff: "Por favor marque su entrada o avise a su gerente", pmOut: "Por favor marque su salida o avise a su gerente", cm: "Limpiezas faltantes", no_clock_in: "Sin entrada", no_clock_out: "Sin salida", open_punch: "Marcación abierta más de 12h", missing_meal_break: "Falta descanso de comida", no_cleans: "Sin habitaciones marcadas limpias", open_turn: "Habitación quedó en progreso", bar_count_missing: "Falta conteo de cierre del bar", bar_variance: "Variación en el bar", bar_comp_void: "Cortesía/anulación requiere aprobación", bar_cash_over_short: "Sobrante/faltante de caja del bar", bar_below_par: "Artículo del bar bajo el nivel par", fd_no_login: "Recepción sin iniciar sesión", fd_idle: "Recepción inactiva en la app", shift: "Turno", lastSeen: "Última vez", never: "nunca", clocked: "Marcó entrada (HE), no en la app", stayOn: "Seguir de turno" },
 };
 const PRI_ES: Record<string, string> = { Low: "Baja", Medium: "Media", High: "Alta", Urgent: "Urgente" };
 
@@ -28,7 +28,33 @@ async function tr(row: any, field: string) {
   return (l: L) => ((t?.[l] ?? orig) as string).slice(0, 80);
 }
 
-const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{ extra?: string[]; text: (l: L) => { title: string; body: string }; url: string }> }> = {
+async function noteEvent(id: number, hash: string) {
+  const { data: n } = await db.from("notifications").select("hotel_id,payload").eq("id", id).maybeSingle();
+  const p = (n?.payload || {}) as { roles?: string[]; title_en?: string; title_es?: string; body_en?: string; body_es?: string; hash?: string };
+  const path = (p.hash || hash || "").replace(/^#/, "");
+  return {
+    roles: Array.isArray(p.roles) ? p.roles : [],
+    url: `${PORTAL}${path ? "#" + path : ""}`,
+    text: (l: L) => ({
+      title: `${(l === "es" ? p.title_es : p.title_en) || "HotelHQ"} - ${n?.hotel_id ?? ""}`,
+      body: String(l === "es" ? (p.body_es || p.body_en || "") : (p.body_en || "")).slice(0, 180),
+    }),
+  };
+}
+
+async function meetingEvent(id: number) {
+  const { data: a } = await db.from("meeting_alerts").select("hotel,roles,title_en,title_es,body_en,body_es").eq("id", id).maybeSingle();
+  return {
+    roles: Array.isArray(a?.roles) ? a.roles : ["front_desk", "gm", "agm"],
+    url: `${PORTAL}#meetings`,
+    text: (l: L) => ({
+      title: `${(l === "es" ? a?.title_es : a?.title_en) || "Meeting"} - ${a?.hotel ?? ""}`,
+      body: String((l === "es" ? a?.body_es : a?.body_en) || "").slice(0, 180),
+    }),
+  };
+}
+
+const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{ extra?: string[]; roles?: string[]; text: (l: L) => { title: string; body: string }; url: string }> }> = {
   "work_order.created": {
     roles: ["maintenance", "gm", "agm"],
     build: async (id) => {
@@ -196,6 +222,31 @@ const EVENTS: Record<string, { roles: string[]; build: (id: number) => Promise<{
       };
     },
   },
+  "meeting_day": { roles: [], build: (id) => meetingEvent(id) },
+  "meeting_reminder": { roles: [], build: (id) => meetingEvent(id) },
+  "meeting_hour": { roles: [], build: (id) => meetingEvent(id) },
+  "ops_work_order": { roles: [], build: (id) => noteEvent(id, "wo") },
+  "ops_rush": { roles: [], build: (id) => noteEvent(id, "housekeeping") },
+  "ops_houseperson": { roles: [], build: (id) => noteEvent(id, "home") },
+  "ops_guest_request": { roles: [], build: (id) => noteEvent(id, "home") },
+  "sales_lead.created": { roles: [], build: (id) => noteEvent(id, "sales") },
+  "briefing_item": { roles: [], build: (id) => noteEvent(id, "brief") },
+  "duty_shift_ended": {
+    roles: [],
+    build: async (id) => {
+      const { data: note } = await db.from("notifications").select("hotel_id,payload,recipients").eq("id", id).maybeSingle();
+      const payload = (note?.payload || {}) as { user_id?: string };
+      const extra = payload.user_id ? [payload.user_id] : (note?.recipients || []);
+      return {
+        extra,
+        url: `${PORTAL}?duty=stay`,
+        text: (l: L) => ({
+          title: l === "es" ? "Fin de turno" : "Shift ended",
+          body: l === "es" ? "Tu turno terminó y ahora estás fuera de turno." : "Your shift ended, you're now off duty.",
+        }),
+      };
+    },
+  },
 };
 
 async function qotdSummaryEvent(id: number) {
@@ -324,12 +375,31 @@ async function laborDailyEvent(id: number, mode: "created" | "overdue") {
 
 async function people(hotel: string, roles: string[], extra: string[] = []) {
   const { data } = await db.from("profiles").select("user_id,language,role").eq("hotel_id", hotel).eq("active", true);
-  return (data ?? []).filter((p: any) => roles.includes(p.role) || extra.includes(p.user_id));
+  const rows = (data ?? []).filter((p: any) => roles.includes(p.role) || extra.includes(p.user_id));
+  const seen = new Set(rows.map((p: any) => p.user_id));
+  const missing = extra.filter((id) => id && !seen.has(id));
+  if (!missing.length) return rows;
+  const { data: more } = await db.from("profiles").select("user_id,language,role").in("user_id", missing).eq("active", true);
+  return rows.concat(more ?? []);
+}
+
+async function limitDuty(event: string, targets: any[]) {
+  if (event === "duty_shift_ended" || !targets.length) return targets;
+  const { data, error } = await db.from("staff_duty").select("user_id,status,always_notify").in("user_id", targets.map((p) => p.user_id));
+  if (error) return targets;
+  const byId = new Map((data || []).map((row: any) => [row.user_id, row]));
+  return targets.filter((person) => {
+    const row = byId.get(person.user_id);
+    if (row?.status === "on") return true;
+    if (row?.always_notify && (person.role === "gm" || person.role === "agm")) return true;
+    return false;
+  });
 }
 
 Deno.serve(async (req) => {
   try {
     const { notification_id } = await req.json();
+    await db.rpc("sweep_staff_duty");
     const { data: cur } = await db.from("notifications").select("*").eq("id", notification_id).single();
     if (!cur?.pending_action) return new Response(JSON.stringify({ skipped: true }));
     const { data: n } = await db.from("notifications").update({ pending_action: null })
@@ -341,12 +411,13 @@ Deno.serve(async (req) => {
     const ev = EVENTS[n.event];
     if (!ev) { await log({ status: "unknown_event" }); return new Response("ok"); }
     if (n.acknowledged_at) return new Response("acked");
-    const c = await ev.build(n.record_id || n.id);
+    const noteId = n.event === "duty_shift_ended" || n.event === "sales_lead.created" || n.event === "briefing_item" || String(n.event).startsWith("ops_");
+    const c = await ev.build(noteId ? n.id : (n.record_id || n.id));
+    const roles = Array.isArray(c.roles) ? c.roles : ev.roles;
 
     let targets: any[];
     if (action === "initial") {
-      targets = await people(n.hotel_id, ev.roles, c.extra);
-      await log({ recipients: targets.map((p) => p.user_id) });
+      targets = await people(n.hotel_id, roles, c.extra);
     } else {
       const all = await people(n.hotel_id, ["gm", "agm"], n.recipients ?? []);
       targets = action === "escalate" ? all : all.filter((p) => (n.recipients ?? []).includes(p.user_id));
@@ -355,12 +426,17 @@ Deno.serve(async (req) => {
         await log({ escalated_to: esc });
       }
     }
+    targets = await limitDuty(n.event, targets);
+    if (action === "initial") await log({ recipients: targets.map((p) => p.user_id) });
     const payload = (l: L) => {
       const t = c.text(l);
       const prefix = action === "realert" ? `${STR[l].realert}: ` : action === "escalate" ? `${STR[l].escalate}: ` : "";
+      const actions = n.event === "duty_shift_ended"
+        ? [{ action: "stay", title: STR[l].stayOn }]
+        : (n.requires_ack ? [{ action: "ack", title: STR[l].ack }] : []);
       return { title: prefix + t.title, body: t.body, url: c.url, tag: `alert-${n.id}`, renotify: true, lang: l,
-               alert_id: n.id, requires_ack: n.requires_ack,
-               actions: n.requires_ack ? [{ action: "ack", title: STR[l].ack }] : [] };
+               alert_id: n.id, requires_ack: n.event === "duty_shift_ended" ? false : n.requires_ack,
+               actions };
     };
     const payloads = { en: payload("en"), es: payload("es") };
     if (!targets.length) { await log({ status: "no_recipients", payload: payloads, sent_at: new Date().toISOString() }); return new Response("ok"); }

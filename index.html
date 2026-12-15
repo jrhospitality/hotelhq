@@ -1408,7 +1408,11 @@ function gpmLabel(x){
   return escH(s.slice(0,i))+'<small style="color:#a15c00">'+escH(mark)+"</small>"+escH(s.slice(i+mark.length));
 }
 let pushMsg="";
-const VAPID_PUBLIC_KEY="BC26emLebhkXQlqTCmAtuYcNYbzSLD9cS-_5IX6JxFtgeOFlI0ckWwSO4bll4dLFy7UhMeaYqxfhxXDDqq09AVA";
+function vapidPublicKey(){
+  const cfg=window.HOTELHQ_CONFIG||{};
+  return String(cfg.vapidPublicKey||"");
+}
+I18N.es["Push is not configured on this site yet."]="Las notificaciones push todavía no están configuradas en este sitio.";
 function isIos(){
   const ua=navigator.userAgent||"";
   return /iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -1493,6 +1497,11 @@ async function enableNotifications(){
     pushMsg=t("This browser does not support push notifications.");
     render(); return;
   }
+  const vapid=vapidPublicKey();
+  if(!vapid){
+    pushMsg=t("Push is not configured on this site yet.");
+    render(); return;
+  }
   try{
     let perm=Notification.permission;
     if(perm!=="granted") perm=await Notification.requestPermission();
@@ -1502,7 +1511,7 @@ async function enableNotifications(){
     }
     await ensureSb();
     const reg=await navigator.serviceWorker.ready;
-    const sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:urlBase64ToUint8Array(vapid)});
     const json=sub.toJSON();
     const keys=json.keys||{};
     if(!sub.endpoint||!keys.p256dh||!keys.auth){
@@ -6092,6 +6101,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="mspwe-fd-lists.js"></script>
 <script src="staff-banners.js"></script>
 <script src="fd-forecast.js"></script>
+<script src="duty.js"></script>
 <script src="home-focus.js"></script>
 <script src="room-live.js"></script>
 <script src="hk-board.js"></script>

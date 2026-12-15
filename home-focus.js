@@ -808,7 +808,7 @@
   }
   function isQuiet(el) {
     if (!el || el.nodeType !== 1) return true;
-    if (el.id === "hhqFocus" || el.id === "uxHero" || el.id === "hhqToday") return false;
+    if (el.id === "hhqFocus" || el.id === "uxHero" || el.id === "hhqToday" || el.id === "dutyCard") return false;
     if (el.classList && el.classList.contains("ux-sec")) return true;
     var badge = el.querySelector(".badge");
     var badgeN = badge ? parseInt(badge.textContent, 10) : null;
@@ -1545,6 +1545,10 @@
           [].slice.call(hero.querySelectorAll(".ux-sec")).forEach(function (node) { node.remove(); });
           if (!(hero.textContent || "").replace(/\s+/g, "").length) { hero.remove(); return; }
         }
+        if (el.id === "dutyCard") {
+          top.insertBefore(el, top.firstChild);
+          return;
+        }
         if (el.classList && el.classList.contains("warn")) {
           var today = document.getElementById("hhqToday");
           if (today) today.insertBefore(el, today.children[1] || null);
@@ -1603,6 +1607,11 @@
           if (el.id === "naHome") { el.remove(); return; }
           el.querySelector("#naHome").remove();
           if (!el.parentNode) return;
+        }
+        if (el.id === "dutyCard") {
+          var hero = document.getElementById("uxHero") || document.getElementById("hhqFocus");
+          if (hero) hero.insertBefore(el, hero.firstChild);
+          return;
         }
         if (isQuiet(el)) el.remove();
         else body.appendChild(wrap(el));
