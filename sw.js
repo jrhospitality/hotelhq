@@ -90,6 +90,7 @@ var STATIC = [
   "./view-preview-wire.js",
   "./room-live.js",
   "./hk-board.js",
+  "./hotelkey-hk-assign.js",
   "./data/welcome-messages.js",
   "./data/local-recs.js",
   "./data/restaurants.js",
