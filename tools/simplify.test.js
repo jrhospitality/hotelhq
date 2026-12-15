@@ -36,6 +36,19 @@ test("winter progress reads an existing season without dropping it", function ()
   assert.equal(row.done, 1);
   assert.equal(row.na, 1);
   assert.equal(row.open, 26);
+  assert.equal(row.total, 28);
+  assert.equal(state.years["2026"].hotels.MSPAM.hotel, "MSPAM");
+
+  var valley = { dueOn: "2026-11-06", optional: true, items: { 16: { status: "done" } } };
+  state.years["2026"].hotels.MSPWE = valley;
+  var hidden = ck.winterProgress(state, "MSPWE", "2026-10-29");
+  assert.equal(valley.hotel, "MSPWE");
+  assert.equal(hidden.total, 27);
+  assert.equal(hidden.done, 0);
+  assert.equal(hidden.open, 27);
+  var spring = ck.winterProgress(state, "MSPMS", "2026-10-29");
+  assert.equal(spring.total, 28);
+  assert.equal(spring.open, 28);
 });
 
 test("requests route to a team and houseperson help alerts both roles", function () {

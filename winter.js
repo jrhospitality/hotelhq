@@ -125,6 +125,7 @@
   function ensure(state, today) {
     if (!state.years) state.years = {};
     if (!state.defaults) state.defaults = blankState().defaults;
+    carryHotel(state);
     var year = activeYear(state, today);
     if (!year) return state;
     var key = String(year);
@@ -136,6 +137,7 @@
     HOTELS.forEach(function (hotel) {
       if (!bucket.hotels[hotel]) bucket.hotels[hotel] = blankSeason(state, year, hotel, bucket.assignOn);
       var season = bucket.hotels[hotel];
+      if (!season.hotel) season.hotel = hotel;
       var n;
       for (n = 1; n <= 28; n++) if (!season.items[n]) season.items[n] = blankItem();
       if (!Array.isArray(season.logs)) season.logs = [];
@@ -144,17 +146,42 @@
   }
   function season(state, year, hotel) {
     var bucket = yearBucket(state, year);
-    return bucket && bucket.hotels ? bucket.hotels[hotel] : null;
+    var row = bucket && bucket.hotels ? bucket.hotels[hotel] : null;
+    if (row && !row.hotel) row.hotel = hotel;
+    return row;
   }
-  function counts(row) {
-    var done = 0, na = 0, open = 0, n, st;
-    for (n = 1; n <= 28; n++) {
+  /* Golden Valley has no shuttle, so item 16 stays off that list and out of its score. */
+  function hiddenWinterItem(hotel, n) {
+    return hotel === "MSPWE" && +n === 16;
+  }
+  function itemsFor(hotel) {
+    return ITEMS.filter(function (it) { return !hiddenWinterItem(hotel, it[0]); });
+  }
+  function carryHotel(state) {
+    var years = state && state.years || {};
+    Object.keys(years).forEach(function (key) {
+      var hotels = years[key] && years[key].hotels;
+      if (!hotels) return;
+      Object.keys(hotels).forEach(function (code) {
+        var row = hotels[code];
+        if (row && !row.hotel) row.hotel = code;
+      });
+    });
+  }
+  function counts(row, hotel) {
+    hotel = (row && row.hotel) || hotel || "";
+    if (row && hotel && !row.hotel) row.hotel = hotel;
+    var list = itemsFor(hotel);
+    var done = 0, na = 0, open = 0, i, n, st;
+    for (i = 0; i < list.length; i++) {
+      n = list[i][0];
       st = row && row.items && row.items[n] ? row.items[n].status : "open";
       if (st === "done") done++;
       else if (st === "na") na++;
       else open++;
     }
-    return { done: done, na: na, open: open, pct: Math.round(100 * (done + na) / 28) };
+    var total = list.length;
+    return { done: done, na: na, open: open, total: total, pct: total ? Math.round(100 * (done + na) / total) : 0 };
   }
   function isHistory(state, year, today) {
     var active = activeYear(state, today);
@@ -326,6 +353,7 @@
     activeYear: activeYear,
     season: season,
     counts: counts,
+    itemsFor: itemsFor,
     isHistory: isHistory,
     isOverdue: isOverdue,
     pastSuggested: pastSuggested,
@@ -452,7 +480,7 @@
   }
   function progressLine(state, year, hotel) {
     var row = season(state, year, hotel);
-    var c = counts(row);
+    var c = counts(row, hotel);
     return '<div class="wn-line"><span class="wn-hotel">' + esc(hotelName(hotel)) + "</span>" + bar(c.pct) + '<span class="wn-pct">' + c.pct + "%</span></div>";
   }
   function hotelsForHome(who) {
@@ -547,10 +575,11 @@
     var overdue = 0;
     var cards = HOTELS.map(function (hotel) {
       var row = bucket.hotels[hotel];
-      var c = counts(row);
+      if (row && !row.hotel) row.hotel = hotel;
+      var c = counts(row, hotel);
       if (isOverdue(row, today)) overdue++;
       return '<div class="card"><h3>' + esc(hotelName(hotel)) + " · " + esc(hotel) + "</h3>"
-        + "<div>" + c.pct + "% " + L("complete", "lista") + " · " + (c.done + c.na) + "/28</div>" + bar(c.pct)
+        + "<div>" + c.pct + "% " + L("complete", "lista") + " · " + (c.done + c.na) + "/" + c.total + "</div>" + bar(c.pct)
         + "<small>" + dueLine(row, today) + "</small>"
         + '<button type="button" class="btn2" onclick="WN.openHotel(\'' + hotel + "')\">" + L("View checklist", "Ver la lista") + "</button></div>";
     }).join("");
@@ -595,10 +624,10 @@
     var bucket = yearBucket(state, year);
     var hist = isHistory(state, year, today);
     var edit = canCheck(who) && ownHotel(who, hotel) && !hist;
-    var c = counts(row);
+    var c = counts(row, hotel);
     var back = who.role === "Above Property" ? '<button type="button" class="btn2 wn-back" onclick="WN.back()">‹ ' + L("All hotels", "Todos los hoteles") + "</button>" : "";
     var body = SECTIONS.map(function (sec) {
-      var items = ITEMS.filter(function (it) { return it[1] === sec[0]; });
+      var items = itemsFor(hotel).filter(function (it) { return it[1] === sec[0]; });
       return '<section class="card"><h3>' + sec[0] + ". " + esc(L(sec[1], sec[2])) + "</h3>"
         + items.map(function (it) { return itemHtml(it, row, edit, today); }).join("")
         + (sec[0] === 5 ? "<small>" + esc(L(CLOSING[0], CLOSING[1])) + "</small>" : "")
@@ -608,7 +637,7 @@
       + yearButtons(state, year)
       + (hist ? '<div class="warn">' + L("History. This year's copy is closed.", "Historial. La copia de este año está cerrada.") + "</div>" : "")
       + (!edit && who.role === "Above Property" ? "<small>" + L("GM, AGM, and maintenance check items off at the hotel.", "En el hotel, el GM, el AGM y mantenimiento marcan los puntos.") + "</small>" : "")
-      + '<div class="card"><div>' + c.pct + "% · " + (c.done + c.na) + "/28</div>" + bar(c.pct)
+      + '<div class="card"><div>' + c.pct + "% · " + (c.done + c.na) + "/" + c.total + "</div>" + bar(c.pct)
       + "<small>" + L("Assigned", "Asignada") + " " + fmtDate(bucket.assignOn) + " · " + dueLine(row, today) + "</small></div>"
       + body + syncNote() + "</div>";
   }
