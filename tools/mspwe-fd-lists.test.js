@@ -13,7 +13,7 @@ const root = path.join(__dirname, "..");
 
 test("The Success Lists match templates 8, 9 and 10, including the $300 amount items", () => {
   assert.deepEqual(lists.lists().map((list) => [list.id, list.shift, list.items.length]), [
-    [8, "AM", 43],
+    [8, "AM", 41],
     [9, "PM", 30],
     [10, "Night Audit", 34]
   ]);
@@ -43,6 +43,11 @@ test("The Success Lists match templates 8, 9 and 10, including the $300 amount i
   assert.equal(amList.items.some((item) => item.en === "Run the Authorized Payment Report: Reports → HotelKey → Authorized Payment"), false);
   assert.match(amList.items.find((item) => item.n === 13).en, /low-fund/);
   assert.equal(amList.items.find((item) => item.n === 1).en, "Proper uniform and name tag");
+  assert.equal(amList.items.some((item) => item.n === 41 || item.n === 44), false);
+  assert.equal(amList.items.find((item) => item.n === 40).en, "Verify all guest messages are addressed or communicated");
+  assert.equal(amList.items.find((item) => item.n === 42).en, "Verify room-status issues are communicated");
+  assert.match(amList.items.find((item) => item.n === 43).en, /payment problems/);
+  assert.equal(amList.items.find((item) => item.n === 16).en, "Declined card → contact the guest immediately");
   assert.equal(amList.items[amList.items.length - 1].n, 45);
   lists.lists().forEach((list) => {
     const added = list.items.filter((item) => item.en === "Print emergency reports");

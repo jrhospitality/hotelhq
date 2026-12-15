@@ -257,11 +257,6 @@
         "es": "Verifica que todos los mensajes de huéspedes estén atendidos o comunicados"
       },
       {
-        "n": 41,
-        "en": "Verify payment issues are documented or communicated",
-        "es": "Verifica que los problemas de pago estén documentados o comunicados"
-      },
-      {
         "n": 42,
         "en": "Verify room-status issues are communicated",
         "es": "Verifica que los problemas de estado de habitaciones estén comunicados"
@@ -274,11 +269,6 @@
         "hint_en": "Pass-on for the next shift (write None if all clear)",
         "hint_es": "Pass-On para el siguiente turno (escribe Ninguno si no hay novedades)",
         "required": true
-      },
-      {
-        "n": 44,
-        "en": "Notify a manager of unresolved payment issues when the guest cannot be reached",
-        "es": "Avisa a un gerente de problemas de pago sin resolver cuando no se pueda contactar al huésped"
       },
       {
         "n": 45,
