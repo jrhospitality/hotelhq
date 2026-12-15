@@ -16,7 +16,7 @@
       en: "HotelKey live",
       es: "HotelKey en vivo",
       maxAgeMs: 30 * MINUTE,
-      covers: ["occupancy", "room_status", "arrivals", "departures", "in_house", "reservation_activity", "arrival_requests"]
+      covers: ["occupancy", "room_status", "arrivals", "departures", "in_house", "reservation_activity", "arrival_requests", "housekeeping_assignments"]
     },
     night_audit: {
       id: "night_audit",

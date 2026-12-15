@@ -1967,7 +1967,7 @@ function myRoomSort(a,b){
 }
 function myRoomsPage(){
   const me=cw(),d=D();
-  const mine=d.rooms.filter(x=>x.hk===me&&(["dirty","progress","reclean","cleaned"].includes(roomFlow(x))||x.x)).slice().sort(myRoomSort);
+  const mine=d.rooms.filter(x=>x.hk===me&&!x.hkUnlinked&&!x.hkIgnored&&(["dirty","progress","reclean","cleaned"].includes(roomFlow(x))||x.x)).slice().sort(myRoomSort);
   return `<h2>My Rooms</h2><div class="card">${hkProg(me)}</div>${mine.map(myRoomCard).join("")||'<div class="card">No rooms assigned yet.</div>'}
 <div class="card"><h3>Report issue (with photo) → work order</h3><div class="row"><input id="hr" placeholder="Room" style="max-width:80px"><input id="iss" placeholder="What's wrong?"></div>${photoField()}${photoPrev()}<button class="btn" style="width:100%" onclick="hkIss()">Report</button></div>${supBox()}`;
 }
@@ -6095,6 +6095,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="home-focus.js"></script>
 <script src="room-live.js"></script>
 <script src="hk-board.js"></script>
+<script src="hotelkey-hk-assign.js"></script>
 <script src="night-audit.js"></script>
 <script src="ar.js"></script>
 <script src="guest-comments.js"></script>
