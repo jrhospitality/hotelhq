@@ -224,6 +224,92 @@ test("notes and photos stay on the item without marking it done", () => {
   assert.equal(wn.setPhone(state, 2026, "MSPAM", "555-0101", fd, today).error, "role");
 });
 
+test("Golden Valley hides shuttle van tires and counts 27; Hampton and SpringHill stay at 28", () => {
+  const state = season2026();
+  const numbers = (hotel) => wn.itemsFor(hotel).map((item) => item[0]);
+  assert.equal(numbers("MSPWE").includes(16), false);
+  assert.equal(numbers("MSPWE").length, 27);
+  assert.equal(numbers("MSPAM").includes(16), true);
+  assert.equal(numbers("MSPMS").includes(16), true);
+  assert.equal(numbers("MSPAM").length, 28);
+  assert.equal(numbers("MSPMS").length, 28);
+  assert.match(wn.itemsFor("MSPAM").find((item) => item[0] === 16)[2], /shuttle van tires/);
+  assert.match(wn.itemsFor("MSPMS").find((item) => item[0] === 16)[2], /shuttle van tires/);
+  assert.equal(wn.ITEMS.length, 28);
+
+  const freshValley = wn.counts(wn.season(state, 2026, "MSPWE"));
+  const freshHampton = wn.counts(wn.season(state, 2026, "MSPAM"));
+  const freshSpring = wn.counts(wn.season(state, 2026, "MSPMS"));
+  assert.equal(freshValley.total, 27);
+  assert.equal(freshValley.open, 27);
+  assert.equal(freshValley.pct, 0);
+  assert.equal(freshHampton.total, 28);
+  assert.equal(freshHampton.open, 28);
+  assert.equal(freshSpring.total, 28);
+  assert.equal(freshSpring.open, 28);
+
+  const today = "2026-10-28";
+  const now = "2026-10-28T18:04:00.000Z";
+  const valleyGm = { role: "GM", hotel: "MSPWE", name: "GM Example", id: "gm-we" };
+  for (let n = 1; n <= 28; n++) {
+    if (n === 16) continue;
+    assert.equal(wn.setStatus(state, 2026, "MSPWE", n, "done", "", valleyGm, now, today).ok, true);
+  }
+  state.years["2026"].hotels.MSPWE.items[16].status = "done";
+  const finished = wn.counts(wn.season(state, 2026, "MSPWE"));
+  assert.equal(finished.done, 27);
+  assert.equal(finished.open, 0);
+  assert.equal(finished.na, 0);
+  assert.equal(finished.pct, 100);
+  assert.equal(wn.counts(wn.season(state, 2026, "MSPAM")).total, 28);
+
+  const carried = {
+    hotel: "MSPWE",
+    year: 2024,
+    dueOn: "2024-11-06",
+    optional: false,
+    snowPhone: "",
+    items: { 16: { status: "done", reason: "", note: "", photo: "", by: "", byId: "", at: "" } },
+    logs: []
+  };
+  assert.equal(wn.counts(carried).total, 27);
+  assert.equal(wn.counts(carried).done, 0);
+  assert.equal(wn.counts(carried).open, 27);
+
+  const derived = {
+    year: 2025,
+    dueOn: "2025-11-06",
+    optional: false,
+    snowPhone: "",
+    items: { 16: { status: "na", reason: "No shuttle", note: "", photo: "", by: "", byId: "", at: "" } },
+    logs: []
+  };
+  const olderHampton = { year: 2025, dueOn: "2025-11-04", items: {}, logs: [] };
+  const olderSpring = { hotel: "MSPMS", year: 2025, dueOn: "2025-11-05", items: {}, logs: [] };
+  state.years["2025"] = {
+    year: 2025,
+    assignOn: "2025-10-15",
+    hotels: { MSPWE: derived, MSPAM: olderHampton, MSPMS: olderSpring }
+  };
+  wn.ensure(state, "2026-11-01");
+  assert.equal(derived.hotel, "MSPWE");
+  assert.equal(olderHampton.hotel, "MSPAM");
+  assert.equal(olderSpring.hotel, "MSPMS");
+  assert.equal(wn.season(state, 2025, "MSPWE").hotel, "MSPWE");
+  const olderValleyCount = wn.counts(wn.season(state, 2025, "MSPWE"));
+  assert.equal(olderValleyCount.total, 27);
+  assert.equal(olderValleyCount.done, 0);
+  assert.equal(olderValleyCount.na, 0);
+  assert.equal(olderValleyCount.open, 27);
+  assert.equal(wn.counts(wn.season(state, 2025, "MSPAM")).total, 28);
+  assert.equal(wn.counts(wn.season(state, 2025, "MSPAM")).open, 28);
+  assert.equal(wn.counts(wn.season(state, 2025, "MSPMS")).total, 28);
+
+  const js = fs.readFileSync(path.join(__dirname, "../winter.js"), "utf8");
+  assert.match(js, /itemsFor\(hotel\)/);
+  assert.equal(js.includes("/28"), false);
+});
+
 test("migration is additive, locks search_path, and does not publish secrets", () => {
   const sql = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261028_winter_preparedness.sql"), "utf8");
   const js = fs.readFileSync(path.join(__dirname, "../winter.js"), "utf8");

@@ -42,8 +42,10 @@
     if (!isFinite(n)) return fallback;
     return Math.min(b, Math.max(a, n));
   }
+  function winterTotal(hotel) { return hotel === "MSPWE" ? 27 : 28; }
   function winterProgress(state, hotel, today) {
-    var empty = { pct: 0, done: 0, na: 0, open: 28, total: 28, assign: "", due: "", year: 0, optional: false };
+    var code = hotel || "";
+    var empty = { pct: 0, done: 0, na: 0, open: winterTotal(code), total: winterTotal(code), assign: "", due: "", year: 0, optional: false };
     if (!state || !state.years) return empty;
     today = String(today || "");
     var cal = +today.slice(0, 4);
@@ -57,8 +59,11 @@
     bucket = state.years[String(best)];
     var row = bucket && bucket.hotels ? bucket.hotels[hotel] : null;
     if (!row) return empty;
+    if (!row.hotel && hotel) row.hotel = hotel;
+    code = row.hotel || hotel || "";
     var items = [], n, st;
     for (n = 1; n <= 28; n++) {
+      if (code === "MSPWE" && n === 16) continue;
       st = row.items && row.items[n] ? row.items[n].status : "open";
       items.push({ status: st });
     }
