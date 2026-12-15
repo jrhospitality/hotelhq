@@ -1571,6 +1571,7 @@ function alertRoles(a){
   return a.role?[a.role]:[];
 }
 function alertForMe(a){
+  if(window.HHQPmAssets&&HHQPmAssets.hiddenOverdueAlert&&HHQPmAssets.hiddenOverdueAlert(a)) return false;
   if(!a||a.acknowledged_at) return false;
   if(a.hotel&&a.hotel!==S.hotel&&authRole()!=="Above Property") return false;
   const roles=alertRoles(a);
@@ -1579,6 +1580,7 @@ function alertForMe(a){
   return true;
 }
 function alertAckedForMe(a){
+  if(window.HHQPmAssets&&HHQPmAssets.hiddenOverdueAlert&&HHQPmAssets.hiddenOverdueAlert(a)) return false;
   if(!a||!a.acknowledged_at) return false;
   if(typeof HHQAckFold!=="undefined"&&HHQAckFold.isChicagoToday&&!HHQAckFold.isChicagoToday(a.acknowledged_at)) return false;
   if(a.hotel&&a.hotel!==S.hotel&&authRole()!=="Above Property") return false;
