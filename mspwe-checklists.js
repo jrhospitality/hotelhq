@@ -90,10 +90,15 @@
     items: DEEP_ITEMS
   };
   var SHUTTLE_WALK = "Shuttle/vehicles";
+  var CABINET_FROM = "Fire extinguisher & AED cabinets";
+  var CABINET_FROM_ES = "Gabinetes de extintor y DEA";
+  var CABINET_EN = "Fire extinguisher cabinets";
+  var CABINET_ES = "Gabinetes de extintores";
   var LIST_ES = {
     "Daily Pool & Fitness Checklist": "Lista diaria de alberca y gimnasio",
     "Monthly Emergency Lighting Log": "Registro mensual de luces de emergencia",
-    "Monthly Exit Sign Lights Log": "Registro mensual de letreros de salida"
+    "Monthly Exit Sign Lights Log": "Registro mensual de letreros de salida",
+    "Fire extinguisher cabinets": "Gabinetes de extintores"
   };
 
   function labelEn(item) {
@@ -198,11 +203,22 @@
     seedTemplates(data);
     return changed;
   }
+  function cabinetItem(item) {
+    var en = labelEn(item);
+    var es = labelEs(item);
+    if (en !== CABINET_FROM && es !== CABINET_FROM_ES) return item;
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      return Object.assign({}, item, { en: CABINET_EN, es: CABINET_ES });
+    }
+    return { en: CABINET_EN, es: CABINET_ES };
+  }
   function walkFor(walk, hotel) {
     if (!walk || hotel !== "MSPWE") return walk || {};
     var out = {};
     Object.keys(walk).forEach(function (area) {
-      out[area] = (walk[area] || []).filter(function (item) { return labelEn(item) !== SHUTTLE_WALK; });
+      out[area] = (walk[area] || []).filter(function (item) {
+        return labelEn(item) !== SHUTTLE_WALK;
+      }).map(cabinetItem);
     });
     return out;
   }
@@ -310,6 +326,10 @@
     ROOM_TPL: ROOM_TPL,
     DEEP_TPL: DEEP_TPL,
     SHUTTLE_WALK: SHUTTLE_WALK,
+    CABINET_FROM: CABINET_FROM,
+    CABINET_EN: CABINET_EN,
+    CABINET_ES: CABINET_ES,
+    cabinetItem: cabinetItem,
     foldLists: foldLists,
     foldBreakfast: foldBreakfast,
     seedTemplates: seedTemplates,
