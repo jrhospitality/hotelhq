@@ -62,3 +62,21 @@ supabase functions deploy send-push --no-verify-jwt
 ```
 
 iPhone push needs the Home Screen app and iOS 16.4 or newer. Android Chrome can prompt in the browser or in the installed app. Until the public key is in the live config, the On duty switch still works and push stays off.
+
+## Staff sync
+
+HotelHQ does not yet store a Hotel Effectiveness employee list. `time_punches` and `punch_snapshots` are empty, and the morning labor ingest keeps hours, not a roster. `supabase/migrations/20261222_staff_sync.sql` adds the roster tables, the daily job, and the GM note. Apply that file only after review. This repository change does not apply it.
+
+After the migration is applied, a box can post the employee list:
+
+```
+HOTELHQ_HE_ROSTER_TOKEN=... node tools/parse-he-roster.js --hotel MSPWE --roster roster.csv --schedule schedule.csv --punches punches.csv --post
+```
+
+Deploy the ingest function separately, with JWT verification off:
+
+```
+supabase functions deploy ingest-he-roster --no-verify-jwt
+```
+
+Set `HOTELHQ_HE_ROSTER_TOKEN` in Supabase, not in git. The daily job `staff-sync` runs at 12:15 UTC. It deactivates a hotel profile only when a fresh roster is loaded and the name match is unique. It does not deactivate JR Corporate, a GM, or an AGM. A long gap on the schedule or punches is flagged for the GM. JR Corporate can reactivate an account from Team. New accounts get a random temporary PIN that is not written on the GM note; the GM uses Reset PIN to show a code once. The job does not send email or push.

@@ -2694,9 +2694,10 @@ function teamProfile(u){
 }
 function teamPage(){
   if(!leader())return `<h2>Team</h2><div class="card">You can't reset this PIN.</div>`;
+  if(window.StaffSync&&StaffSync.refresh)try{StaffSync.refresh()}catch(eSync){}
   const rows=teamPeople();
   if(teamUid){const u=rows.find(x=>x.id===teamUid);if(u)return `<h2>Team</h2>`+teamProfile(u);teamUid=""}
-  return `<h2>Team</h2><div class="card">${rows.map(u=>{const shown=window.HQNames?HQNames.displayName(u):u.name;const legal=shown!==u.name?` · ${escH(u.name)}`:"";return `<button type="button" class="btn2" style="width:100%;text-align:left;margin:4px 0" onclick='openTeam(${JSON.stringify(u.id)})'><b>${escH(shown)}</b><br><small>${escH(roleName(u.role))}${u.hotel?" · "+escH(u.hotel):" · JR Corporate"}${legal}${u.active===false?" · Inactive":""}</small></button>`}).join("")||"<p>No staff in this view.</p>"}</div>`;
+  return `<h2>Team</h2><div class="card">${rows.map(u=>{const shown=window.HQNames?HQNames.displayName(u):u.name;const legal=shown!==u.name?` · ${escH(u.name)}`:"";return `<button type="button" class="btn2" style="width:100%;text-align:left;margin:4px 0" onclick='openTeam(${JSON.stringify(u.id)})'><b>${escH(shown)}</b><br><small>${escH(roleName(u.role))}${u.hotel?" · "+escH(u.hotel):" · JR Corporate"}${legal}${u.active===false?" · Inactive":""}</small></button>`}).join("")||"<p>No staff in this view.</p>"}</div>${window.StaffSync&&StaffSync.teamHtml?StaffSync.teamHtml():""}`;
 }
 
 let woSignGen=0;
@@ -6421,6 +6422,7 @@ const css=document.createElement("style");css.textContent=`
 <script src="staff-banners.js"></script>
 <script src="fd-forecast.js"></script>
 <script src="duty.js"></script>
+<script src="staff-sync.js"></script>
 <script src="home-focus.js"></script>
 <script src="room-live.js"></script>
 <script src="hk-board.js"></script>
