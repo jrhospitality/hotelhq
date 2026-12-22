@@ -1476,6 +1476,11 @@
         }
         top.appendChild(cluster);
       }
+      if (window.StaffSync && StaffSync.homeHtml && StaffSync.canSeeNote && StaffSync.canSeeNote(roleNow())) {
+        var syncHtml = StaffSync.homeHtml();
+        if (syncHtml) top.insertAdjacentHTML("afterbegin", syncHtml);
+        try { if (StaffSync.refresh) StaffSync.refresh(); } catch (eSync) {}
+      }
       if (leader) {
         placeGmBrief(top);
         if (window.DrawerCount && DrawerCount.homeHtml) top.insertAdjacentHTML("beforeend", DrawerCount.homeHtml());

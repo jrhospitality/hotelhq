@@ -279,3 +279,40 @@ body.is-login :focus-visible{outline:3px solid #176270;outline-offset:2px}
 .wo-when-block{flex:1 1 100%;margin-top:4px}
 .wo-when{color:var(--muted);font-size:var(--fs-sm);line-height:1.35}
 #hbt{font-size:14px;font-weight:700}
+/* Collapsed desktop rail: label sits on body, to the right of #side, so
+   #side (overflow:hidden) and #sbNav (overflow-y:auto) cannot clip it. */
+#sbTip{
+  position:fixed;
+  z-index:30;
+  left:0;
+  top:0;
+  max-width:min(280px, calc(100vw - 108px));
+  margin:0;
+  padding:var(--sp-2) var(--sp-3);
+  border-radius:10px;
+  background:var(--ink);
+  color:#fff;
+  font-size:var(--fs-sm);
+  font-weight:700;
+  line-height:1.35;
+  letter-spacing:0;
+  white-space:normal;
+  pointer-events:none;
+  box-shadow:0 8px 20px rgba(16,24,40,.22);
+}
+#sbTip[hidden]{display:none!important}
+#sbTip:before{
+  content:"";
+  position:absolute;
+  top:var(--sb-tip-arrow, 50%);
+  right:100%;
+  margin-top:-6px;
+  border:6px solid transparent;
+  border-right-color:var(--ink);
+  border-left:0;
+}
+@media (forced-colors: active){
+  #sbTip{background:CanvasText;color:Canvas;forced-color-adjust:none}
+  #sbTip:before{border-right-color:CanvasText}
+}
+@media print{#sbTip{display:none!important}}

@@ -428,6 +428,14 @@
     if (lib && lib.isChicagoToday) return lib.isChicagoToday(ack.at);
     return false;
   }
+  function withoutAck(acks, id) {
+    var next = {};
+    var drop = String(id || "");
+    Object.keys(acks || {}).forEach(function (key) {
+      if (key !== drop) next[key] = acks[key];
+    });
+    return next;
+  }
   function splitRows(rows, acks) {
     var open = [];
     var done = [];
@@ -513,9 +521,10 @@
           title: title,
           ack: item.ack,
           fullHtml: cardInner(item.row, lang, false),
+          undo: ackReady ? "HHQReview.undo(this.getAttribute('data-id'))" : "",
           lang: lang
         });
-      }).join(""), split.done.length, lang);
+      }).join(""), split.done.length, lang, "reviews");
     }
     return "<section class=\"card db-sec\" id=\"dbReviews\"><h3>" + esc(tx(lang, "Guest reviews", "Comentarios de huéspedes")) + "</h3>" +
       "<p class=\"rp-note\">" + esc(tx(lang, "Suggestions from comments in the last 7 days. Nothing here creates a ticket, posts points, or contacts a guest.", "Sugerencias de comentarios de los últimos 7 días. Aquí no se crea un ticket, no se publican puntos y no se contacta al huésped.")) + "</p>" +
@@ -553,6 +562,7 @@
     isLow: isLow,
     renderHtml: renderHtml,
     homeHtml: homeHtml,
+    withoutAck: withoutAck,
     canSee: canSee,
     roomOf: roomOf,
     splitRows: splitRows
@@ -791,6 +801,20 @@
           feed.acks = feed.acks || {};
           feed.acks[String(id)] = { by: who, at: new Date().toISOString() };
         }
+        try { if (typeof render === "function") render(); } catch (e2) {}
+      }, function () {});
+    },
+    undo: function (id) {
+      if (previewOn() || !feed.ackReady) return;
+      var row = null;
+      lastRows.forEach(function (item) { if (String(item.id) === String(id)) row = item; });
+      if (!row || !row.sourceTable || !row.sourceId) return;
+      var hotel = viewedHotel();
+      var client = sbClient();
+      if (!remoteOn() || !client) return;
+      client.rpc("undo_guest_review_prompt", { p_source: row.sourceTable, p_source_id: row.sourceId }).then(function (res) {
+        if (!res || res.error) return;
+        if (feed.hotel === hotel) feed.acks = withoutAck(feed.acks, id);
         try { if (typeof render === "function") render(); } catch (e2) {}
       }, function () {});
     }

@@ -179,9 +179,10 @@
           title: title,
           ack: lib.ackOf(row, acked),
           fullHtml: missedLine(row, lang, false),
+          undo: "HHQBrief.undoMiss(this.getAttribute('data-id'))",
           lang: lang
         });
-      }).join(""), split.done.length, lang);
+      }).join(""), split.done.length, lang, "brief-missed");
     }
     var list = openLines ? "<ul>" + openLines + "</ul>" : "";
     return '<section class="card db-sec" id="dbMissed"><h3>' + esc(es ? "Listas no terminadas" : "Missed checklists") + "</h3>" + list + doneHtml + "</section>";
@@ -332,6 +333,39 @@
       }
     ];
   }
+  var demoAckState = { extra: {}, cleared: {} };
+  function stampDemo(rows) {
+    return (rows || []).map(function (row) {
+      if (!row) return row;
+      var id = String(row.assignmentId);
+      if (demoAckState.cleared[id]) {
+        var copy = Object.assign({}, row);
+        delete copy.ack;
+        return copy;
+      }
+      if (demoAckState.extra[id]) return Object.assign({}, row, { ack: demoAckState.extra[id] });
+      return row;
+    });
+  }
+  function ackDemo(id, who, at) {
+    var key = String(id || "");
+    if (!key) return false;
+    delete demoAckState.cleared[key];
+    demoAckState.extra[key] = { by: who || "", at: at || new Date().toISOString() };
+    return true;
+  }
+  function undoDemo(id) {
+    var key = String(id || "");
+    if (!key) return false;
+    demoAckState.cleared[key] = true;
+    delete demoAckState.extra[key];
+    return true;
+  }
+  function resetDemoAcks() {
+    demoAckState.extra = {};
+    demoAckState.cleared = {};
+  }
+
   function briefHomeHtml(opts) {
     opts = opts || {};
     if (!opts.show) return "";
@@ -356,6 +390,10 @@
     sections: sections,
     demoMissed: demoMissed,
     demoAckedSample: demoAckedSample,
+    stampDemo: stampDemo,
+    ackDemo: ackDemo,
+    undoDemo: undoDemo,
+    resetDemoAcks: resetDemoAcks,
     withoutAcknowledged: withoutAcknowledged,
     missedHtml: missedHtml,
     surveyHtml: surveyHtml,
@@ -627,7 +665,6 @@
     var first = (block.items || [])[0] || "";
     return "<div class=\"db-mini\"><b>" + esc(String(first).slice(0, 72)) + "</b><span>" + esc(L(block.en, block.es)) + "</span></div>";
   }
-  var demoAck = {};
   var liveMiss = { hotel: "", rows: null, loading: false };
   function sbClient() {
     try {
@@ -677,10 +714,7 @@
     if (hotel !== "MSPWE") return [];
     var remote = false;
     try { remote = typeof useRemote === "function" && useRemote(); } catch (e) { remote = false; }
-    if (!remote) return demoMissed().concat([demoAckedSample()]).map(function (row) {
-      var extra = demoAck[String(row.assignmentId)];
-      return extra ? Object.assign({}, row, { ack: extra }) : row;
-    });
+    if (!remote) return stampDemo(demoMissed().concat([demoAckedSample()]));
     ensureMissed(hotel);
     return liveMiss.rows || [];
   }
@@ -691,7 +725,7 @@
     try { return lib.html(hotel, lang) || ""; } catch (e) { return ""; }
   }
   function missedBlock(hotel) {
-    return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en", demoAck);
+    return missedHtml(missedRows(hotel), (typeof LANG !== "undefined" && LANG === "es") ? "es" : "en");
   }
   function reviewBlock(hotel) {
     try {
@@ -716,10 +750,10 @@
     var remote = false;
     var client = sbClient();
     try { remote = typeof useRemote === "function" && useRemote() && client && client.rpc; } catch (e) { remote = false; }
-    if (!remote || key === "demo") {
+    if (!remote || key === "demo" || key === "demo-acked" || !/^\d+$/.test(key)) {
       var who = "";
       try { who = (meUser() && meUser().name) || ""; } catch (e2) { who = ""; }
-      demoAck[key] = { by: who, at: new Date().toISOString() };
+      ackDemo(key, who);
       if (typeof render === "function") render();
       return;
     }
@@ -913,6 +947,23 @@
     client.rpc("survey_issue_dismiss", { p_item: Number(id), p_reason: reason || null }).then(function (res) {
       if (res && res.error) return;
       dropSurvey(id);
+      if (typeof render === "function") render();
+    }, function () {});
+  };
+  root.HHQBrief.undoMiss = function (id) {
+    var key = String(id || "");
+    if (!key) return;
+    var remote = false;
+    var client = sbClient();
+    try { remote = typeof useRemote === "function" && useRemote() && client && client.rpc; } catch (e) { remote = false; }
+    if (!remote || key === "demo" || key === "demo-acked" || !/^\d+$/.test(key)) {
+      undoDemo(key);
+      if (typeof render === "function") render();
+      return;
+    }
+    client.rpc("undo_mspwe_missed_checklist", { p_assignment_id: Number(key) }).then(function (res) {
+      if (res && res.error) return;
+      liveMiss = { hotel: "", rows: null, loading: false };
       if (typeof render === "function") render();
     }, function () {});
   };

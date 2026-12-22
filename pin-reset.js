@@ -205,9 +205,12 @@
           title: row.name || "",
           ack: row.ack,
           fullHtml: line(row, lang, false, canReset),
+          locked: lang === "es"
+            ? "El PIN ya se restableció. Esto no se puede deshacer."
+            : "PIN already reset. This can't be undone.",
           lang: lang
         });
-      }).join(""), done.length, lang);
+      }).join(""), done.length, lang, "pin-reset");
     }
     var err = lastError ? "<p class=\"bad\">" + esc(L(lastError, "No puedes restablecer este PIN.", lang)) + "</p>" : "";
     var title = L("PIN reset requests", "Solicitudes para restablecer el PIN", lang);
