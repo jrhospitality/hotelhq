@@ -643,7 +643,7 @@
       feed = { hotel: hotel || "", rows: [], loading: false, ackReady: false, acks: {} };
       return feed;
     }
-    if (feed.hotel === hotel && (feed.rows || feed.loading)) return feed;
+    if (feed.hotel === hotel && (feed.rows || feed.loading || feed.done)) return feed;
     feed = { hotel: hotel, rows: [], loading: true, ackReady: false, acks: {} };
     var start = windowStart(new Date());
     var client = sbClient();
@@ -666,11 +666,12 @@
       } else if (ares.error && !missingFn(ares.error) && !/Preview only/i.test(String(ares.error.message || ""))) {
         ready = false;
       }
-      feed = { hotel: hotel, rows: rows, loading: false, ackReady: ready, acks: map };
+      feed = { hotel: hotel, rows: rows, loading: false, done: true, ackReady: ready, acks: map };
       try { if (typeof render === "function") render(); } catch (e) {}
     }, function () {
       if (feed.hotel !== hotel) return;
       feed.loading = false;
+      feed.done = true;
       feed.rows = feed.rows || [];
     });
     return feed;

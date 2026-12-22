@@ -581,11 +581,12 @@
     if (hotel !== "MSPWE") return;
     var client = sbClient();
     try { if (!(typeof useRemote === "function" && useRemote() && client && client.rpc)) return; } catch (e) { return; }
-    if (liveMiss.hotel === hotel && (liveMiss.rows || liveMiss.loading)) return;
+    if (liveMiss.hotel === hotel && (liveMiss.rows || liveMiss.loading || liveMiss.done)) return;
     liveMiss = { hotel: hotel, rows: [], loading: true };
     client.rpc("list_mspwe_missed_checklists").then(function (res) {
       if (liveMiss.hotel !== hotel) return;
       liveMiss.loading = false;
+      liveMiss.done = true;
       liveMiss.rows = (!res || res.error ? [] : (res.data || [])).map(function (row) {
         var mapped = {
           assignmentId: row.assignment_id,
@@ -603,6 +604,7 @@
     }, function () {
       if (liveMiss.hotel !== hotel) return;
       liveMiss.loading = false;
+      liveMiss.done = true;
       liveMiss.rows = [];
     });
   }

@@ -1888,7 +1888,7 @@
     return state;
   }
   function ensureRemote() {
-    if (!remoteOn() || remoteState === "loading" || remoteState === "ready" || remoteState === "demo") return;
+    if (!remoteOn() || remoteState === "loading" || remoteState === "ready" || remoteState === "demo" || remoteState === "empty") return;
     remoteState = "loading";
     Promise.all([
       sb.from("parking_settings").select("hotel,max_hours_without_room,long_term_nights,park_fly_enabled,park_fly_grace_hours,parking_enabled"),
