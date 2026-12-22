@@ -244,6 +244,14 @@
     push("events", input.events);
     return out;
   }
+  function withoutAck(map, id) {
+    var next = {};
+    var drop = String(id || "");
+    Object.keys(map || {}).forEach(function (key) {
+      if (key !== drop) next[key] = map[key];
+    });
+    return next;
+  }
   function openCount(secs) {
     return (secs || []).reduce(function (n, sec) { return n + (Number(sec.count) || 0); }, 0);
   }
@@ -285,9 +293,12 @@
           title: row.line,
           ack: row.ack || (lib.ackOf && lib.ackOf(row)),
           fullHtml: "<p>" + esc(row.line) + "</p>",
+          undo: sec.id === "notes"
+            ? "HHQFdBrief.undoNote(this.getAttribute('data-id'))"
+            : "HHQFdBrief.undo(this.getAttribute('data-id'))",
           lang: lang
         });
-      }).join(""), sec.done.length, lang);
+      }).join(""), sec.done.length, lang, "fd-" + (sec.id || "item"));
     }
     var list = open ? "<ul>" + open + "</ul>" : "";
     return '<section class="fdb-sec" data-sec="' + esc(sec.id) + '"><h4>' +
@@ -326,6 +337,7 @@
     fromManual: fromManual,
     fromEntryRows: fromEntryRows,
     sections: sections,
+    withoutAck: withoutAck,
     openCount: openCount,
     cardHtml: cardHtml,
     chicagoYmd: chicagoYmd,
@@ -588,6 +600,21 @@
     }
     if (typeof render === "function") render();
     else paint();
+  };
+  api.undo = function (id) {
+    if (!id) return;
+    saveAcks(withoutAck(ackMap(), id));
+    if (remoteOn() && uidNow()) {
+      root.sb.from("fd_briefing_acks").delete().eq("user_id", uidNow()).eq("hotel", hotelNow()).eq("work_date", chicagoYmd()).eq("item_key", String(id)).then(function () {}, function () {});
+    }
+    if (typeof render === "function") render();
+    else paint();
+  };
+  api.undoNote = function (id) {
+    try {
+      if (root.HHQNotes && typeof root.HHQNotes.markUnread === "function") root.HHQNotes.markUnread(id);
+    } catch (e) {}
+    api.undo(id);
   };
   api.syncManual = function (brief) {
     if (!brief || demoUi() || !remoteOn() || !canEdit()) return;

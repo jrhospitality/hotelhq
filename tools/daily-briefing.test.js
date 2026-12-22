@@ -63,16 +63,31 @@ test("acknowledged missed checklists shrink into a collapsed group", () => {
   assert.match(en, /Jordan Lee \(EX\)/);
   assert.match(en, /Acknowledge/);
   assert.match(en, /hhq-ack-group/);
-  assert.match(en, /Acknowledged \(1\)/);
+  assert.match(en, /Show acknowledged \(1\)/);
+  assert.match(en, /hhq-ack-undo/);
+  assert.match(en, /HHQBrief\.undoMiss/);
   assert.match(en, /Acknowledged by Avery Cole \(EX\) at/);
   assert.match(en, /Sam Reyes \(EX\)/);
-  assert.ok(en.indexOf("Acknowledge") < en.indexOf("Acknowledged (1)"));
+  assert.ok(en.indexOf("Acknowledge") < en.indexOf("Show acknowledged (1)"));
   assert.match(es, /Listas no terminadas/);
   assert.match(es, /Enterado/);
-  assert.match(es, /Enterados \(1\)/);
+  assert.match(es, /Mostrar enterados \(1\)/);
+  assert.match(es, /Deshacer/);
   assert.match(es, /Enterado por Avery Cole \(EX\) a las/);
   assert.equal(brief.withoutAcknowledged(open.concat([done])).length, 1);
   assert.equal(brief.withoutAcknowledged(open, { demo: { by: "Avery Cole (EX)", at: "2026-11-27T23:05:00Z" } }).length, 0);
+  brief.resetDemoAcks();
+  assert.equal(brief.undoDemo("demo-acked"), true);
+  const restored = brief.stampDemo(open.concat([done]));
+  assert.equal(restored.find((row) => row.assignmentId === "demo-acked").ack, undefined);
+  const back = brief.missedHtml(restored, "en");
+  assert.match(back, /Sam Reyes \(EX\)/);
+  assert.doesNotMatch(back, /hhq-ack-group/);
+  assert.equal(brief.ackDemo("demo", "Avery Cole (EX)"), true);
+  const again = brief.stampDemo(open.concat([done]));
+  assert.equal(again.find((row) => row.assignmentId === "demo").ack.by, "Avery Cole (EX)");
+  assert.equal(again.find((row) => row.assignmentId === "demo-acked").ack, undefined);
+  brief.resetDemoAcks();
 });
 
 test("list function migration adds today's acknowledged rows without deleting notices", () => {

@@ -302,6 +302,9 @@ test("acknowledged suggestions fold for today and older ones leave the list", ()
   const done = rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: today } }, true);
   assert.match(done, /hhq-ack-group/);
   assert.match(done, /Acknowledged by Avery Cole \(EX\)/);
+  assert.match(done, /HHQReview\.undo/);
+  assert.match(done, /Show acknowledged \(1\)/);
+  assert.deepEqual(rp.withoutAck({ "7": { by: "Avery Cole (EX)", at: today }, keep: { at: "x" } }, "7"), { keep: { at: "x" } });
   assert.equal(rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: "2020-01-01T15:00:00Z" } }, true), "");
   assert.match(rp.renderHtml(rows, "en", { "7": { by: "Avery Cole (EX)", at: today } }, false), /The toilet is broken/);
 });

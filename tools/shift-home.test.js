@@ -20,6 +20,9 @@ test("the home card keeps the latest notes and counts unread ones", () => {
   const read = {};
   read[notes.noteId(rows[0], 0)] = "1";
   assert.equal(notes.model(rows, read, 3).unread, 3);
+  const cleared = notes.withoutRead(read, notes.noteId(rows[0], 0));
+  assert.equal(cleared[notes.noteId(rows[0], 0)], undefined);
+  assert.equal(notes.model(rows, cleared, 3).unread, 4);
   assert.equal(notes.model([], {}, 3).empty, true);
   const sql = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261108_shift_note_acks.sql"), "utf8");
   assert.match(sql, /ack_my_shift_notes/);

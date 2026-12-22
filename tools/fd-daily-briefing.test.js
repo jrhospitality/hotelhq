@@ -84,9 +84,11 @@ test("acknowledged briefing items collapse into a compact group", () => {
   assert.equal(vips.done[0].id, "ex-vip-2");
   const html = brief.cardHtml(secs, "en");
   assert.match(html, /hhq-ack-group/);
-  assert.match(html, /Acknowledged \(1\)/);
+  assert.match(html, /Show acknowledged \(1\)/);
+  assert.match(html, /HHQFdBrief\.undo/);
   assert.match(html, /Sam Ortiz \(EX\)/);
-  assert.ok(html.indexOf("Got it") < html.indexOf("Acknowledged (1)"));
+  assert.ok(html.indexOf("Got it") < html.indexOf("Show acknowledged (1)"));
+  assert.deepEqual(brief.withoutAck({ "ex-vip-2": { at: "2026-11-30T15:15:00Z" }, keep: { at: "x" } }, "ex-vip-2"), { keep: { at: "x" } });
 });
 
 test("live entry rows map to sections without extra guest fields", () => {

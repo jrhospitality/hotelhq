@@ -1,4 +1,5 @@
-/* Compact layout for acknowledged items: one muted row, tap to expand.
+/* Acknowledged items sit behind one button. Opening it shows the full
+   rows immediately. The open or closed choice is remembered across render().
    Unacknowledged items stay full-size and stay first. */
 (function (root) {
   "use strict";
@@ -109,6 +110,51 @@
     return (lang === "es" ? "Enterados" : "Acknowledged") + " (" + Number(n || 0) + ")";
   }
 
+  function toggleLabel(n, lang, open) {
+    var count = " (" + Number(n || 0) + ")";
+    var es = lang === "es";
+    if (open) return (es ? "Ocultar enterados" : "Hide acknowledged") + count;
+    return (es ? "Mostrar enterados" : "Show acknowledged") + count;
+  }
+
+  var openKeys = {};
+
+  function groupKey(key) {
+    return key == null || key === "" ? "" : String(key);
+  }
+
+  function isOpen(key) {
+    var id = groupKey(key);
+    return !!(id && openKeys[id]);
+  }
+
+  function setOpen(key, open) {
+    var id = groupKey(key);
+    if (!id) return false;
+    openKeys[id] = !!open;
+    return openKeys[id];
+  }
+
+  function toggleKey(key) {
+    var id = groupKey(key);
+    if (!id) return false;
+    openKeys[id] = !openKeys[id];
+    return openKeys[id];
+  }
+
+  function resetOpen() {
+    openKeys = {};
+  }
+
+  function undoControl(opts, lang) {
+    opts = opts || {};
+    if (opts.locked) return '<p class="hhq-ack-locked">' + esc(opts.locked) + "</p>";
+    if (!opts.undo) return "";
+    var label = lang === "es" ? "Deshacer" : "Undo";
+    var id = opts.id == null ? "" : String(opts.id);
+    return '<button type="button" class="btn2 hhq-ack-undo" data-id="' + esc(id) + '" onclick="' + esc(opts.undo) + '">' + esc(label) + "</button>";
+  }
+
   function isAcked(row, acked) {
     if (!row) return false;
     if (row.ack || row.acknowledgedAt || row.acknowledged_at || row.acknowledgedBy || row.acknowledged_by) return true;
@@ -145,36 +191,75 @@
     var icon = opts.icon == null ? "✓" : opts.icon;
     var title = opts.title == null ? "" : String(opts.title);
     var id = opts.id == null ? "" : String(opts.id);
-    return '<details class="hhq-ack-row"' + (id ? ' data-ack-id="' + esc(id) + '"' : "") + ">" +
-      "<summary>" +
+    return '<article class="hhq-ack-row"' + (id ? ' data-ack-id="' + esc(id) + '"' : "") + ">" +
+      '<div class="hhq-ack-head">' +
       '<span class="hhq-ack-ico" aria-hidden="true">' + esc(icon) + "</span>" +
+      '<span class="hhq-ack-main">' +
       '<span class="hhq-ack-title">' + esc(title) + "</span>" +
       '<span class="hhq-ack-by">' + esc(byline(opts.ack, lang)) + "</span>" +
-      "</summary>" +
+      "</span>" +
+      undoControl(opts, lang) +
+      "</div>" +
       '<div class="hhq-ack-full">' + (opts.fullHtml || "") + "</div>" +
-      "</details>";
+      "</article>";
   }
 
-  function group(rowsHtml, n, lang) {
+  function applyOpen(group, open) {
+    if (!group) return;
+    var n = group.getAttribute("data-ack-n") || "0";
+    var lang = group.getAttribute("data-ack-lang") || "en";
+    group.setAttribute("data-open", open ? "1" : "0");
+    var btn = group.querySelector ? group.querySelector(".hhq-ack-toggle") : null;
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    var label = group.querySelector ? group.querySelector(".hhq-ack-label") : null;
+    if (label) label.textContent = toggleLabel(n, lang, open);
+    var chev = group.querySelector ? group.querySelector(".hhq-ack-chevron") : null;
+    if (chev) chev.textContent = open ? "▾" : "▸";
+    var panel = group.querySelector ? group.querySelector(".hhq-ack-panel") : null;
+    if (panel) {
+      if (open) panel.removeAttribute("hidden");
+      else panel.setAttribute("hidden", "");
+    }
+  }
+
+  function toggle(btn) {
+    if (!btn || !btn.getAttribute) return false;
+    var key = btn.getAttribute("data-ack-key") || "";
+    var open = toggleKey(key);
+    var group = btn.closest ? btn.closest(".hhq-ack-group") : null;
+    applyOpen(group, open);
+    return open;
+  }
+
+  function group(rowsHtml, n, lang, key) {
     if (!n) return "";
-    return '<details class="hhq-ack-group"><summary>' + esc(sectionTitle(n, lang)) + "</summary>" + (rowsHtml || "") + "</details>";
+    var id = groupKey(key);
+    var open = !!(id && openKeys[id]);
+    var which = lang === "es" ? "es" : "en";
+    var panel = '<div class="hhq-ack-panel"' + (open ? "" : " hidden") + ">" + (rowsHtml || "") + "</div>";
+    return '<div class="hhq-ack-group" data-ack-key="' + esc(id) + '" data-ack-n="' + esc(String(n)) + '" data-ack-lang="' + which + '" data-open="' + (open ? "1" : "0") + '">' +
+      '<button type="button" class="hhq-ack-toggle" data-ack-key="' + esc(id) + '" aria-expanded="' + (open ? "true" : "false") + '" onclick="HHQAckFold.toggle(this)">' +
+      '<span class="hhq-ack-chevron" aria-hidden="true">' + (open ? "▾" : "▸") + "</span>" +
+      '<span class="hhq-ack-label">' + esc(toggleLabel(n, which, open)) + "</span>" +
+      "</button>" + panel + "</div>";
   }
 
   var CSS = [
-    ".hhq-ack-group{margin:8px 0 0;padding-top:4px;border-top:1px solid #e6e8ee}",
-    ".hhq-ack-group>summary,.hhq-ack-row>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:40px}",
-    ".hhq-ack-group>summary::-webkit-details-marker,.hhq-ack-row>summary::-webkit-details-marker{display:none}",
-    ".hhq-ack-group>summary{color:#5c6570;font-weight:750;padding:0 2px}",
-    ".hhq-ack-group>summary::before{content:'▸';display:inline-block;width:1em;color:#8b93a0}",
-    ".hhq-ack-group[open]>summary::before{content:'▾'}",
-    ".hhq-ack-row{color:#5c6570;opacity:.78;margin:0;border-radius:8px}",
-    ".hhq-ack-row>summary{width:100%;padding:2px 4px;border-radius:8px;flex-wrap:wrap;row-gap:0}",
-    ".hhq-ack-row[open]{opacity:1;background:#f7f8fa}",
-    ".hhq-ack-ico{flex:0 0 auto;font-weight:800;color:#1a7f37}",
-    ".hhq-ack-title{flex:1 1 auto;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 1.8em)}",
-    ".hhq-ack-by{flex:1 1 100%;font-size:12px;font-weight:650;white-space:normal;text-align:left;padding-left:1.7em}",
-    ".hhq-ack-full{padding:4px 8px 10px 28px;color:#1d2433;opacity:1}",
-    ".hhq-ack-full .btn,.hhq-ack-full button.btn{display:none}"
+    ".hhq-ack-group{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line,#e2e6ec)}",
+    ".hhq-ack-toggle{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:8px 16px;border:2px solid var(--brand,#0c3d5c);border-radius:999px;background:var(--accent-soft,#e6eef4);color:var(--brand,#0c3d5c);font:inherit;font-weight:800;font-size:15px;line-height:1.2;cursor:pointer;text-align:left}",
+    ".hhq-ack-toggle:hover,.hhq-ack-toggle:focus-visible{background:#d5e4ef;outline:2px solid var(--brand,#0c3d5c);outline-offset:2px}",
+    ".hhq-ack-chevron{flex:0 0 auto;width:1em;font-weight:800}",
+    ".hhq-ack-panel{margin-top:8px}",
+    ".hhq-ack-row{color:var(--ink,#1c2430);background:#fff;border:1px solid var(--line,#e2e6ec);border-radius:12px;padding:10px 12px;margin:0 0 8px}",
+    ".hhq-ack-head{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}",
+    ".hhq-ack-ico{flex:0 0 auto;font-weight:800;color:var(--good,#0d7a32)}",
+    ".hhq-ack-main{flex:1 1 160px;min-width:0}",
+    ".hhq-ack-title{display:block;font-weight:750}",
+    ".hhq-ack-by{display:block;margin-top:2px;font-size:13px;font-weight:650;color:var(--muted,#3e4a59)}",
+    ".hhq-ack-full{padding-top:6px;color:var(--ink,#1c2430)}",
+    ".hhq-ack-full .btn:not(.hhq-ack-undo),.hhq-ack-full button.btn:not(.hhq-ack-undo){display:none}",
+    ".hhq-ack-undo,.hhq-ack-full .hhq-ack-undo{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;min-height:44px;padding:8px 14px;border:2px solid var(--brand,#0c3d5c);border-radius:10px;background:#fff;color:var(--brand,#0c3d5c);font-weight:800}",
+    ".hhq-ack-locked{margin:0;flex:1 1 100%;font-size:14px;font-weight:750;color:var(--muted,#3e4a59)}"
   ].join("");
 
   function injectCss() {
@@ -196,11 +281,18 @@
     ackFields: ackFields,
     byline: byline,
     sectionTitle: sectionTitle,
+    toggleLabel: toggleLabel,
+    isOpen: isOpen,
+    setOpen: setOpen,
+    toggleKey: toggleKey,
+    resetOpen: resetOpen,
+    toggle: toggle,
     isAcked: isAcked,
     ackOf: ackOf,
     split: split,
     compactRow: compactRow,
     group: group,
+    css: CSS,
     injectCss: injectCss
   };
 

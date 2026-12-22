@@ -85,6 +85,13 @@ test("front desk, GM, AGM, and corporate can acknowledge; housekeeping cannot", 
   const again = gr.acknowledge(gr.acknowledge(model, open.id, desk, "", NOW).model, open.id, desk, "Added later", NOW);
   assert.equal(again.ok, true);
   assert.equal(again.ack.note, "Added later");
+  const back = gr.unacknowledge(again.model, open.id);
+  assert.equal(back.ok, true);
+  assert.equal(gr.isAcknowledged(open, back.model.acks), false);
+  assert.equal(gr.unacknowledge(back.model, open.id).error, "missing");
+  const shown = gr.cardHtml(again.model, { example: true, lang: "en", actor: desk });
+  assert.match(shown, /Deshacer|Undo/);
+  assert.match(shown, /Show acknowledged \(/);
 });
 
 test("a changed remark needs a new acknowledgment and a dropped stay stays on file", () => {
@@ -148,7 +155,9 @@ test("the home card is bilingual, labeled EXAMPLE, and offers one-tap acknowledg
   assert.match(en, /No real guests/);
   assert.match(en, /Late checkout/);
   assert.match(en, /Acknowledge/);
-  assert.match(en, /Acknowledged \(/);
+  assert.match(en, /Show acknowledged \(/);
+  assert.match(en, /hhq-ack-undo/);
+  assert.match(en, /grUndo/);
   assert.match(en, /Rm 118/);
   assert.match(en, /EX-MSPWE-01/);
   assert.match(en, /Rm 128/);

@@ -322,9 +322,10 @@
           title: title,
           ack: lib.ackOf ? lib.ackOf(row, acks || {}) : row.ack,
           fullHtml: itemHtml(row.w, lang, false),
+          undo: can ? "HHQWoClose.undo(this.getAttribute('data-id'))" : "",
           lang: lang
         });
-      }).join(""), split.done.length, lang);
+      }).join(""), split.done.length, lang, "wo-close");
     }
     var es = lang === "es";
     var listHtml = openLines ? "<ul>" + openLines + "</ul>" : "";
@@ -418,6 +419,32 @@
         if (typeof render === "function") render();
       });
     }, function () {});
+  }
+
+  function undo(id) {
+    var key = String(id || "");
+    if (!key) return false;
+    if (!remoteNow() || tableState !== "ready") {
+      if (remoteNow()) return false;
+      delete demoAcks[key];
+      if (typeof render === "function") render();
+      return true;
+    }
+    var num = Number(key);
+    if (!isFinite(num)) return false;
+    var c = client();
+    if (!c) return false;
+    c.rpc("undo_work_order_close", { p_work_order_id: num }).then(function (res) {
+      if (res && res.error) return;
+      var hotel = "";
+      try { hotel = (typeof S !== "undefined" && S && S.hotel) || ""; } catch (e) { hotel = ""; }
+      if (liveAcks && typeof liveAcks === "object") delete liveAcks[key];
+      ackLoad = null;
+      loadAcks(hotel).then(function () {
+        if (typeof render === "function") render();
+      });
+    }, function () {});
+    return true;
   }
 
   function openPhoto(src) {
@@ -552,6 +579,7 @@
     noteClose: noteClose,
     canAcknowledge: canAcknowledge,
     ack: ack,
+    undo: undo,
     openPhoto: openPhoto,
     ensureDemo: ensureDemo,
     refreshAcks: refreshAcks,
