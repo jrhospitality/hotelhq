@@ -10,6 +10,12 @@ Live sign-in uses Supabase Auth. Typing a name searches active staff at the chos
 
 PINs that were shipped in the public website are in git history. Do not reuse them.
 
+A live sign-in stays on that device until the person taps Sign out. The Supabase session is stored in localStorage and mirrored to IndexedDB, and the access token is refreshed when HotelHQ opens or comes back to the screen. A failed network refresh does not sign them out. Thirty days without opening the app signs that device out. Sign out clears only this device.
+
+On a wide desktop (1024px and up, the shared front-desk layout) a published `schedule_shifts` row signs the person out 30 minutes after that shift ends. `SHIFT_GRACE_MS` in `session-keep.js` is that wait. A phone or tablet shows “Your shift ended. Still working?” with Stay signed in and Sign out, and does not sign them out on its own. No published shift for that day stays signed in, including a manager or above-property account with no row. Labor-plan hours are not a clock-out. Signing in again after the shift already ended stays signed in. Shift times use the device clock. Demo mode does not use this.
+
+This repo does not change the Supabase Auth dashboard or deploy `pin-auth`. Check those settings separately before relying on the long session.
+
 Sales-lead mail is sent by the `sales-lead-email` Edge Function over Gmail SMTP (`smtp.gmail.com`, port 465, TLS). Recipients come from `public.sales_lead_routes.emails` for that lead's hotel. Set these Edge Function secrets in Supabase and do not commit them:
 
 - `HOTELHQ_GMAIL_USER` — mailbox login, and the From address
