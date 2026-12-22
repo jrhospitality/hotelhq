@@ -5373,9 +5373,215 @@ const NOCOLS=["rooms","sched","labor","health","score","fc","walk","avatar","avc
 const TBLTABS=["wo","gi","lf","notes","labor"];
 function rMode(){const w=innerWidth;return w>=1024?"desk":w>=768?"tab":"phone"}
 function rIds(){const s=new Set(["home",...navFor(S.role),...tilesFor(S.role)]);return [...s].filter(id=>M[id])}
-function rItem(id){return `<button type="button" class="${S.tab===id?"on":""}" ${S.tab===id?'aria-current="page"':""} onclick="go('${id}')"><span aria-hidden="true">${M[id][0]}</span><em>${t(M[id][1])}</em></button>`}
+function rItem(id){const label=t(M[id][1]);return `<button type="button" class="${S.tab===id?"on":""}" ${S.tab===id?'aria-current="page"':""} onclick="go('${id}')" aria-label="${escH(label)}" data-sbtip="${escH(label)}"><span aria-hidden="true">${M[id][0]}</span><em>${label}</em></button>`}
 function respRail(){S.railOpen=!S.railOpen;save();render()}
 function hhqSbToggle(){S.sbMini=!S.sbMini;try{save()}catch(e){}document.body.classList.toggle("sb-mini",!!S.sbMini);if(typeof render==="function")render()}
+function sbMiniOn(){const side=$("side");return !!(side&&!side.hidden&&document.body.classList.contains("sb-mini")&&!document.body.classList.contains("is-login"))}
+function sbTipLabel(btn){
+  if(!btn||typeof btn.getAttribute!=="function") return "";
+  const explicit=btn.getAttribute("data-sbtip");
+  if(explicit&&String(explicit).trim()) return String(explicit).trim();
+  let em=null;
+  if(typeof btn.querySelector==="function") em=btn.querySelector("em");
+  const text=em&&em.textContent?String(em.textContent).replace(/\s+/g," ").trim():"";
+  if(text) return text;
+  return String(btn.getAttribute("aria-label")||"").trim();
+}
+function sbTipPos(btnRect, sideRight, tipW, tipH, viewW, viewH){
+  const gap=10, edge=8;
+  let left=Math.round(Math.max(btnRect.right, sideRight)+gap);
+  if(left+tipW>viewW-edge) left=Math.max(edge, Math.round(viewW-edge-tipW));
+  const btnMid=btnRect.top+btnRect.height/2;
+  let top=Math.round(btnMid-tipH/2);
+  const maxTop=Math.round(viewH-edge-tipH);
+  if(top<edge) top=edge;
+  else if(top>maxTop) top=Math.max(edge, maxTop);
+  let arrow=Math.round(btnMid-top);
+  const arrowMax=Math.max(8, Math.round(tipH-8));
+  if(arrow<8) arrow=8;
+  if(arrow>arrowMax) arrow=arrowMax;
+  return {left:left, top:top, arrow:arrow};
+}
+function sbTipClipped(btn){
+  const nav=$("sbNav");
+  if(!nav||!nav.contains(btn)) return false;
+  const r=btn.getBoundingClientRect(), n=nav.getBoundingClientRect();
+  const overlap=Math.min(r.bottom, n.bottom)-Math.max(r.top, n.top);
+  return overlap<Math.min(24, r.height)*0.5;
+}
+let sbTipBtn=null, sbTipQuiet=false, sbTipQuietLabel="", sbTipReady=false, sbTipX=0, sbTipY=0;
+function sbTipEl(){
+  let tip=$("sbTip");
+  if(tip) return tip;
+  tip=document.createElement("div");
+  tip.id="sbTip";
+  tip.setAttribute("role","tooltip");
+  tip.setAttribute("aria-hidden","true");
+  tip.hidden=true;
+  document.body.appendChild(tip);
+  return tip;
+}
+function sbTipRestoreTitle(btn){
+  if(!btn||!btn.dataset) return;
+  const kept=btn.dataset.sbTitle||"";
+  if(!btn.isConnected){delete btn.dataset.sbTitle;return}
+  if(sbMiniOn()&&btn.matches&&btn.matches(":hover")){
+    if(kept) btn.dataset.sbTitle=kept;
+    btn.removeAttribute("title");
+    return;
+  }
+  delete btn.dataset.sbTitle;
+  if(sbMiniOn()&&kept) btn.setAttribute("title", kept);
+  else btn.removeAttribute("title");
+}
+function sbTipHide(){
+  const tip=$("sbTip");
+  if(tip) tip.hidden=true;
+  if(sbTipBtn){sbTipRestoreTitle(sbTipBtn);sbTipBtn=null}
+}
+function sbTipPlace(btn){
+  const tip=$("sbTip");
+  if(!tip||!btn) return;
+  tip.hidden=false;
+  tip.style.left="-9999px";
+  tip.style.top="0px";
+  const r=btn.getBoundingClientRect();
+  const side=$("side");
+  const sideRight=side?side.getBoundingClientRect().right:r.right;
+  const pos=sbTipPos(r, sideRight, tip.offsetWidth, tip.offsetHeight, innerWidth, innerHeight);
+  tip.style.left=pos.left+"px";
+  tip.style.top=pos.top+"px";
+  tip.style.setProperty("--sb-tip-arrow", pos.arrow+"px");
+}
+function sbTipShow(btn){
+  if(!sbMiniOn()||!btn||!btn.isConnected){sbTipHide();return}
+  const label=sbTipLabel(btn);
+  if(!label||sbTipClipped(btn)){sbTipHide();return}
+  const tip=sbTipEl();
+  if(sbTipBtn&&sbTipBtn!==btn) sbTipRestoreTitle(sbTipBtn);
+  sbTipBtn=btn;
+  const current=btn.getAttribute("title");
+  if(current){btn.dataset.sbTitle=current;btn.removeAttribute("title")}
+  else if(!btn.dataset.sbTitle) btn.dataset.sbTitle=label;
+  tip.textContent=label;
+  sbTipPlace(btn);
+}
+function sbTipBtnOf(node){
+  if(!sbMiniOn()||!node||!node.closest) return null;
+  const btn=node.closest("#sbNav button, #sbCollapse");
+  if(!btn||btn.disabled) return null;
+  return btn;
+}
+function sbTipPoint(e){
+  if(!e) return;
+  if(typeof e.clientX==="number") sbTipX=e.clientX;
+  if(typeof e.clientY==="number") sbTipY=e.clientY;
+}
+function sbTipUnderPointer(){
+  if(!sbTipX&&!sbTipY) return null;
+  const hit=document.elementFromPoint(sbTipX, sbTipY);
+  return sbTipBtnOf(hit);
+}
+function sbTipOver(e){
+  sbTipPoint(e);
+  const btn=sbTipBtnOf(e.target);
+  if(!btn) return;
+  if(sbTipQuiet&&sbTipLabel(btn)===sbTipQuietLabel) return;
+  sbTipQuiet=false;
+  sbTipShow(btn);
+}
+function sbTipOut(e){
+  sbTipPoint(e);
+  const to=e.relatedTarget;
+  const next=to&&sbTipBtnOf(to);
+  if(sbTipQuiet){
+    const from=e.target&&e.target.closest?e.target.closest("#sbNav button, #sbCollapse"):null;
+    if(from&&from.isConnected&&(!to||!from.contains(to))) sbTipQuiet=false;
+  }
+  if(!sbTipBtn) return;
+  if(to&&sbTipBtn.contains(to)) return;
+  if(next&&!sbTipQuiet) return;
+  let key=null;
+  try{key=document.activeElement&&document.activeElement.matches(":focus-visible")?sbTipBtnOf(document.activeElement):null}catch(err){key=null}
+  if(key&&key!==sbTipBtn){sbTipShow(key);return}
+  if(key===sbTipBtn) return;
+  sbTipHide();
+}
+function sbTipFocus(e){
+  const btn=sbTipBtnOf(e.target);
+  if(!btn) return;
+  let keys=false;
+  try{keys=btn.matches(":focus-visible")}catch(err){keys=true}
+  if(!keys) return;
+  sbTipQuiet=false;
+  sbTipShow(btn);
+}
+function sbTipBlur(e){
+  if(!sbTipBtn) return;
+  const to=e.relatedTarget;
+  if(to&&sbTipBtn.contains(to)) return;
+  if(!sbTipQuiet&&sbTipBtn.matches&&sbTipBtn.matches(":hover")) return;
+  sbTipHide();
+}
+function sbTipQuietOn(btn){
+  if(!btn) return;
+  sbTipQuiet=true;
+  sbTipQuietLabel=sbTipLabel(btn);
+  sbTipHide();
+}
+function sbTipDown(e){
+  if(!sbMiniOn()) return;
+  const btn=e.target&&e.target.closest?e.target.closest("#sbNav button, #sbCollapse"):null;
+  if(!btn) return;
+  sbTipQuietOn(btn);
+}
+function sbTipScroll(){
+  if(!sbMiniOn()){sbTipHide();return}
+  let key=null;
+  try{key=document.activeElement&&document.activeElement.matches(":focus-visible")?sbTipBtnOf(document.activeElement):null}catch(err){key=null}
+  const btn=sbTipUnderPointer()||key;
+  if(!btn||sbTipClipped(btn)){sbTipHide();return}
+  if(sbTipQuiet&&sbTipLabel(btn)===sbTipQuietLabel){sbTipHide();return}
+  sbTipQuiet=false;
+  sbTipShow(btn);
+}
+function sbTipInstall(){
+  if(sbTipReady) return;
+  sbTipReady=true;
+  document.addEventListener("pointerover", sbTipOver);
+  document.addEventListener("pointermove", sbTipPoint);
+  document.addEventListener("pointerout", sbTipOut);
+  document.addEventListener("focusin", sbTipFocus);
+  document.addEventListener("focusout", sbTipBlur);
+  document.addEventListener("pointerdown", sbTipDown, true);
+  document.addEventListener("click", function(e){if(!sbMiniOn())return;const btn=e.target&&e.target.closest?e.target.closest("#sbNav button, #sbCollapse"):null;if(btn)sbTipQuietOn(btn)});
+  document.addEventListener("scroll", sbTipScroll, true);
+  window.addEventListener("resize", sbTipScroll);
+  window.addEventListener("blur", sbTipHide);
+  document.addEventListener("keydown", function(e){if(e.key==="Escape"&&sbTipBtn) sbTipHide()});
+}
+function sbTipSync(){
+  sbTipInstall();
+  const mini=sbMiniOn();
+  document.querySelectorAll("#sbNav button, #sbCollapse").forEach(function(btn){
+    const label=sbTipLabel(btn);
+    if(label&&!btn.getAttribute("aria-label")) btn.setAttribute("aria-label", label);
+    const hold=!!(sbTipQuiet&&mini&&btn.matches&&btn.matches(":hover"));
+    if(btn.dataset&&btn.dataset.sbTitle&&!hold) delete btn.dataset.sbTitle;
+    if(hold){btn.removeAttribute("title");if(label) btn.dataset.sbTitle=label;return}
+    if(mini&&label) btn.setAttribute("title", label);
+    else btn.removeAttribute("title");
+  });
+  if(sbTipBtn&&!sbTipBtn.isConnected){const tip=$("sbTip");if(tip) tip.hidden=true;sbTipBtn=null}
+  if(!mini){sbTipQuiet=false;sbTipHide();return}
+  if(sbTipQuiet){sbTipHide();return}
+  let key=null, hover=null;
+  try{key=document.querySelector("#sbNav button:focus-visible, #sbCollapse:focus-visible")}catch(err){key=null}
+  try{hover=document.querySelector("#sbNav button:hover, #sbCollapse:hover")}catch(err){hover=null}
+  if(key) sbTipShow(key);
+  else if(hover) sbTipShow(hover);
+  else sbTipHide();
+}
 function respNav(m){const nav=$("nav");if(m==="phone"){nav.className="";nav.removeAttribute("aria-label");return}
   const open=m==="desk"||!!S.railOpen,ids=rIds();nav.className=open?"open":"";nav.setAttribute("aria-label",bx("Main menu","Menú principal"));let h="";
   if(m==="tab")h+=`<button type="button" class="rtog" aria-expanded="${open}" onclick="respRail()"><span aria-hidden="true">${open?"✕":"☰"}</span><em>${open?bx("Close menu","Cerrar menú"):bx("Menu","Menú")}</em></button>`;
@@ -5383,7 +5589,7 @@ function respNav(m){const nav=$("nav");if(m==="phone"){nav.className="";nav.remo
   if(!open){h+=navFor(S.role).filter(id=>M[id]).map(rItem).join("")}
   else{const sections=RSEC.map(row=>row[2]);const order=(window.HHQScreen&&HHQScreen.sideNav)?HHQScreen.sideNav(navFor(S.role),tilesFor(S.role),sections).filter(id=>ids.includes(id)):ids;const used=new Set();RSEC.forEach(([en,es,list])=>{const mine=list.filter(id=>order.includes(id));mine.forEach(id=>used.add(id));if(mine.length)h+=`<div class="navsec">${bx(en,es)}</div>`+mine.map(rItem).join("")});const rest=order.filter(id=>!used.has(id));if(rest.length)h+=`<div class="navsec">${bx("More","Más")}</div>`+rest.map(rItem).join("")}
   nav.innerHTML=h}
-function respSide(){let s=$("side");if(!s){s=document.createElement("aside");s.id="side";s.setAttribute("aria-label","HotelHQ");s.innerHTML='<div class="sb-top"><div class="sb-row"><div class="sb-brand">Hotel<span>HQ</span><span class="ex" id="sbex"></span></div><button type="button" class="sb-collapse" id="sbCollapse" onclick="hhqSbToggle()" aria-expanded="true" aria-label="Collapse menu"><span aria-hidden="true">‹</span></button></div><div id="hname2"></div><div id="sbSw"></div></div><div id="sbNav"></div><div class="sb-foot" id="sbFoot"></div>';document.body.insertBefore(s,document.body.firstChild)}return s}
+function respSide(){let s=$("side");if(!s){s=document.createElement("aside");s.id="side";s.setAttribute("aria-label","HotelHQ");s.innerHTML='<div class="sb-top"><div class="sb-row"><div class="sb-brand">Hotel<span>HQ</span><span class="ex" id="sbex"></span></div><button type="button" class="sb-collapse" id="sbCollapse" onclick="hhqSbToggle()" aria-expanded="true" aria-label="Collapse menu" data-sbtip="Collapse menu"><span aria-hidden="true">‹</span></button></div><div id="hname2"></div><div id="sbSw"></div></div><div id="sbNav"></div><div class="sb-foot" id="sbFoot"></div>';document.body.insertBefore(s,document.body.firstChild)}return s}
 function respMount(m){const hp=$("hpanel");
   if(m==="desk"){const s=respSide();const badge=$("sbex");badge.hidden=authMode==="live";badge.textContent=authMode==="live"?"":t("EXAMPLE");const sw=$("sbSw"),ft=$("sbFoot"),hn=$("hname");$("hname2").appendChild(hn);sw.appendChild($("hotel"));
     let det=$("roleDet");if(!det){det=document.createElement("details");det.id="roleDet";det.innerHTML="<summary></summary>"}sw.appendChild(det);det.hidden=!leader();det.querySelector("summary").textContent="👁 "+t("Department");det.appendChild($("roleLabel"));det.appendChild($("role"));
@@ -5395,8 +5601,8 @@ function respForms(m){if(m==="phone")return;document.querySelectorAll("#app .car
 function respPost(){const u=meUser();if(!u)return;const b=document.body,m=rMode();b.classList.remove("is-login");b.classList.remove("m-phone","m-tab","m-desk");b.classList.add("m-"+m);b.classList.toggle("rail-open",m==="tab"&&!!S.railOpen);
   const app=$("app");app.classList.toggle("cols",m==="tab"&&!NOCOLS.includes(S.tab));
   b.classList.toggle("sb-mini",m==="desk"&&!!S.sbMini);
-  const col=$("sbCollapse");if(col){col.setAttribute("aria-expanded",S.sbMini?"false":"true");col.setAttribute("aria-label",S.sbMini?bx("Expand menu","Abrir menú"):bx("Collapse menu","Cerrar menú"))}
-  b.style.paddingBottom=m==="phone"?"84px":"0";respMount(m);respNav(m);respFloors(m);respForms(m);if(window.respPost2)respPost2(m)}
+  const col=$("sbCollapse");if(col){const label=S.sbMini?bx("Expand menu","Abrir menú"):bx("Collapse menu","Cerrar menú");col.setAttribute("aria-expanded",S.sbMini?"false":"true");col.setAttribute("aria-label",label);col.setAttribute("data-sbtip",label)}
+  b.style.paddingBottom=m==="phone"?"84px":"0";respMount(m);respNav(m);respFloors(m);respForms(m);if(window.respPost2)respPost2(m);if(window.sbTipSync)sbTipSync()}
 {const _r=render;render=function(){_r();respPost()};const _rl=renderLogin;renderLogin=function(){_rl();document.body.classList.add("is-login");document.body.classList.remove("m-phone","m-tab","m-desk");document.body.classList.add("m-"+rMode());const s=$("side");if(s)s.hidden=true}
  const _go=go;go=function(x){if(rMode()==="tab"&&S.railOpen)S.railOpen=false;return _go(x)};
  let rm=rMode(),rt=0;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(()=>{const n=rMode();if(n!==rm){rm=n;if(meUser())render();else renderLogin()}},150)});
@@ -5514,7 +5720,7 @@ function respPal(){if(!meUser()||$("welcome")||PAL)return;PAL={sel:0,items:[],pr
   w.innerHTML=`<div class="paldlg" role="dialog" aria-modal="true" aria-label="${escH(bx("Search","Buscar"))}"><input id="palq" type="text" role="combobox" aria-expanded="true" aria-controls="pall" aria-autocomplete="list" autocomplete="off" placeholder="${escH(bx("Jump to a screen or room number…","Ir a una pantalla o número de cuarto…"))}"><ul id="pall" role="listbox"></ul><p class="palh">${bx("↑↓ move · Enter open · Esc close","↑↓ mover · Enter abrir · Esc cerrar")}</p></div>`;document.body.appendChild(w);
   const q=$("palq");q.addEventListener("input",()=>{PAL.sel=0;palRender()});q.addEventListener("keydown",e=>{if(e.key==="ArrowDown"){e.preventDefault();PAL.sel=Math.min(PAL.items.length-1,PAL.sel+1);palRender()}else if(e.key==="ArrowUp"){e.preventDefault();PAL.sel=Math.max(0,PAL.sel-1);palRender()}else if(e.key==="Enter"){e.preventDefault();palPick(PAL.sel)}else if(e.key==="Tab")e.preventDefault()});q.focus();palRender()}
 window.respPalClose=function(){const w=$("pal");if(!w)return false;const p=PAL&&PAL.prev;w.remove();PAL=null;if(p&&p.focus&&document.contains(p))p.focus();return true};
-window.respNavExtra=function(m){return `<button type="button" class="rsearch" onclick="respPal()" aria-label="${escH(bx("Search screens and rooms","Buscar pantallas y cuartos"))}"><span aria-hidden="true">🔍</span><em>${bx("Search","Buscar")}</em><kbd>Ctrl K</kbd></button>`};
+window.respNavExtra=function(m){const name=bx("Search","Buscar");return `<button type="button" class="rsearch" onclick="respPal()" aria-label="${escH(bx("Search screens and rooms","Buscar pantallas y cuartos"))}" data-sbtip="${escH(name)}"><span aria-hidden="true">🔍</span><em>${name}</em><kbd>Ctrl K</kbd></button>`};
 addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==="k"&&rMode()!=="phone"){e.preventDefault();if(PAL)respPalClose();else respPal()}});
 // focus trap for the welcome dialog
 addEventListener("keydown",e=>{if(e.key!=="Tab")return;const w=$("welcome");if(!w)return;const f=[...w.querySelectorAll("button,input,select,textarea,a[href]")].filter(x=>!x.disabled&&x.offsetParent!==null);if(!f.length)return;const a=document.activeElement;if(!w.contains(a)){e.preventDefault();f[0].focus()}else if(e.shiftKey&&a===f[0]){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus()}});
