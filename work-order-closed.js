@@ -271,6 +271,9 @@
     var who = closerName(w);
     var when = formatWhen(storedClose(w), lang);
     var html = '<div class="db-wo-close"><b>' + esc(room || (es ? "Sin área" : "No area")) + "</b>";
+    if (String(w && w.source || "") === "guest_survey") {
+      html += ' <span class="pill wo-survey">' + esc(es ? "Encuesta de huésped" : "Guest survey") + "</span>";
+    }
     if (title) html += '<div class="raw">' + esc(title) + "</div>";
     if (who) html += "<div><small>" + esc((es ? "Cerrada por " : "Closed by ") + who) + "</small></div>";
     if (when) html += "<div><small>" + esc((es ? "Cerrada " : "Closed ") + when) + "</small></div>";
@@ -545,6 +548,49 @@
     return true;
   }
 
+  function ensureSurveyDemo() {
+    var demo = true;
+    try { demo = typeof exampleMode !== "function" || exampleMode(); } catch (e) { demo = true; }
+    if (!demo || typeof D !== "function") return false;
+    var d = D();
+    if (!d || !Array.isArray(d.wo) || d._demoSurveyWo) return false;
+    if (d.wo.some(function (w) { return w && w.demoSurvey; })) { d._demoSurveyWo = 1; return false; }
+    var next = d.wo.reduce(function (max, w) { return Math.max(max, Number(w && w.id) || 0); }, 0);
+    var closedAt = new Date(Date.parse(SHIP_AT) + 2 * 60 * 60 * 1000).toISOString();
+    d.wo.push({
+      id: next + 1,
+      room: "101",
+      t: "EXAMPLE guest survey: toilet needs a look",
+      p: "High",
+      s: "Open",
+      photo: "",
+      photo_paths: [],
+      comments: [],
+      source: "guest_survey",
+      surveyIssueId: null,
+      ex: 1,
+      demoSurvey: 1
+    });
+    d.wo.push({
+      id: next + 2,
+      room: "214",
+      t: "EXAMPLE guest survey: shower needs a look",
+      p: "Med",
+      s: "Done",
+      photo: "",
+      photo_paths: [],
+      comments: [],
+      closedAt: closedAt,
+      closedBy: "Example Lead (EX)",
+      source: "guest_survey",
+      surveyIssueId: null,
+      ex: 1,
+      demoSurvey: 1
+    });
+    d._demoSurveyWo = 1;
+    return true;
+  }
+
   function refreshAcks() {
     if (!seesReview(currentViewer()) || !remoteNow()) return;
     var hotel = "";
@@ -582,6 +628,7 @@
     undo: undo,
     openPhoto: openPhoto,
     ensureDemo: ensureDemo,
+    ensureSurveyDemo: ensureSurveyDemo,
     refreshAcks: refreshAcks,
     examplePhoto: examplePhoto,
     _acks: function () { return { demo: demoAcks, live: liveAcks, table: tableState }; },

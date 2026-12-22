@@ -1189,7 +1189,7 @@
       return { title: String(note.sh || ""), text: String(note.t || "") };
     }).filter(function (note) { return note.text; });
     var orders = (bag.wo || []).filter(function (row) { return row && row.s !== "Done"; }).slice(0, 4).map(function (row) {
-      return { room: String(row.room || ""), text: String(row.t || ""), status: String(row.s || ""), pri: String(row.p || "") };
+      return { room: String(row.room || ""), text: String(row.t || ""), status: String(row.s || ""), pri: String(row.p || ""), source: String(row.source || "") };
     });
     var rooms = bag.rooms || [];
     return { tasks: tasks, rooms: rooms, notes: notes, orders: orders, checks: checks };
@@ -1238,7 +1238,8 @@
         return "<section id=\"hhqOrders\"><div class=\"hhq-hd\"><h3>" + esc(L("Work orders", "Órdenes")) + "</h3>" + jump("wo", "Open", "Abrir") + "</div><ul>" + model.orders.map(function (row) {
           var cls = row.status === "Done" ? "VC" : row.status === "In Progress" ? "OD" : (row.pri === "High" ? "VD" : "OC");
           var pill = "<span class=\"pill " + cls + "\">" + esc(row.status || row.pri || "") + "</span> ";
-          return "<li>" + pill + "<b>" + esc(row.room) + "</b> " + esc(row.text) + "</li>";
+          var survey = row.source === "guest_survey" ? ' <span class="pill wo-survey">' + esc(L("Guest survey", "Encuesta de huésped")) + "</span>" : "";
+          return "<li>" + pill + "<b>" + esc(row.room) + "</b> " + esc(row.text) + survey + "</li>";
         }).join("") + "</ul></section>";
       },
       checks: function () {
