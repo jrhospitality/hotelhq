@@ -1640,8 +1640,9 @@ function alertsCard(){
       title:a.title||a.kind||t("Alert"),
       ack:{by:a.acknowledged_by_name||a.acknowledged_name||a.ackBy,at:a.acknowledged_at},
       fullHtml:alertBodyHtml(a,false),
+      undo:"undoAlert(this.getAttribute('data-id'))",
       lang
-    })).join(""),acked.length,lang);
+    })).join(""),acked.length,lang,"alerts");
   }
   const n=rows.length;
   return `<div class="card" id="alerts"><h3>Open alerts <span class="badge${n?"":" zero"}" id="alertBadge">${n}</span></h3>${list}${done}</div>`;
@@ -1658,6 +1659,10 @@ function ackEsc(i){
   let who="";
   try{who=(typeof meUser==="function"&&meUser()&&meUser().name)||""}catch(e){who=""}
   x.st="Acknowledged"; x.ackAt=now(); x.ackAtIso=new Date().toISOString(); x.ackBy=who; save(); render();
+}
+function undoEsc(i){
+  const x=(D().esc||[])[Number(i)]; if(!x||x.st!=="Acknowledged") return;
+  x.st="Open"; x.ackAt=""; x.ackAtIso=""; x.ackBy=""; save(); render();
 }
 async function acknowledgeAlert(id,opts){
   opts=opts||{};
@@ -1692,6 +1697,28 @@ async function acknowledgeAlert(id,opts){
   showToast(t("Alert confirmed."));
 }
 function ackAlert(id){return acknowledgeAlert(id)}
+function clearAlertAck(id){
+  const key=String(id);
+  S.alerts=(S.alerts||[]).map(a=>String(a.id)===key?Object.assign({},a,{acknowledged_at:null,acknowledged_by:null,acknowledged_by_name:"",acknowledged_name:""}):a);
+}
+async function undoAlert(id){
+  const key=String(id);
+  const arg=alertIdArg(id);
+  if(typeof useRemote==="function"&&useRemote()){
+    let error=null,data=null;
+    try{
+      const res=await sb.rpc("undo_acknowledge_alert",{alert_id:String(arg)});
+      data=res&&res.data;error=res&&res.error;
+    }catch(e){error=e||true}
+    if(error||data===false){showToast(LANG==="es"?"No se pudo devolver esta alerta.":"Couldn't bring that alert back.");return}
+    clearAlertAck(key);
+    render();
+    return;
+  }
+  clearAlertAck(key);
+  save();
+  render();
+}
 async function consumeAckParam(){
   const id=ackParam();
   if(!id||ackBusy||!(typeof meUser==="function"&&meUser())) return;
@@ -1815,13 +1842,14 @@ esc(){const d=D(),E2=d.esc||[],lang=(typeof LANG!=="undefined"&&LANG==="es")?"es
   let ackHtml="";
   if(acked.length&&typeof HHQAckFold!=="undefined"&&HHQAckFold.compactRow){
     ackHtml=HHQAckFold.group(acked.map(r=>HHQAckFold.compactRow({
-      id:"esc-"+r.i,
+      id:String(r.i),
       icon:"✓",
       title:t("Rm")+" "+r.x.room+" · "+t(r.x.ty),
       ack:{by:r.x.ackBy,at:r.x.ackAtIso||r.x.ackAt},
       fullHtml:escCard(r.x,r.i,false),
+      undo:"undoEsc(this.getAttribute('data-id'))",
       lang
-    })).join(""),acked.length,lang);
+    })).join(""),acked.length,lang,"esc");
   }else{
     ackHtml=acked.map(r=>escCard(r.x,r.i,false)).join("");
   }

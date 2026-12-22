@@ -43,6 +43,7 @@
     "Above Property": 1, above_property: 1, "JR Corporate": 1, corporate: 1
   };
   var sessionAcks = {};
+  var sessionCleared = {};
   var liveHotel = "";
   var liveState = "";
   var liveLines = [];
@@ -363,7 +364,9 @@
   }
   function demoModel(hotel, today) {
     var lines = exampleLines(hotel, today);
-    var acks = exampleAcks(lines, today).concat(Object.keys(sessionAcks).map(function (id) { return sessionAcks[id]; }));
+    var acks = exampleAcks(lines, today).concat(Object.keys(sessionAcks).map(function (id) { return sessionAcks[id]; })).filter(function (ack) {
+      return ack && !sessionCleared[ackKey(ack)];
+    });
     return { hotel: hotel, today: today, lines: lines, acks: acks, example: true };
   }
   function rowsFromLive(hotel, requestRows, ackRows) {
@@ -540,6 +543,26 @@
       model: { hotel: model.hotel, today: model.today, lines: model.lines, acks: nextAcks, example: model.example }
     };
   }
+  function unacknowledge(model, id) {
+    var card = cardForId(model, id);
+    if (!card || !card.lines || !card.lines.length) return { ok: false, error: "missing" };
+    var drop = {};
+    card.lines.forEach(function (line) {
+      drop[String(line.id) + ":" + String(line.contentHash || "")] = true;
+    });
+    var removed = [];
+    var nextAcks = (model.acks || []).filter(function (ack) {
+      if (!drop[ackKey(ack)]) return true;
+      removed.push(ack);
+      return false;
+    });
+    if (!removed.length) return { ok: false, error: "missing" };
+    return {
+      ok: true,
+      removed: removed,
+      model: { hotel: model.hotel, today: model.today, lines: model.lines, acks: nextAcks, example: model.example }
+    };
+  }
   function fmtWhen(iso, lang) {
     if (!iso) return "";
     var date = new Date(iso);
@@ -625,6 +648,7 @@
         title: cardTitle(card, lang),
         ack: { by: ack.acknowledgedName, at: ack.acknowledgedAt },
         fullHtml: inner,
+        undo: "grUndo('" + id + "')",
         lang: lang
       });
     }
@@ -644,7 +668,7 @@
     var openHtml = open.map(function (card) { return rowHtml(card, model, opts); }).join("");
     var doneHtml = "";
     if (done.length && ackFold() && ackFold().group) {
-      doneHtml = ackFold().group(done.map(function (card) { return rowHtml(card, model, opts); }).join(""), done.length, lang);
+      doneHtml = ackFold().group(done.map(function (card) { return rowHtml(card, model, opts); }).join(""), done.length, lang, "greq");
     } else {
       doneHtml = done.map(function (card) { return rowHtml(card, model, opts); }).join("");
     }
@@ -895,7 +919,7 @@
     });
     if (typeof window !== "undefined") window.addEventListener("focus", onAppFocus);
   }
-  function resetDemo() { sessionAcks = {}; }
+  function resetDemo() { sessionAcks = {}; sessionCleared = {}; }
 
   var api = {
     hotels: HOTELS,
@@ -932,6 +956,7 @@
     canAcknowledge: canAcknowledge,
     canAckLine: canAckLine,
     acknowledge: acknowledge,
+    unacknowledge: unacknowledge,
     cardHtml: cardHtml,
     homeHtml: homeHtml,
     linkHtml: linkHtml,
@@ -987,7 +1012,15 @@
   function rememberSessionAcks(added) {
     (added || []).forEach(function (ack) {
       if (!ack) return;
+      delete sessionCleared[ackKey(ack)];
       sessionAcks[ackKey(ack)] = ack;
+    });
+  }
+  function forgetSessionAcks(removed) {
+    (removed || []).forEach(function (ack) {
+      if (!ack) return;
+      delete sessionAcks[ackKey(ack)];
+      sessionCleared[ackKey(ack)] = true;
     });
   }
   function applyRpcAck(row, actor) {
@@ -1019,6 +1052,35 @@
       paintViews();
     });
   }
+  root.grUndo = function (id) {
+    var safe = safeId(id);
+    if (!safe) return;
+    var actor = currentActor();
+    if (demoUi()) {
+      var hotel = viewHotel(actor);
+      var result = unacknowledge(demoModel(hotel, todayIso()), safe);
+      if (result.ok) forgetSessionAcks(result.removed);
+      paintViews();
+      return;
+    }
+    if (typeof sb === "undefined" || !sb || !sb.rpc) return;
+    var hotelNow = viewHotel(actor);
+    var before = { hotel: hotelNow, today: todayIso(), lines: liveLines, acks: liveAcks };
+    sb.rpc("undo_hotelkey_reservation", { p_hotel: hotelNow, p_reservation_id: safe }).then(function (res) {
+      if (res && !res.error && res.data && res.data.ok) {
+        var result = unacknowledge(before, safe);
+        if (result.ok) liveAcks = result.model.acks;
+        liveMessage = "";
+        paintViews();
+        return;
+      }
+      liveMessage = "save";
+      paintViews();
+    }, function () {
+      liveMessage = "save";
+      paintViews();
+    });
+  };
   root.grAck = function (id) {
     var safe = safeId(id);
     if (!safe) return;

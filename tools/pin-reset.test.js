@@ -68,6 +68,18 @@ test("the briefing shows Reset PIN once and never the code", () => {
   const corpView = pin.htmlFor(rows, { hotel: "MSPWE", lang: "en", above: true, canReset: function () { return true; } });
   assert.match(corpView, /Alex Rivera/);
   pin.markReset("demo-fd", { by: "Avery Cole", at: new Date().toISOString(), pin: "908172" });
+  const after = pin.htmlFor([
+    { id: "demo-req-0", hotel: "MSPWE", userId: "demo-fd", name: "Jordan Lee", role: "Front Desk", createdAt: Date.now(), ack: { by: "Avery Cole", at: new Date().toISOString() } }
+  ], { hotel: "MSPWE", lang: "en", canReset: function () { return true; } });
+  assert.match(after, /Show acknowledged \(1\)/);
+  assert.match(after, /PIN already reset/);
+  assert.doesNotMatch(after, /hhq-ack-undo/);
+  assert.doesNotMatch(after, /Reset PIN/);
+  const afterEs = pin.htmlFor([
+    { id: "demo-req-0", hotel: "MSPWE", userId: "demo-fd", name: "Jordan Lee", role: "Front Desk", createdAt: Date.now(), ack: { by: "Avery Cole", at: new Date().toISOString() } }
+  ], { hotel: "MSPWE", lang: "es", canReset: function () { return true; } });
+  assert.match(afterEs, /El PIN ya se restableció/);
+  assert.match(afterEs, /Mostrar enterados \(1\)/);
   const logged = JSON.stringify(pin.logEntries());
   assert.equal(logged.includes("908172"), false);
   assert.match(logged, /Avery Cole/);

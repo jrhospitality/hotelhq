@@ -28,7 +28,15 @@
     return { rows: rows.slice(0, limit || 3), unread: unread, total: rows.length, empty: rows.length === 0 };
   }
 
-  var api = { noteId: noteId, firstLine: firstLine, model: model, unreadCount: function () { return 0; } };
+  function withoutRead(readMap, id) {
+    var next = {};
+    var drop = String(id || "");
+    Object.keys(readMap || {}).forEach(function (key) {
+      if (key !== drop) next[key] = readMap[key];
+    });
+    return next;
+  }
+  var api = { noteId: noteId, firstLine: firstLine, model: model, withoutRead: withoutRead, unreadCount: function () { return 0; } };
   root.HHQNotes = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
@@ -94,6 +102,17 @@
     notesNow().forEach(function (note, index) { map[noteId(note, index)] = new Date().toISOString(); });
     saveReads(map);
     if (typeof render === "function") render();
+  };
+  api.markUnread = function (id) {
+    var key = String(id || "");
+    if (!key) return false;
+    var map = withoutRead(readMap(), key);
+    saveReads(map);
+    if (typeof useRemote === "function" && useRemote() && typeof sb !== "undefined" && sb && sb.rpc) {
+      sb.rpc("undo_my_shift_note", { p_key: key }).then(function () {}, function () {});
+    }
+    if (typeof render === "function") render();
+    return true;
   };
   function homeHtml() {
     if (!showFor()) return "";

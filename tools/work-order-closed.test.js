@@ -118,12 +118,17 @@ test("an acknowledgement folds the briefing card and counts for both leaders", (
   assert.match(acked, /Sin foto/);
   assert.match(acked, /Enterado/);
   assert.match(acked, /hhq-ack-group/);
-  assert.match(acked, /Enterados \(1\)/);
+  assert.match(acked, /Mostrar enterados \(1\)/);
+  assert.match(acked, /Deshacer/);
+  assert.match(acked, /HHQWoClose\.undo/);
   assert.match(acked, /Avery Cole \(EX\)/);
   assert.equal(closed.homeHtml({ rows: rows, viewer: { authRole: "Front Desk", surfaceRole: "Front Desk" }, canAck: true }), "");
   const hidden = closed.homeHtml({ rows: rows, lang: "en", viewer: viewer, canAck: false, acks: {} });
   assert.match(hidden, /Loose towel bar/);
   assert.doesNotMatch(hidden, /onclick="HHQWoClose\.ack/);
+  closed._acks().demo["8"] = { by: "Avery Cole (EX)", at: recent };
+  assert.equal(closed.undo("8"), true);
+  assert.equal(closed._acks().demo["8"], undefined);
 });
 
 test("the screen pages Closed and All, and the briefing asks for the review card", () => {

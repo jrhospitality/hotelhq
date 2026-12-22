@@ -154,7 +154,7 @@
     root[name] = wrapped;
   }
   ["tg", "sbToggle"].forEach(function (name) { guard(name, "checklist"); });
-  ["acknowledgeAlert", "ackAlert", "ackEsc", "grAck"].forEach(function (name) { guard(name, "acknowledge"); });
+  ["acknowledgeAlert", "ackAlert", "ackEsc", "undoAlert", "undoEsc", "grAck", "grUndo"].forEach(function (name) { guard(name, "acknowledge"); });
   ["nmApprove", "nmDeny"].forEach(function (name) { guard(name, "approve"); });
   ["setHomeTiles", "queuePush", "resetStaffPin", "savePreferred", "addW", "addN", "addChkNote", "setHkPri", "addI"].forEach(function (name) {
     guard(name, "write");
