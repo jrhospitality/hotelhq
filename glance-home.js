@@ -241,7 +241,7 @@
     return [
       { id: "audit", go: "naudit", tone: toneAudit(input.audit && input.audit.status), audit: input.audit || null },
       { id: "comments", go: "gcomm", tone: toneComments(input.comments), comments: input.comments },
-      { id: "orders", go: "wo", tone: toneOverdue(input.overdueWo), overdueWo: input.overdueWo },
+      { id: "orders", go: "wo", drill: "wo-overdue", tone: toneOverdue(input.overdueWo), overdueWo: input.overdueWo },
       { id: "labor", go: "lcmd", tone: laborTone, punches: punches, labor: labor },
       { id: "reservations", go: "fc", tone: input.reservations ? "watch" : "none", reservations: input.reservations || null },
       { id: "training", go: "train", tone: toneTraining(input.training), training: input.training || null },
@@ -386,13 +386,16 @@
       pair(arrivals, "Arrivals", "Llegadas", lang) +
       pair(snapshot.departures == null ? null : snapshot.departures, "Departures", "Salidas", lang) +
       "</span>");
-    var roomTile = tile(roomTone(rooms), "glance-rooms", "rooms",
-      "<span class=\"glance-quad\">" +
-      pair(rooms ? rooms.dirty : null, "Dirty", "Sucios", lang) +
-      pair(rooms ? rooms.clean : null, "Clean", "Limpios", lang) +
-      pair(rooms ? rooms.inspected : null, "Inspected", "Inspeccionados", lang) +
-      pair(rooms ? rooms.ooo : null, "OOO", "Fuera", lang) +
-      "</span>");
+    function roomBit(drill, value, en, es) {
+      return "<button type=\"button\" class=\"hhq-tap glance-room-bit\" data-drill=\"" + drill + "\" onclick=\"hhqDrill(this)\">" +
+        pair(value, en, es, lang) + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
+    }
+    var roomTile = "<div class=\"glance-tile glance-" + roomTone(rooms) + " glance-rooms\"><span class=\"glance-quad\">" +
+      roomBit("rooms-dirty", rooms ? rooms.dirty : null, "Dirty", "Sucios") +
+      roomBit("rooms-cleaned", rooms ? rooms.clean : null, "Clean", "Limpios") +
+      roomBit("rooms-ready", rooms ? rooms.inspected : null, "Inspected", "Inspeccionados") +
+      roomBit("rooms-ooo", rooms ? rooms.ooo : null, "OOO", "Fuera") +
+      "</span><button type=\"button\" class=\"hhq-tap\" onclick=\"go('rooms')\">" + esc(tx(lang, "Room board", "Tablero")) + "</button></div>";
     var woTile = tile(openWo == null ? "none" : toneOpenWo(snapshot.openWo), "glance-wo", "wo",
       "<b class=\"glance-num\">" + esc(openWo == null ? missing : openWo) + "</b>" +
       "<span class=\"glance-lbl\">" + esc(tx(lang, "Open work orders", "Órdenes abiertas")) + "</span>");
@@ -409,12 +412,14 @@
         pair(mtd, "MTD", "Mes", lang) +
         "</span><span class=\"glance-sub\">" + esc(tx(lang, "Benchmark", "Referencia") + " " + (bench || "—")) + "</span>"
       : "<b class=\"glance-num glance-soft\">" + esc(missing) + "</b><span class=\"glance-lbl\">" + esc(tx(lang, "Guest scores", "Calificaciones")) + "</span>";
-    var scoreTile = tile((ytd || mtd) ? scoreTone(score) : "none", "glance-score", "gcomm", scoreInner);
+    var scoreTile = "<button type=\"button\" class=\"glance-tile hhq-tap glance-" + ((ytd || mtd) ? scoreTone(score) : "none") + " glance-score\" data-drill=\"gss\" data-period=\"ytd\" onclick=\"hhqDrill(this)\">" + scoreInner + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
     var hidden = opts.hide || [];
     var attn = attention(snapshot).filter(function (item) { return hidden.indexOf(item.id) < 0; });
     function attnRow(item) {
       var copy = attentionCopy(item, lang);
-      return "<button type=\"button\" class=\"glance-row glance-" + item.tone + "\" onclick=\"go('" + item.go + "')\">" +
+      var click = item.drill ? "hhqDrill(this)" : "go('" + item.go + "')";
+      var data = item.drill ? " data-drill=\"" + esc(item.drill) + "\"" : "";
+      return "<button type=\"button\" class=\"glance-row hhq-tap glance-" + item.tone + "\" onclick=\"" + click + "\"" + data + ">" +
         "<span class=\"glance-dot\" aria-hidden=\"true\"></span>" +
         "<span class=\"glance-row-tx\"><b>" + esc(copy.title) + "</b><small>" + esc(copy.detail) + "</small></span>" +
         "<span class=\"glance-go\" aria-hidden=\"true\">›</span></button>";
@@ -459,6 +464,10 @@
         if (col.id === "wo") {
           return "<td class=\"glance-" + item.tone + "\"><button type=\"button\" class=\"glance-wo-link\" onclick=\"hhqOpenIssues({tab:'wo',hotel:'" + esc(row.code) + "'})\" aria-label=\"" + esc(tx(lang, "Open work orders", "Órdenes abiertas")) + "\">" + esc(item.text) + "</button></td>";
         }
+        var drill = { occ: "occ", score: "gss", labor: "labor", audit: "naudit" }[col.id];
+        if (drill) {
+          return "<td class=\"glance-" + item.tone + "\"><button type=\"button\" class=\"hhq-tap glance-cell\" data-drill=\"" + drill + "\" data-hotel=\"" + esc(row.code) + "\" onclick=\"hhqDrill(this)\" aria-label=\"" + esc(col.label) + "\">" + esc(item.text) + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button></td>";
+        }
         return "<td class=\"glance-" + item.tone + "\">" + esc(item.text) + "</td>";
       }).join("");
       return "<tr>" + "<th>" + button + "</th>" + cells + "</tr>";
@@ -468,6 +477,10 @@
         var item = row.cells[col.id] || { text: missing, tone: "none" };
         if (col.id === "wo") {
           return "<button type=\"button\" class=\"glance-pill glance-wo-link glance-" + item.tone + "\" onclick=\"hhqOpenIssues({tab:'wo',hotel:'" + esc(row.code) + "'})\"><small>" + esc(col.label) + "</small><b>" + esc(item.text) + "</b></button>";
+        }
+        var pillDrill = { occ: "occ", score: "gss", labor: "labor", audit: "naudit" }[col.id];
+        if (pillDrill) {
+          return "<button type=\"button\" class=\"glance-pill hhq-tap glance-" + item.tone + "\" data-drill=\"" + pillDrill + "\" data-hotel=\"" + esc(row.code) + "\" onclick=\"hhqDrill(this)\"><small>" + esc(col.label) + "</small><b>" + esc(item.text) + "</b></button>";
         }
         return "<span class=\"glance-pill glance-" + item.tone + "\"><small>" + esc(col.label) + "</small><b>" + esc(item.text) + "</b></span>";
       }).join("");

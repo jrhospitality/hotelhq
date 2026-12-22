@@ -23,9 +23,10 @@
 
   function todayModel(role, snap) {
     snap = snap || {};
-    function row(n, en, es, go) {
+    function row(n, en, es, go, drill) {
       var item = { n: String(n), en: en, es: es };
       if (go) item.go = go;
+      if (drill) item.drill = drill;
       return item;
     }
     var items;
@@ -34,14 +35,14 @@
     }
     if (role === "Front Desk") {
       items = moveItems(snap).concat([
-        row(num(snap.dirty), "Dirty", "Sucios"),
+        row(num(snap.dirty), "Dirty", "Sucios", null, "rooms-dirty"),
         row(num(snap.openWo), "Open WOs", "Órdenes", "wo")
       ]);
-    } else if (role === "Housekeeping") items = [row(num(snap.dirty), "Dirty", "Sucios"), row(num(snap.rfi), "To inspect", "Por inspeccionar"), row(num(snap.esc), "Escalations", "Escalaciones")];
-    else if (role === "Housekeeper") items = [row(snap.done == null ? "0/0" : snap.done, "Done", "Listos"), row(num(snap.progress), "In progress", "En proceso"), row(num(snap.dnd), "DND / refused", "No molestar")];
-    else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes", "wo"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados"), row(num(snap.check) + "%", "Checklist", "Lista")];
-    else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes"), row(num(snap.check) + "%", "Checklist", "Lista")];
-    else if (role === "House Person" || role === "Laundry Attendant" || role === "Breakfast Attendant") items = [row(num(snap.openReq), "Open requests", "Solicitudes"), row(num(snap.check) + "%", "Checklist", "Lista")];
+    } else if (role === "Housekeeping") items = [row(num(snap.dirty), "Dirty", "Sucios", null, "rooms-dirty"), row(num(snap.rfi), "To inspect", "Por inspeccionar", null, "rooms-rfi"), row(num(snap.esc), "Escalations", "Escalaciones", null, "esc")];
+    else if (role === "Housekeeper") items = [row(snap.done == null ? "0/0" : snap.done, "Done", "Listos", null, "myrooms"), row(num(snap.progress), "In progress", "En proceso", null, "rooms-progress"), row(num(snap.dnd), "DND / refused", "No molestar", null, "myrooms")];
+    else if (role === "Maintenance") items = [row(num(snap.openWo), "Open WOs", "Órdenes", "wo"), row(num(snap.overduePm), "Overdue PMs", "PM atrasados", null, "pm-overdue"), row(num(snap.check) + "%", "Checklist", "Lista", null, "check")];
+    else if (role === "Shuttle Driver") items = [row(num(snap.runs), "Runs left", "Viajes", null, "shuttle"), row(num(snap.check) + "%", "Checklist", "Lista", null, "check")];
+    else if (role === "House Person" || role === "Laundry Attendant" || role === "Breakfast Attendant") items = [row(num(snap.openReq), "Open requests", "Solicitudes", null, "greq"), row(num(snap.check) + "%", "Checklist", "Lista", null, "check")];
     else {
       var occText;
       if (snap.occ != null && snap.occ !== "") {
@@ -49,11 +50,11 @@
       } else {
         occText = snap.occText || L("No live feed", "Sin datos en vivo");
       }
-      items = [row(occText, "Occupancy", "Ocupación")];
-      if (seesRevenue(role)) items.push(row(adrText(snap), "ADR", "ADR"));
+      items = [row(occText, "Occupancy", "Ocupación", null, "occ")];
+      if (seesRevenue(role)) items.push(row(adrText(snap), "ADR", "ADR", null, "adr"));
       items = items.concat(moveItems(snap));
       if (role === "GM" || role === "AGM") items = items.concat(gmFeedItems(snap));
-      items.push(row(num(snap.dirty), "Dirty", "Sucios"));
+      items.push(row(num(snap.dirty), "Dirty", "Sucios", null, "rooms-dirty"));
       items.push(row(snap.issues != null ? snap.issues : num(snap.openWo), "Open issues", "Asuntos", "wo"));
     }
     if (seesDirty(role, items)) items = insertAfterDirty(items, snap);
@@ -100,8 +101,8 @@
   function moveItems(snap) {
     snap = snap || {};
     return [
-      { n: feedCountText(snap.arr, snap.arrRemaining, snap), en: "Arrivals", es: "Llegadas" },
-      { n: feedCountText(snap.dep != null ? snap.dep : snap.departures, snap.depRemaining, snap), en: "Departures", es: "Salidas" }
+      { n: feedCountText(snap.arr, snap.arrRemaining, snap), en: "Arrivals", es: "Llegadas", drill: "arrivals" },
+      { n: feedCountText(snap.dep != null ? snap.dep : snap.departures, snap.depRemaining, snap), en: "Departures", es: "Salidas", drill: "departures" }
     ];
   }
   function formatCount(n) {
@@ -137,7 +138,7 @@
       };
     }
     if (box.booked == null || box.booked === "") return null;
-    var item = { kpi: "booked-today", n: formatCount(box.booked), en: "Booked today", es: "Reservado hoy" };
+    var item = { kpi: "booked-today", n: formatCount(box.booked), en: "Booked today", es: "Reservado hoy", drill: "booked" };
     var detail = bookedDetail(box);
     if (detail.en) {
       item.detailEn = detail.en;
@@ -260,17 +261,27 @@
       if (value == null || value === "") return;
       cards.push({ id: id, value: String(value), en: en, es: es, hint: hint || "" });
     }
+    function tag(id, drill) {
+      if (cards.length && cards[cards.length - 1].id === id) cards[cards.length - 1].drill = drill;
+    }
     add("occ", input.occ, "Occupancy", "Ocupación", input.occHint);
+    tag("occ", "occ");
     add("adr", input.adr, "ADR", "ADR", input.adrHint);
+    tag("adr", "adr");
     add("revpar", input.revpar, "RevPAR", "RevPAR", input.revparHint);
+    tag("revpar", "revpar");
     add("labor", input.laborVar, "Labor vs plan", "Labor contra el plan", input.laborHint);
+    tag("labor", "labor");
     add("wo", input.openWo, "Open work orders", "Órdenes abiertas", input.woHint);
     if (cards.length && cards[cards.length - 1].id === "wo") cards[cards.length - 1].go = "wo";
     add("ooo", input.ooo, "Out of order", "Fuera de servicio", input.oooHint);
     if (cards.length && cards[cards.length - 1].id === "ooo") cards[cards.length - 1].go = "rooms";
     add("score", input.score, "Guest score", "Calificación", input.scoreHint);
+    tag("score", "gss");
     add("leads", input.leads, "Sales leads", "Prospectos", input.leadsHint);
+    tag("leads", "leads");
     add("response", input.avgHours, "Avg response hrs", "Horas de respuesta", input.responseHint);
+    tag("response", "leads");
     return cards;
   }
   function compareColumns(rows) {
@@ -529,6 +540,21 @@
     else if (typeof go === "function") go(tab);
     return { ok: true, tab: tab, hotel: state.hotel, board: state.board };
   }
+  function drillOpen(id, canOpen) {
+    if (!id || !root.HHQDrill || !root.HHQDrill.allowed) return false;
+    var role = "";
+    try { role = (typeof S !== "undefined" && S.role) || ""; } catch (e) {}
+    return !!root.HHQDrill.allowed(id, {
+      role: role,
+      canSeeAll: typeof canSeeAllChecklists === "function" ? !!canSeeAllChecklists() : true,
+      canTab: canOpen || liveCanOpenTab,
+      tab: typeof S !== "undefined" ? S.tab : ""
+    });
+  }
+  function drillButton(inner, id, label, extra) {
+    extra = extra || "";
+    return "<button type=\"button\" class=\"hhq-kpi-go hhq-tap\" data-drill=\"" + esc(id) + "\" onclick=\"hhqDrill(this)\"" + extra + " aria-label=\"" + esc(label) + "\">" + inner + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
+  }
   function kpiHtml(model, canOpen) {
     model = model || { items: [] };
     if (model.noteEn) return "<p class=\"hhq-note\">" + esc(L(model.noteEn, model.noteEs)) + "</p>";
@@ -544,12 +570,15 @@
       if (note) bits.push("<small class=\"hhq-stale-note\">" + esc(note) + "</small>");
       bits.push("<span>" + esc(label) + "</span>");
       var inner = bits.join("");
+      var kpiAttr = item.kpi ? " data-kpi=\"" + esc(item.kpi) + "\"" : "";
+      if (item.drill && drillOpen(item.drill, allow)) {
+        return drillButton(inner, item.drill, label, kpiAttr);
+      }
       var clickable = item.go && allow(item.go);
       if (clickable) {
-        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + kpiClick(item.go, { hotel: item.hotel, filter: item.filter }) + "\" aria-label=\"" + esc(label) + "\">" + inner + "</button>";
+        return "<button type=\"button\" class=\"hhq-kpi-go\" onclick=\"" + kpiClick(item.go, { hotel: item.hotel, filter: item.filter }) + "\"" + kpiAttr + " aria-label=\"" + esc(label) + "\">" + inner + "</button>";
       }
-      var attr = item.kpi ? " data-kpi=\"" + esc(item.kpi) + "\"" : "";
-      return "<div" + attr + ">" + inner + "</div>";
+      return "<div" + kpiAttr + ">" + inner + "</div>";
     }).join("") + "</div>" + (model.note ? "<p class=\"hhq-stale-note\">" + esc(model.note) + "</p>" : "");
   }
   function statCardHtml(card, canOpen) {
@@ -558,6 +587,9 @@
     var inner = "<b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "");
     if (card.go && allow(card.go)) {
       return "<button type=\"button\" class=\"hhq-kpi-go\" data-kpi=\"" + esc(card.id) + "\" onclick=\"" + kpiClick(card.go) + "\" aria-label=\"" + esc(L(card.en, card.es)) + "\">" + inner + "</button>";
+    }
+    if (card.drill && drillOpen(card.drill, allow)) {
+      return drillButton(inner, card.drill, L(card.en, card.es), " data-kpi=\"" + esc(card.id) + "\"");
     }
     return "<div data-kpi=\"" + esc(card.id) + "\"><b>" + esc(card.value) + "</b><span>" + esc(L(card.en, card.es)) + "</span>" + (card.hint ? "<small>" + esc(card.hint) + "</small>" : "") + "</div>";
   }
@@ -570,6 +602,10 @@
     }
     if (col.id === "ooo" && allow("rooms") && row.code) {
       return "<td><button type=\"button\" class=\"hhq-cmp-go\" onclick=\"" + roomsOnclick({ hotel: row.code }) + "\" aria-label=\"" + esc(L("Out of order", "Fuera de servicio")) + "\">" + esc(text) + "</button></td>";
+    }
+    var drillId = { occ: "occ", adr: "adr", revpar: "revpar", labor: "labor", score: "gss", leads: "leads", hours: "leads" }[col.id];
+    if (drillId && row.code && drillOpen(drillId, allow)) {
+      return "<td><button type=\"button\" class=\"hhq-cmp-go hhq-tap\" data-drill=\"" + esc(drillId) + "\" data-hotel=\"" + esc(row.code) + "\" onclick=\"hhqDrill(this)\" aria-label=\"" + esc(L(col.en, col.es)) + "\">" + esc(text) + "<span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button></td>";
     }
     return "<td>" + esc(text) + "</td>";
   }
@@ -898,9 +934,9 @@
       lateRush: lateRush(role),
       meetings: 0
     }).forEach(function (it) {
-      if (it.kind === "wo") items.push({ label: it.n + " " + L("overdue work orders", "órdenes atrasadas"), onclick: "go('wo')" });
-      if (it.kind === "pm") items.push({ label: it.n + " " + L("overdue work", "trabajo atrasado"), onclick: "go('pm')" });
-      if (it.kind === "task") items.push({ label: it.n + " " + L("overdue tasks", "tareas atrasadas"), onclick: "go('" + (role === "GM" || role === "AGM" ? "gmc" : "check") + "')" });
+      if (it.kind === "wo") items.push({ label: it.n + " " + L("overdue work orders", "órdenes atrasadas"), onclick: "hhqDrill({id:'wo-overdue'})" });
+      if (it.kind === "pm") items.push({ label: it.n + " " + L("overdue work", "trabajo atrasado"), onclick: "hhqDrill({id:'pm-overdue'})" });
+      if (it.kind === "task") items.push({ label: it.n + " " + L("overdue tasks", "tareas atrasadas"), onclick: "hhqDrill({id:'" + (role === "GM" || role === "AGM" ? "gmc" : "check-missed") + "'})" });
       if (it.kind === "rush") items.push({ label: it.n + " " + L("overdue rush rooms", "cuartos urgentes atrasados"), onclick: "go('rushq')" });
     });
     if (where) items.forEach(function (item) { item.label = where + item.label; });
@@ -1207,12 +1243,15 @@
       RFI: ["Ready to inspect", "Listo p/ inspección"]
     };
     function jump(id, en, es) {
-      return "<button type=\"button\" class=\"hhq-jump\" onclick=\"go('" + id + "')\">" + esc(L(en, es)) + "</button>";
+      if (id === "wo") return "<button type=\"button\" class=\"hhq-jump hhq-tap\" onclick=\"hhqOpenIssues({tab:'wo'})\">" + esc(L(en, es)) + "</button>";
+      var drill = { rooms: "rooms-dirty", my: "my", notes: "notes", check: "check" }[id];
+      if (drill) return "<button type=\"button\" class=\"hhq-jump hhq-tap\" data-drill=\"" + drill + "\" onclick=\"hhqDrill(this)\">" + esc(L(en, es)) + "</button>";
+      return "<button type=\"button\" class=\"hhq-jump hhq-tap\" onclick=\"go('" + id + "')\">" + esc(L(en, es)) + "</button>";
     }
     var blocks = {
       tasks: function () {
         return "<section id=\"hhqTasks\"><div class=\"hhq-hd\"><h3>" + esc(L("Today's tasks", "Tareas de hoy")) + "</h3>" + jump("my", "Open", "Abrir") + "</div><ul>" + model.tasks.map(function (line) {
-          return "<li>" + esc(line) + "</li>";
+          return "<li><button type=\"button\" class=\"hhq-tap\" data-drill=\"my\" onclick=\"hhqDrill(this)\">" + esc(line) + " <span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button></li>";
         }).join("") + "</ul></section>";
       },
       rooms: function () {
@@ -1224,7 +1263,8 @@
         });
         var pills = Object.keys(counts).map(function (key) {
           var name = statusName[key] || [key, key];
-          return "<span class=\"pill " + esc(key) + "\">" + esc(counts[key] + " " + L(name[0], name[1])) + "</span>";
+          var drill = { VD: "rooms-dirty", OD: "rooms-dirty", OOO: "rooms-ooo", RFI: "rooms-rfi", VC: "rooms-ready", OC: "rooms-ready" }[key] || "rooms-dirty";
+          return "<button type=\"button\" class=\"pill hhq-tap " + esc(key) + "\" data-drill=\"" + drill + "\" onclick=\"hhqDrill(this)\" aria-label=\"" + esc(L(name[0], name[1])) + "\">" + esc(counts[key] + " " + L(name[0], name[1])) + " <span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
         }).join("");
         if (!pills) return "";
         return "<section id=\"hhqRooms\"><div class=\"hhq-hd\"><h3>" + esc(L("Room status", "Estado de cuartos")) + "</h3>" + jump("rooms", "Board", "Tablero") + "</div><div class=\"hhq-pills\">" + pills + "</div></section>";
@@ -1238,14 +1278,15 @@
         return "<section id=\"hhqOrders\"><div class=\"hhq-hd\"><h3>" + esc(L("Work orders", "Órdenes")) + "</h3>" + jump("wo", "Open", "Abrir") + "</div><ul>" + model.orders.map(function (row) {
           var cls = row.status === "Done" ? "VC" : row.status === "In Progress" ? "OD" : (row.pri === "High" ? "VD" : "OC");
           var pill = "<span class=\"pill " + cls + "\">" + esc(row.status || row.pri || "") + "</span> ";
-          return "<li>" + pill + "<b>" + esc(row.room) + "</b> " + esc(row.text) + "</li>";
+          return "<li><button type=\"button\" class=\"hhq-tap\" data-drill=\"wo-open\" onclick=\"hhqDrill(this)\">" + pill + "<b>" + esc(row.room) + "</b> " + esc(row.text) + " <span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button></li>";
         }).join("") + "</ul></section>";
       },
       checks: function () {
         var all = typeof canSeeAllChecklists === "function" && canSeeAllChecklists();
         var open = all ? jump("check", "Open", "Abrir") : "";
         var lines = (model.checks && model.checks.length) ? "<ul>" + model.checks.map(function (line) {
-          return "<li>" + esc(line) + "</li>";
+          var dest = all ? "check" : "my";
+          return "<li><button type=\"button\" class=\"hhq-tap\" data-drill=\"" + dest + "\" onclick=\"hhqDrill(this)\">" + esc(line) + " <span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button></li>";
         }).join("") + "</ul>" : "";
         if (!all && !lines) return "";
         return "<section id=\"hhqChecks\"><div class=\"hhq-hd\"><h3>" + esc(L("Checklists", "Listas")) + "</h3>" + open + "</div>" + lines + "</section>";

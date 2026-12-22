@@ -740,12 +740,36 @@
     if (!model || model.origin !== "example") return "";
     return "<p class=\"na-note\"><span class=\"ex\">EXAMPLE</span> " + esc(tx(lang, "Sample balances and companies. No real guests.", "Saldos y empresas de ejemplo. No hay huéspedes reales.")) + "</p>";
   }
-  function bucketGrid(defs, rows, lang) {
+  function bucketFocus() {
+    try { return (typeof S !== "undefined" && S && S.arBucket) || ""; } catch (e) { return ""; }
+  }
+  function bucketGrid(defs, rows, lang, hotel) {
+    var focus = bucketFocus();
     return "<div class=\"ar-buckets\">" + defs.map(function (bucket) {
       var amount = bucketAmount(rows, bucket[0]);
       var label = lang === "es" ? bucket[2] : bucket[1];
-      return "<div><b>" + esc(label) + "</b><span>" + esc(amount == null ? "—" : money(amount)) + "</span></div>";
+      var on = focus === bucket[0] ? " on" : "";
+      return "<button type=\"button\" class=\"hhq-tap ar-bucket-go" + on + "\" data-drill=\"ar-bucket\" data-bucket=\"" + esc(bucket[0]) + "\" data-hotel=\"" + esc(hotel || "") + "\" onclick=\"hhqDrill(this)\" aria-label=\"" + esc(label) + "\"><b>" + esc(label) + "</b><span>" + esc(amount == null ? "—" : money(amount)) + "</span><span class=\"hhq-chev\" aria-hidden=\"true\">›</span></button>";
     }).join("") + "</div>";
+  }
+  function bucketLines(model, hotel, bucketId, lang) {
+    if (!bucketId) return "";
+    var live = false;
+    try { live = typeof demoUi === "function" && !demoUi(); } catch (e) { live = false; }
+    var accounts = accountBuckets(model, hotel, "aging", "pep").concat(accountBuckets(model, hotel, "invoices", "pep")).filter(function (row) {
+      if (!row || row.bucket !== bucketId) return false;
+      if (live && row.source === "example") return false;
+      return true;
+    });
+    var title = tx(lang, "Accounts in this bucket", "Cuentas en este grupo");
+    if (!accounts.length) {
+      return "<div class=\"card\" id=\"arBucketList\"><h3>" + esc(title) + "</h3><p class=\"na-note\">" + esc(tx(lang, "This feed has the bucket total only. Folio lines are not on it.", "Esta fuente solo tiene el total del grupo. No trae líneas de folio.")) + "</p></div>";
+    }
+    var body = accounts.map(function (row) {
+      var name = row.companyLabel || row.accountCode || "";
+      return "<div class=\"li\"><b>" + esc(name) + "</b><span>" + esc(money(row.amount)) + "</span></div>";
+    }).join("");
+    return "<div class=\"card\" id=\"arBucketList\"><h3>" + esc(title) + "</h3>" + body + "</div>";
   }
   function agingBlock(model, hotel, lang) {
     var html = "";
@@ -754,7 +778,7 @@
     var settlements = accountBuckets(model, hotel, "settlements", "pep");
     var standard = summaryBuckets(model, hotel, "standard");
     if (pep.length) {
-      html += "<p class=\"na-note\">" + esc(tx(lang, "PEP aging · Current and Over 7/14/30/60/90/120/150", "Antigüedad PEP · Corriente y más de 7/14/30/60/90/120/150")) + "</p>" + bucketGrid(PEP_BUCKETS, pep, lang);
+      html += "<p class=\"na-note\">" + esc(tx(lang, "PEP aging · Current and Over 7/14/30/60/90/120/150", "Antigüedad PEP · Corriente y más de 7/14/30/60/90/120/150")) + "</p>" + bucketGrid(PEP_BUCKETS, pep, lang, hotel);
       var settle = bucketAmount(settlements, "total");
       html += "<p class=\"na-note\">" + esc(tx(lang, "Settlements", "Liquidaciones")) + " " + esc(settle == null ? "—" : money(settle)) + "</p>";
       if (invoices.length) {
@@ -763,9 +787,11 @@
       }
     }
     if (standard.length) {
-      html += "<p class=\"na-note\">" + esc(tx(lang, "30/60/90 summary", "Resumen 30/60/90")) + "</p>" + bucketGrid(STANDARD_BUCKETS, standard, lang);
+      html += "<p class=\"na-note\">" + esc(tx(lang, "30/60/90 summary", "Resumen 30/60/90")) + "</p>" + bucketGrid(STANDARD_BUCKETS, standard, lang, hotel);
     }
     if (!html) html = "<p class=\"na-note\">" + esc(tx(lang, "No aging summary on this feed.", "No hay antigüedad en esta fuente.")) + "</p>";
+    var focus = bucketFocus();
+    if (focus) html += bucketLines(model, hotel, focus === "over_90" ? "over_90" : focus, lang);
     return html;
   }
   function ledgerTable(model, hotel, lang) {
